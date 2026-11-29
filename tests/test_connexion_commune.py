@@ -15,7 +15,7 @@ def cookie(mot_de_passe, expire, generation=0):
 
 
 def test_le_cookie_commun_ouvre_l_appli():
-    s = Sessions(MDP)
+    s = Sessions("carnet", MDP)
     dans_une_heure = int(time.time()) + 3600
     assert s.connecte({COMMUN: cookie(MDP, dans_une_heure)})
     assert s.connecte({COMMUN: s.creer_commun()})
@@ -30,7 +30,7 @@ def test_le_cookie_commun_ouvre_l_appli():
 def test_se_deconnecter_dans_l_anneau_revoque_le_cookie_commun(monkeypatch):
     """Audit du 17/11/2026 : la génération commune tenue par l'Anneau change, les cookies communs d'avant ne valent plus."""
     from app import maison
-    s = Sessions(MDP)
+    s = Sessions("carnet", MDP)
     dans_une_heure = int(time.time()) + 3600
     monkeypatch.setattr(maison, "generation_commune", lambda: 3)
     assert s.connecte({COMMUN: cookie(MDP, dans_une_heure, 3)})

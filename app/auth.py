@@ -1,7 +1,8 @@
-"""Connexion par mot de passe unique (MAISON_PASSWORD, commun aux applis de la maison) et cookie de session signé (HMAC).
+"""Connexion par mot de passe unique et cookie de session signé (HMAC).
 
-Changer le mot de passe déconnecte tous les navigateurs ; « Se déconnecter » change la
-génération enregistrée : tous les cookies émis avant deviennent invalides.
+Repris de carnet. Changer le mot de passe déconnecte tous les navigateurs ;
+« Se déconnecter » change la génération enregistrée : tous les cookies émis avant
+deviennent invalides.
 """
 from __future__ import annotations
 
@@ -12,7 +13,6 @@ import time
 
 from . import maison
 
-COOKIE = "carnet_session"
 DUREE = 30 * 86400
 COMMUN = "maison_session"   # cookie commun aux applis de la maison, posé par l'Anneau
 
@@ -33,9 +33,10 @@ def _egal(a: str, b: str) -> bool:
 
 
 class Sessions:
-    def __init__(self, mot_de_passe: str, generation: int = 0):
+    def __init__(self, appli: str, mot_de_passe: str, generation: int = 0):
+        self.cookie = f"{appli}_session"
         self._mdp = mot_de_passe.encode()
-        self._cle = _cle_lente(b"carnet2-session|", self._mdp)
+        self._cle = _cle_lente(f"{appli}-session|".encode(), self._mdp)
         self._cle_commune = _cle_lente(b"maison-session|", self._mdp)
         self._essais: list[float] = []
         self.generation = generation
@@ -106,7 +107,7 @@ class Sessions:
 
     def connecte(self, cookies) -> bool:
         """Connecté par le cookie de l'appli, ou par le cookie commun posé par l'Anneau."""
-        return self.valide(cookies.get(COOKIE)) or self.commun_valide(cookies.get(COMMUN))
+        return self.valide(cookies.get(self.cookie)) or self.commun_valide(cookies.get(COMMUN))
 
 
 def en_https(request) -> bool:

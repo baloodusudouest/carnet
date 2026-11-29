@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 3.6.2 — 29 novembre 2026 (auth.py du socle)
+
+- **carnet reprend `app/auth.py` du socle**, comme les autres applis maison (audit du 29/11/2026, « simplifier sans casser »). L'ancienne forme écrivait le nom du cookie et la clé de signature en dur (`COOKIE = "carnet_session"`, sel « carnet2-session| ») ; le socle les tire du nom de l'appli (`Sessions("carnet", …)`, `s.cookie`). `app/main.py` : constructeur et `set_cookie` / `delete_cookie` par `s.cookie`.
+- **Effet visible, une seule fois** (choix de Julien du 29/11/2026) : la clé de signature devient « carnet-session| ». Les navigateurs connectés à carnet par son propre cookie doivent redonner le mot de passe une fois. Le cookie commun posé par l'Anneau n'est pas touché : ouvert depuis l'Anneau, carnet reste ouvert. Le nom du cookie (`carnet_session`) ne change pas.
+- Tests : `tests/test_auth_socle.py` (nom du cookie, cookie émis et relu, ancien cookie refusé, cookie commun accepté, copie non retouchée) ; `test_connexion_commune.py` avec `Sessions("carnet", …)`. 246 tests (hors écran).
+- Jamais essayé sur la vraie installation.
+
 ## 3.6.1 — 27 novembre 2026 (portraits : photos disparues d'Immich)
 
 - **Constaté le 27/11/2026** (carte de réservation de Home Assistant, étape « Photo du cadre de porte ») : les simulations du cadre de porte restaient vides. Les candidats « Photos HD » gardés par carnet pointaient vers des photos **supprimées d'Immich** depuis (Immich répond 400) : `/ha/portrait` ne trouvait pas l'image.

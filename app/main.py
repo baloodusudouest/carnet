@@ -19,7 +19,7 @@ from .temps import maintenant
 from . import maison
 from . import (__version__, actions, attentes, completude, connexion, famille, galerie, groupes as groupes_, icloud, liaisons, linkedin, nuit, photos, reseaux, sorties,
                telegram, traiter, vcard)
-from .auth import COMMUN, COOKIE, DUREE, Sessions, en_https
+from .auth import COMMUN, DUREE, Sessions, en_https
 from .carddav import ErreurICloud
 from .carnet import Carnet, ErreurCarnet, Occupe
 from .config import charger
@@ -111,7 +111,7 @@ async def cycle(app: FastAPI):
         nuit.demarrer(c)
     c = carnet()
     declarer_taches(c)
-    ETAT["sessions"] = Sessions(c.cfg.password, c.base.lire("session_generation", 0))
+    ETAT["sessions"] = Sessions("carnet", c.cfg.password, c.base.lire("session_generation", 0))   # 3.6.2 : auth.py du socle
     copie = lancer_copie(c)
     try:
         yield
@@ -258,7 +258,7 @@ async def ouvrir_session(request: Request, corps: dict = Body(...)):
     if not s.verifier_mot_de_passe(str(corps.get("mot_de_passe", ""))):
         raise HTTPException(401, "Mot de passe incorrect.")
     r = JSONResponse({"ok": True})
-    r.set_cookie(COOKIE, s.creer(), max_age=DUREE, httponly=True, samesite="strict", secure=en_https(request))
+    r.set_cookie(s.cookie, s.creer(), max_age=DUREE, httponly=True, samesite="strict", secure=en_https(request))
     return r
 
 
@@ -268,7 +268,7 @@ def deconnexion():
     s.generation += 1
     c.base.ecrire("session_generation", s.generation)
     r = JSONResponse({"ok": True})
-    r.delete_cookie(COOKIE)
+    r.delete_cookie(s.cookie)
     r.delete_cookie(COMMUN)      # « Se déconnecter » ferme aussi la connexion commune
     return r
 
