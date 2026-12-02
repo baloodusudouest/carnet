@@ -134,6 +134,12 @@ def _jeton_ha(request: Request) -> bool:
     return bool(jeton) and hmac.compare_digest(request.headers.get("authorization", "").encode(), attendu.encode())
 
 
+def _jeton_bastide(request: Request) -> bool:
+    """Jeton dédié de Bastide (BASTIDE_CARNET_JETON) comparé en temps constant ; vide : fermé. Le jeton commun
+    MAISON_JETON n'ouvre pas /bastide/ : le groupe « Bastide » contient des coordonnées d'artisans et de locataires."""
+    return maison.jeton_valide(maison.jeton_propose(request.headers), (carnet().cfg.bastide_jeton,) if carnet().cfg.bastide_jeton else ())
+
+
 @app.middleware("http")
 async def garde(request: Request, appel):
     chemin = request.url.path
@@ -152,6 +158,10 @@ async def garde(request: Request, appel):
         # 2.20 : Gazette lit noms et dates de naissance (jeton commun)
         if not ouvert():
             return JSONResponse({"detail": "Jeton de Gazette manquant ou invalide."}, status_code=401)
+    elif chemin.startswith("/bastide/"):
+        # 3.7 : Bastide lit les contacts de son groupe (jeton dédié BASTIDE_CARNET_JETON, vide : fermé)
+        if not _jeton_bastide(request):
+            return JSONResponse({"detail": "Jeton de Bastide manquant ou invalide."}, status_code=401)
     elif chemin.startswith("/douze-points/"):
         # 2.22.1 : Douze points lit prénoms et noms, rien d'autre (jeton commun)
         if not ouvert():
@@ -168,7 +178,7 @@ async def garde(request: Request, appel):
         if not ETAT["sessions"].connecte(request.cookies):
             return JSONResponse({"detail": "Connexion nécessaire."}, status_code=401)
     reponse = await appel(request)
-    if chemin.startswith(("/api/", "/ha/", "/sillage/", "/gazette/", "/douze-points/", "/externe/", "/evenements/", "/compteurs/")):
+    if chemin.startswith(("/api/", "/ha/", "/sillage/", "/gazette/", "/douze-points/", "/bastide/", "/externe/", "/evenements/", "/compteurs/")):
         reponse.headers["Cache-Control"] = "no-store"
     return reponse
 
@@ -846,6 +856,13 @@ SERVICES.ajouter(
     regle=lambda: bool(carnet().cfg.millesime_jeton), reglage="MAISON_JETON",
     essai=lambda: connexion.essai_millesime(carnet()),
 ).ajouter(
+    "bastide", "Bastide", genre="maison", cible="bastide",
+    lit="Bastide vient lire les contacts du groupe iCloud « Bastide » (agence, syndic, assureurs, artisans, locataire) : "
+        "nom, entreprise, adresses e-mail et téléphones, ni date de naissance, ni adresse postale, ni note, ni photo "
+        "(/bastide/contacts, jeton dédié BASTIDE_CARNET_JETON). Les personnes décédées ne sont pas données.",
+    ecrit="carnet n'y écrit rien.",
+    regle=lambda: bool(carnet().cfg.bastide_jeton), reglage="BASTIDE_CARNET_JETON",
+).ajouter(
     "coffre-contacts", "Coffre Contacts",
     lit="Les notes déjà là : leur en-tête et ce que tu y as écrit hors du bloc de carnet, gardé tel quel.",
     ecrit="Écrire les notes du coffre Contacts (SilverBullet).",
@@ -1462,6 +1479,13 @@ def evenement_ecarter(ligne_id: int):
 @app.get("/douze-points/personnes")
 def douze_points_personnes():
     return sorties.douze_points_personnes(carnet())
+
+
+# ================================================================ Bastide (Bearer, jeton dédié)
+
+@app.get("/bastide/contacts")
+def bastide_contacts(groupe: str = "Bastide"):
+    return sorties.bastide_contacts(carnet(), groupe)
 
 
 # ================================================================ Home Assistant (Bearer)

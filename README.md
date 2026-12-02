@@ -105,6 +105,14 @@ Jeton commun (`Authorization: Bearer <MAISON_JETON>`), contrat 1.
 
 Après l'accord de Julien, seules les **dates** (naissance, décès, mariage sur un couple existant) et les **noms** s'écrivent dans Treemich, relus juste après. Une personne ou un lien proposé ne s'écrit jamais (« C'est fait » une fois créé à la main dans Treemich).
 
+## Bastide : contacts des intervenants (3.7)
+
+Jeton dédié (`Authorization: Bearer <BASTIDE_CARNET_JETON>`, ou l'alias `CARNET_JETON_BASTIDE`) : le jeton commun `MAISON_JETON` n'ouvre pas cette porte ; jeton vide : porte fermée (401).
+
+| Adresse | Contenu |
+|---|---|
+| `GET /bastide/contacts?groupe=Bastide` | `{genere_le, groupe, nombre, contacts}`. Seulement les fiches du groupe iCloud demandé (défaut « Bastide », casse ignorée) ; contact : `uid`, `nom` (nom affiché), `entreprise`, `emails`, `telephones`. Ni date de naissance, ni adresse postale, ni note, ni photo ; personnes décédées exclues. Groupe inconnu : liste vide. Lecture seule. |
+
 ## Installation (Portainer, stack homelab.yml)
 
 Le service est décrit dans `docker-compose.yml` ; les variables sont dans `.env.example`. Variables communes de la maison : `MAISON_PASSWORD` (12 caractères au moins, sinon carnet ne démarre pas), `MAISON_JETON` (Sillage, Gazette, Douze points, Millésime, kit d'urgence, sauvegardes de l'Anneau), `MAISON_LECTURE_SEULE`. Volumes :

@@ -285,6 +285,26 @@ def douze_points_personnes(c: Carnet) -> dict:
     return {"genere_le": iso(maintenant()), "personnes": res}
 
 
+def bastide_contacts(c: Carnet, groupe: str = "Bastide") -> dict:
+    """3.7 : contacts du groupe iCloud demandé (défaut « Bastide ») pour Bastide (intervenants des biens : agence,
+    syndic, assureurs, artisans, locataire). Seulement : `uid`, `nom` (nom affiché), `entreprise`, `emails`,
+    `telephones`. Ni date de naissance, ni adresse postale, ni note, ni photo. Les personnes décédées ne sont pas
+    données. Le groupe se compare sans tenir compte de la casse. Lecture seule."""
+    from . import attentes
+    cherche = (groupe or "").strip().casefold() or "bastide"
+    morts = attentes.decedes(c)
+    res = []
+    for uid, f in c.fiches().items():
+        if uid in morts or cherche not in {str(g).strip().casefold() for g in f.get("groupes", [])}:
+            continue
+        res.append({"uid": uid, "nom": nom_affiche(f), "entreprise": f.get("societe", "") or "",
+                    "emails": [e["valeur"] for e in f.get("courriels", []) if e.get("valeur")],
+                    "telephones": [t.get("affichage") or t["valeur"] for t in f.get("telephones", []) if t.get("valeur")]})
+    res.sort(key=lambda x: (x["nom"].casefold(), x["uid"]))
+    log.info("Bastide : %d contact(s) renvoyé(s)", len(res))
+    return {"genere_le": iso(maintenant()), "groupe": (groupe or "").strip() or "Bastide", "nombre": len(res), "contacts": res}
+
+
 def ha_anniversaires(c: Carnet) -> dict:
     """Naissances, et depuis la 2.8 les mariages (clé « mariages »). Une personne décédée n'est
     plus annoncée ; un couple divorcé non plus."""

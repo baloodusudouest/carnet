@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 3.7.0 — 2 décembre 2026 (Bastide lit les contacts de ses intervenants)
+
+- **`GET /bastide/contacts`** (paramètre `groupe`, défaut « Bastide », casse ignorée) : pour la nouvelle appli Bastide (agence, syndic, assureurs, artisans, locataire). Ne renvoie que les fiches du groupe iCloud demandé : `uid`, `nom` (nom affiché), `entreprise`, `emails`, `telephones`. Ni date de naissance, ni adresse postale, ni note, ni photo ; personnes décédées exclues. Format `{genere_le, groupe, nombre, contacts}`, celui que lit `app/connecteurs/carnet.py` de Bastide (vérifié avec son client, aucune correction nécessaire de son côté). La liste vient de la mémoire de carnet (dernière lecture d'iCloud).
+- **Jeton dédié `BASTIDE_CARNET_JETON`** (alias `CARNET_JETON_BASTIDE`), comparé en temps constant ; vide : porte fermée. Écart avec les autres portes : Sillage, Gazette et Douze points passent par `MAISON_JETON` depuis la 2.26, mais le groupe « Bastide » contient des coordonnées d'artisans et de locataire (décision A8 de Bastide : jeton dédié) ; le jeton commun n'ouvre donc pas `/bastide/`, et le jeton de Bastide n'ouvre aucune autre porte. Variable ajoutée à `docker-compose.yml` et `.env.example`.
+- **Fiche Connexion « Bastide »** (genre maison) : « Bastide vient lire les contacts du groupe iCloud « Bastide »… », « carnet n'y écrit rien », réglage `BASTIDE_CARNET_JETON`.
+- Tests : `tests/test_37.py` (porte fermée, jetons refusés, groupe et casse, champs exclus, décédés, format du connecteur, alias, fiche Connexion) ; `IDS` de `test_fiches_connexion.py` augmenté de `bastide`.
+- Jamais essayé sur la vraie installation (jeton posé dans la stack et chez Bastide, groupe « Bastide » créé dans iCloud, lecture réelle par Bastide).
+
 ## 3.6.2 — 29 novembre 2026 (auth.py du socle)
 
 - **carnet reprend `app/auth.py` du socle**, comme les autres applis maison (audit du 29/11/2026, « simplifier sans casser »). L'ancienne forme écrivait le nom du cookie et la clé de signature en dur (`COOKIE = "carnet_session"`, sel « carnet2-session| ») ; le socle les tire du nom de l'appli (`Sessions("carnet", …)`, `s.cookie`). `app/main.py` : constructeur et `set_cookie` / `delete_cookie` par `s.cookie`.
