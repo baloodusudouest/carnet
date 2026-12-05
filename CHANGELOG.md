@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 3.8.1 — 5 décembre 2026 (barre du bas sur iPhone, deuxième correctif)
+
+- **La barre d'onglets ne flotte plus au milieu de l'écran sur iPhone.** Capture de Julien du 05/12 : barre remontée d'environ un tiers, la liste visible dessous. Cause : Safari d'iOS 26 décale les éléments fixés au bord bas (`position: fixed; bottom: 0`) quand sa barre d'adresse se replie, et surtout après la fermeture du clavier (`visualViewport.offsetTop` jamais remis à zéro ; bug connu de WebKit). La 3.3.2 avait seulement élargi la barre, sans toucher à la cause.
+- **Coquille d'appli sur téléphone** (`App.svelte`, sous 900 px) : le document ne défile plus (`html`/`body` à 100 %, sans débordement) ; `.cadre` est une colonne de `100dvh`, seul `main.contenu` défile, et la barre est son dernier élément (plus de position fixe). Le PC (rail à gauche) ne change pas.
+- Clavier refermé : si iOS a laissé la page décalée, elle est remise en haut (`onfocusout` sur la fenêtre).
+- Changer d'onglet remet aussi la zone qui défile en haut (`lib/etat.svelte.js`) ; la barre d'enregistrement de la fiche se colle au bas de la zone qui défile (`Fiche.svelte`, `bottom: 0.5rem`).
+- Test : `test_381_barre_collee_en_bas_apres_defilement_et_clavier` (document jamais défilé, barre au bord bas après saisie et défilement, aucun débordement horizontal de la zone qui défile). Il échoue sur la 3.8.0 et passe sur la 3.8.1.
+- **Jamais essayé sur un vrai iPhone** : le bug de Safari ne se reproduit pas dans Chromium ; seul l'essai sur ton téléphone dira si c'est réglé.
+
 ## 3.8.0 — 5 décembre 2026 (portrait des invités de Douze points)
 
 - **`GET /douze-points/personnes`** rend en plus `immich_id` : la personne d'Immich liée à la fiche (vide sinon), comme `/gazette/personnes` depuis la 2.27. Douze points 1.16.0 s'en sert pour montrer le portrait de l'invité sur sa carte d'arrivée (écran du QR code) ; il le lit chez Immich avec sa propre clé. Rien d'autre n'est ajouté (ni date, ni téléphone, ni adresse).

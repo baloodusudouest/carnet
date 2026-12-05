@@ -554,7 +554,7 @@
   .ajout select, .ajout input { flex: 1 1 12rem; width: auto; min-height: 2.75rem; }
   .choix { margin-top: 0.4rem; margin-right: 0.4rem; }
   .barre {
-    position: sticky; bottom: calc(3.5rem + env(safe-area-inset-bottom)); z-index: 5; display: grid; gap: 0.7rem;
+    position: sticky; bottom: 0.5rem; z-index: 5;   /* 3.8.1 : la barre d'onglets n'est plus par-dessus la zone qui défile */ display: grid; gap: 0.7rem;
     padding: 0.8rem 1rem; background: var(--color-reliure); border: 1px solid var(--color-tranche); border-radius: 10px;
     box-shadow: 0 -6px 18px rgb(0 0 0 / 0.35);
   }

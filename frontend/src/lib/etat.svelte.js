@@ -35,7 +35,8 @@ window.addEventListener('hashchange', () => {
   const avant = etat.route.page
   etat.route = lireRoute()
   // Sur PC, ouvrir une fiche garde la liste à sa place
-  if (!(etat.large && avant === etat.route.page)) window.scrollTo(0, 0)
+  // 3.8.1 : sur iPhone, c'est .contenu qui défile (coquille d'appli), pas le document
+  if (!(etat.large && avant === etat.route.page)) { window.scrollTo(0, 0); document.querySelector('main.contenu')?.scrollTo(0, 0) }
 })
 window.addEventListener('carnet:deconnecte', () => { etat.connecte = false })
 

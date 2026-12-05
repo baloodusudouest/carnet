@@ -120,6 +120,30 @@ def test_contacts_recherche_et_tranche(page):
         assert index["y"] + index["height"] <= barre["y"] + 1
 
 
+def test_381_barre_collee_en_bas_apres_defilement_et_clavier(page):
+    """3.8.1 : sur iPhone, le document ne défile pas (coquille) ; la barre reste au bord bas après défilement
+    de la liste et après la saisie dans la recherche (bug de Safari d'iOS 26 sur bottom: 0)."""
+    if page.viewport_size["width"] > 500:
+        return
+    page.click("nav.onglets a[aria-label='Contacts']")
+    page.wait_for_selector(".ligne")
+    page.fill("input[type=search]", "a")
+    page.fill("input[type=search]", "")
+    page.locator("input[type=search]").blur()
+    page.evaluate("document.querySelector('main.contenu').scrollTo(0, 99999)")
+    page.mouse.wheel(0, 3000)
+    page.wait_for_timeout(300)
+    assert page.evaluate("document.scrollingElement.scrollTop") == 0
+    assert page.evaluate("document.scrollingElement.scrollHeight <= window.innerHeight + 1")
+    barre = page.locator("nav.onglets").bounding_box()
+    assert abs(barre["y"] + barre["height"] - page.viewport_size["height"]) <= 1
+    assert page.evaluate("(() => { const m = document.querySelector('main.contenu'); return m.scrollWidth <= m.clientWidth + 1 })()")
+    # changer d'onglet remet la zone qui défile en haut
+    page.click("nav.onglets a[aria-label='Groupes']")
+    page.wait_for_timeout(200)
+    assert page.evaluate("document.querySelector('main.contenu').scrollTop") == 0
+
+
 def test_tri_par_prenom_ou_par_nom(page):
     page.click("nav.onglets a[aria-label='Contacts']")
     page.wait_for_selector(".ligne")

@@ -61,10 +61,19 @@
     id = setTimeout(boucle, 3000)
     return () => clearTimeout(id)
   })
+
+  // 3.8.1 : iOS 26 laisse parfois la page décalée après la fermeture du clavier (visualViewport.offsetTop ≠ 0).
+  // Le document ne défile jamais sur iPhone (coquille), donc on le remet simplement en haut.
+  function recaler() {
+    setTimeout(() => {
+      if (etat.large) return
+      if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0)
+    }, 120)
+  }
 </script>
 
 <!-- Un fichier lâché hors d'une zone de dépôt ne doit pas ouvrir le fichier à la place de carnet -->
-<svelte:window ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
+<svelte:window ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} onfocusout={recaler} />
 
 {#if etat.connecte === false}
   <Connexion onconnecte={demarrer} />
@@ -174,7 +183,17 @@
   .onglet[aria-current='page'] .roue { background: var(--color-papier); }
   /* Six onglets : sur iPhone, des icônes seules ; le nom de la section est le grand titre de l'écran */
   @media (max-width: 899px) {
-    .onglets { gap: 0.1rem; }
+    /* 3.8.1 (05/12/2026) : coquille d'appli sur iPhone. Le document ne défile plus ; seul .contenu défile et la barre
+       est le dernier élément d'une colonne de 100dvh, plus une position fixe. Safari d'iOS 26 décale les éléments
+       fixés en bas (bottom: 0) quand sa barre se replie ou après la fermeture du clavier (visualViewport.offsetTop
+       non remis à zéro) : la barre flottait au milieu de l'écran malgré la 3.3.2. */
+    :global(html:has(.cadre)), :global(body:has(.cadre)) { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    .cadre { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .contenu {
+      flex: 1 1 auto; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+      padding-bottom: 1.5rem;
+    }
+    .onglets { position: relative; order: 2; flex: none; left: auto; right: auto; bottom: auto; gap: 0.1rem; }
     .onglet, .onglet[aria-current='page'] { padding: 0 0.78rem; }
     .libelle, .onglet[aria-current='page'] .libelle { max-width: 0; opacity: 0; position: absolute; }
   }
