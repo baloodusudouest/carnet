@@ -138,6 +138,10 @@ def test_381_barre_collee_en_bas_apres_defilement_et_clavier(page):
     barre = page.locator("nav.onglets").bounding_box()
     assert abs(barre["y"] + barre["height"] - page.viewport_size["height"]) <= 1
     assert page.evaluate("(() => { const m = document.querySelector('main.contenu'); return m.scrollWidth <= m.clientWidth + 1 })()")
+    # 3.8.2 : la zone qui défile n'a pas de padding en haut (Safari le compte dans l'accroche des éléments collants) ;
+    # l'en-tête des contacts se colle au ras du haut, rien de la liste ne passe au-dessus
+    assert page.evaluate("getComputedStyle(document.querySelector('main.contenu')).paddingTop") == "0px"
+    assert page.locator(".entete").bounding_box()["y"] <= 1
     # changer d'onglet remet la zone qui défile en haut
     page.click("nav.onglets a[aria-label='Groupes']")
     page.wait_for_timeout(200)

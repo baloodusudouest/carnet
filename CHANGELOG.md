@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 3.8.2 — 5 décembre 2026 (en-tête et bande vide sur iPhone)
+
+- **L'en-tête des contacts se colle de nouveau au ras du haut.** Capture de Julien sur la 3.8.1 : la liste passait au-dessus de l'en-tête (titre, recherche, filtres) et l'en-tête restait accroché environ 110 pt plus bas. Cause : depuis la 3.8.1, c'est `main.contenu` qui défile, et Safari compte le padding du haut de ce conteneur (`0.75rem + safe-area`) dans l'accroche des éléments collants, qui s'ajoutait à leur propre `top: env(safe-area-inset-top)`. La marge du haut devient un élément (`.contenu::before`), le padding du haut passe à 0.
+- **Bande vide sous la barre après la recherche** (même capture) : en appli d'écran d'accueil, iOS garde la hauteur réduite par le clavier (`innerHeight` et `100dvh` restent bas). À la fermeture du clavier, si la hauteur est restée plus basse que la plus grande vue, la coquille est cachée puis remontrée pour forcer WebKit à remesurer ; la position de la liste est gardée (contournement décrit par cederhook sur dev.to).
+- Test `test_381_…` complété : padding du haut de la zone qui défile à 0, en-tête collé au ras du haut après défilement.
+- **Jamais essayé sur un vrai iPhone** : ni l'accroche de Safari ni la hauteur figée par le clavier ne se reproduisent dans Chromium.
+
 ## 3.8.1 — 5 décembre 2026 (barre du bas sur iPhone, deuxième correctif)
 
 - **La barre d'onglets ne flotte plus au milieu de l'écran sur iPhone.** Capture de Julien du 05/12 : barre remontée d'environ un tiers, la liste visible dessous. Cause : Safari d'iOS 26 décale les éléments fixés au bord bas (`position: fixed; bottom: 0`) quand sa barre d'adresse se replie, et surtout après la fermeture du clavier (`visualViewport.offsetTop` jamais remis à zéro ; bug connu de WebKit). La 3.3.2 avait seulement élargi la barre, sans toucher à la cause.

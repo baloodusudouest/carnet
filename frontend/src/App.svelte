@@ -64,16 +64,33 @@
 
   // 3.8.1 : iOS 26 laisse parfois la page décalée après la fermeture du clavier (visualViewport.offsetTop ≠ 0).
   // Le document ne défile jamais sur iPhone (coquille), donc on le remet simplement en haut.
+  // 3.8.2 : en appli d'écran d'accueil, iOS garde aussi la hauteur réduite par le clavier (innerHeight et 100dvh
+  // restent bas : bande vide sous la barre). Cacher puis remontrer la coquille force WebKit à remesurer
+  // (contournement décrit par cederhook, dev.to) ; la position de la liste est rendue telle quelle.
+  let hauteurMax = window.innerHeight
+  function noterHauteur() { hauteurMax = Math.max(hauteurMax, window.innerHeight) }
+  function remesurer() {
+    if (etat.large || hauteurMax - window.innerHeight <= 4) return
+    const cadre = document.querySelector('.cadre')
+    const zone = document.querySelector('main.contenu')
+    if (!cadre) return
+    const haut = zone ? zone.scrollTop : 0
+    cadre.style.display = 'none'
+    void cadre.offsetHeight
+    cadre.style.display = ''
+    if (zone) zone.scrollTop = haut
+  }
   function recaler() {
     setTimeout(() => {
       if (etat.large) return
       if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0)
-    }, 120)
+      remesurer()
+    }, 140)
   }
 </script>
 
 <!-- Un fichier lâché hors d'une zone de dépôt ne doit pas ouvrir le fichier à la place de carnet -->
-<svelte:window ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} onfocusout={recaler} />
+<svelte:window ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} onfocusout={recaler} onresize={noterHauteur} />
 
 {#if etat.connecte === false}
   <Connexion onconnecte={demarrer} />
@@ -191,8 +208,12 @@
     .cadre { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
     .contenu {
       flex: 1 1 auto; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
-      padding-bottom: 1.5rem;
+      padding-top: 0; padding-bottom: 1.5rem;
     }
+    /* 3.8.2 : la marge du haut est un élément, plus un padding de la zone qui défile. Safari compte le padding du
+       conteneur dans l'accroche des éléments collants : l'en-tête des contacts se collait ~110 pt sous le haut,
+       et la liste passait au-dessus de lui. */
+    .contenu::before { content: ''; display: block; height: calc(0.75rem + env(safe-area-inset-top)); }
     .onglets { position: relative; order: 2; flex: none; left: auto; right: auto; bottom: auto; gap: 0.1rem; }
     .onglet, .onglet[aria-current='page'] { padding: 0 0.78rem; }
     .libelle, .onglet[aria-current='page'] .libelle { max-width: 0; opacity: 0; position: absolute; }
