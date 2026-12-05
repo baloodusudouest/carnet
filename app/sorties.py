@@ -275,11 +275,14 @@ def gazette_personnes(c: Carnet) -> dict:
 
 def douze_points_personnes(c: Carnet) -> dict:
     """2.22.1 : prénoms et noms pour Douze points (choisir les invités d'une soirée en tapant leur nom).
+    3.8 : `immich_id` (la personne d'Immich liée à la fiche, vide sinon), pour que Douze points montre le portrait
+    de l'invité sur sa carte d'arrivée ; Douze points lit le portrait chez Immich avec sa propre clé.
     Rien d'autre n'est donné : ni date, ni téléphone, ni adresse, ni groupe. Les fiches sans prénom
     (entreprises) et les personnes décédées ne sont pas données. Lecture seule."""
     from . import attentes
     morts = attentes.decedes(c)
-    res = [{"carnet_id": p["carnet_id"], "personne_id": p["personne_id"], "prenom": p["prenom"], "nom": p["nom_carnet"]}
+    res = [{"carnet_id": p["carnet_id"], "personne_id": p["personne_id"], "prenom": p["prenom"], "nom": p["nom_carnet"],
+            "immich_id": p["immich_id"] or ""}
            for p in contacts_ha(c) if p["prenom"] and p["carnet_id"] not in morts]
     log.info("Douze points : %d personne(s) renvoyée(s)", len(res))
     return {"genere_le": iso(maintenant()), "personnes": res}

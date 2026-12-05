@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 3.8.0 — 5 décembre 2026 (portrait des invités de Douze points)
+
+- **`GET /douze-points/personnes`** rend en plus `immich_id` : la personne d'Immich liée à la fiche (vide sinon), comme `/gazette/personnes` depuis la 2.27. Douze points 1.16.0 s'en sert pour montrer le portrait de l'invité sur sa carte d'arrivée (écran du QR code) ; il le lit chez Immich avec sa propre clé. Rien d'autre n'est ajouté (ni date, ni téléphone, ni adresse).
+- Test : `tests/test_carnet.py` (contrat de la porte Douze points : cinq champs exactement).
+- Jamais essayé sur la vraie installation.
+
 ## 3.7.0 — 2 décembre 2026 (Bastide lit les contacts de ses intervenants)
 
 - **`GET /bastide/contacts`** (paramètre `groupe`, défaut « Bastide », casse ignorée) : pour la nouvelle appli Bastide (agence, syndic, assureurs, artisans, locataire). Ne renvoie que les fiches du groupe iCloud demandé : `uid`, `nom` (nom affiché), `entreprise`, `emails`, `telephones`. Ni date de naissance, ni adresse postale, ni note, ni photo ; personnes décédées exclues. Format `{genere_le, groupe, nombre, contacts}`, celui que lit `app/connecteurs/carnet.py` de Bastide (vérifié avec son client, aucune correction nécessaire de son côté). La liste vient de la mémoire de carnet (dernière lecture d'iCloud).

@@ -163,7 +163,7 @@ async def garde(request: Request, appel):
         if not _jeton_bastide(request):
             return JSONResponse({"detail": "Jeton de Bastide manquant ou invalide."}, status_code=401)
     elif chemin.startswith("/douze-points/"):
-        # 2.22.1 : Douze points lit prénoms et noms, rien d'autre (jeton commun)
+        # 2.22.1 : Douze points lit prénoms et noms (3.8 : et la personne Immich liée), rien d'autre (jeton commun)
         if not ouvert():
             return JSONResponse({"detail": "Jeton de Douze points manquant ou invalide."}, status_code=401)
     elif chemin.startswith(("/evenements/", "/compteurs/")):

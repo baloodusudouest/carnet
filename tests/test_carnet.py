@@ -667,8 +667,12 @@ def test_home_assistant_adresses(c):
             J.definir(c, "DDDD-4444", {"texte": ""})
             # 2.22.1 : la liste pour Douze points (prénom et nom, rien d'autre)
             dp = client.get("/douze-points/personnes", headers=commun).json()["personnes"]
-            assert dp and all(set(x) == {"carnet_id", "personne_id", "prenom", "nom"} and x["prenom"] for x in dp)
+            assert dp and all(set(x) == {"carnet_id", "personne_id", "prenom", "nom", "immich_id"} and x["prenom"] for x in dp)
             assert next(x for x in dp if x["carnet_id"] == "DDDD-4444")["prenom"] == "Paul"
+            # 3.8 : la personne d'Immich liée (pour le portrait de la carte d'arrivée), vide sans lien
+            assert next(x for x in dp if x["carnet_id"] == "DDDD-4444")["immich_id"] == next(
+                x for x in gz if x["carnet_id"] == "DDDD-4444")["immich_id"] != ""
+            assert all(isinstance(x["immich_id"], str) for x in dp)
         finally:
             for v in (*anciens, "MAISON_JETON"):
                 os.environ.pop(v, None)
