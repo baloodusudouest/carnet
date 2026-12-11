@@ -168,6 +168,50 @@ def retirer(c: Carnet, appli: str, cle: str) -> dict:
     return {"retire": bool(n)}
 
 
+ETATS_REGISTRE = ("reserve", "en_cours", "termine", "annule")
+
+
+def recevoir_registre(c: Carnet, rid: str, corps: dict) -> dict:
+    """3.11 : un séjour annoncé par Registre (un lit) : {version, chambre, lit, arrivee, depart, etat, invites:[{nom,
+    personne_id, immich_id}]}. Rangé comme événement « sejour » de l'appli « registre » (clé : identifiant du séjour en
+    minuscules), avec la chambre et les dates pour chaque invité. Annulé : l'événement est retiré. Une version déjà reçue
+    ne change rien ; un séjour annulé ou terminé ne se rouvre jamais. Rend {"version_recue": n}."""
+    if not isinstance(corps, dict):
+        raise ErreurCarnet("Un objet est attendu.")
+    cle = str(rid or "").strip().lower()[:80]
+    _verifier_ids("registre", cle)
+    try:
+        version = int(corps.get("version"))
+    except (TypeError, ValueError):
+        raise ErreurCarnet("« version » : un nombre entier est attendu.")
+    etat = str(corps.get("etat") or "")
+    if etat not in ETATS_REGISTRE:
+        raise ErreurCarnet("État de séjour inconnu.")
+    arrivee, depart = str(corps.get("arrivee") or "")[:10], str(corps.get("depart") or "")[:10]
+    if not DATE.fullmatch(arrivee) or not DATE.fullmatch(depart) or depart < arrivee:
+        raise ErreurCarnet("Dates de séjour invalides (AAAA-MM-JJ).")
+    versions = c.base.lire("registre_versions", {}) or {}
+    avant = versions.get(cle)
+    if avant and version <= avant["version"]:
+        return {"version_recue": avant["version"]}
+    if avant and avant["etat"] in ("annule", "termine") and etat != avant["etat"]:
+        etat = avant["etat"]                              # jamais rouvert
+    chambre = _texte(corps.get("chambre"), 60)
+    if etat == "annule":
+        retirer(c, "registre", cle)
+    else:
+        details = {"chambre": chambre, "arrivee": arrivee, "depart": depart, "etat": etat}
+        gens = [{"personne_id": str(i.get("personne_id") or ""), "immich_id": str(i.get("immich_id") or ""),
+                 "nom": str(i.get("nom") or ""), "role": "invite", "donnees": details}
+                for i in (corps.get("invites") or [])[:MAX_PERSONNES] if isinstance(i, dict) and (i.get("nom") or
+                                                                                               i.get("personne_id"))]
+        recevoir(c, "registre", cle, {"type": "sejour", "date": arrivee, "titre": f"Séjour — {chambre}".strip(" —"),
+                                      "resume": f"Du {arrivee} au {depart}", "personnes": gens})
+    versions[cle] = {"version": version, "etat": etat}
+    c.base.ecrire("registre_versions", versions)
+    return {"version_recue": version}
+
+
 def recevoir_compteur(c: Carnet, appli: str, nom: str, corps: dict) -> dict:
     """{personnes: [{personne_id | immich_id | nom, valeur}], complet: bool}. `complet` : la liste couvre tout le monde,
     les personnes absentes repassent à zéro. Une personne non reconnue est ignorée (comptée dans la réponse)."""

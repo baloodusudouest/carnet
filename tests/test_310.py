@@ -70,3 +70,29 @@ def test_aliments_lecture_et_modification(c, monkeypatch):  # noqa: F811
         assert ok.status_code == 200 and ok.json()["allergies"] == []
     journal = str([dict(l) for l in c.base.tous("SELECT * FROM journal")])
     assert "Alimentation modifiée depuis Registre" in journal and "kiwi" not in journal
+
+
+def test_311_sejours_de_registre(c, monkeypatch):  # noqa: F811
+    """3.11 : séjour annoncé par Registre rangé comme événement de chaque invité ; version déjà reçue sans effet ;
+    annulé : retiré ; jamais rouvert."""
+    from app import evenements
+    liaisons.lier(c, "DDDD-4444", "immich", "im-paul")
+    with _client(c, monkeypatch) as client:
+        ident = next(p["personne_id"] for p in client.get("/registre/personnes", headers=COMMUN).json()["personnes"]
+                     if p["nom"] == "Paul MARTIN")
+        corps = {"version": 1, "chambre": "Chambre bleue", "lit": 1, "arrivee": "2027-03-12", "depart": "2027-03-14",
+                 "etat": "reserve", "invites": [{"nom": "Paul MARTIN", "personne_id": ident}]}
+        assert client.put("/registre/sejours/01ABC", json=corps).status_code == 401
+        r = client.put("/registre/sejours/01ABC", headers=COMMUN, json=corps)
+        assert r.status_code == 200 and r.json() == {"version_recue": 1}
+        ev = [e for e in evenements.tous(c) if e["appli"] == "registre"]
+        assert len(ev) == 1 and ev[0]["cle"] == "01abc" and ev[0]["type"] == "sejour" and ev[0]["date"] == "2027-03-12"
+        assert client.put("/registre/sejours/01ABC", headers=COMMUN,
+                          json={**corps, "version": 1, "arrivee": "2027-04-01", "depart": "2027-04-03"}).json() == {"version_recue": 1}
+        assert [e["date"] for e in evenements.tous(c) if e["appli"] == "registre"] == ["2027-03-12"]
+        client.put("/registre/sejours/01ABC", headers=COMMUN, json={**corps, "version": 2, "etat": "annule"})
+        assert [e for e in evenements.tous(c) if e["appli"] == "registre"] == []
+        assert client.put("/registre/sejours/01ABC", headers=COMMUN,
+                          json={**corps, "version": 3}).json() == {"version_recue": 3}
+        assert [e for e in evenements.tous(c) if e["appli"] == "registre"] == []          # jamais rouvert
+        assert client.put("/registre/sejours/02X", headers=COMMUN, json={**corps, "etat": "x"}).status_code == 400

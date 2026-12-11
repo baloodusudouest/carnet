@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 3.11.0 — 11 décembre 2026 (séjours envoyés par Registre)
+
+- **`PUT /registre/sejours/{id}`** (jeton commun) : chaque séjour annoncé par Registre (un lit) est rangé comme événement « Séjour » de l'appli « registre » pour chacun de ses invités (chambre et dates dans ses données), avec accusé de réception (`version_recue`). Une version déjà reçue ne change rien ; un séjour annulé est retiré et ne se rouvre jamais. Les séjours envoyés par Home Assistant (`/ha/evenements`) restent acceptés jusqu'à la bascule de HA.
+- **Jamais essayé sur la vraie installation.**
+
 ## 3.10.1 — 11 décembre 2026 (le bouton « Calculer les lieux » répond)
 
 - **Correction** : sur la fiche Connexion › Nominatim (OpenStreetMap), le bouton « Calculer les lieux » affichait « Ce service n'a pas de geste dans carnet. » sans rien demander au serveur. L'écran ne reliait pas cette fiche à sa route (`nominatim` → `lieux` manquait dans `App.svelte`). Le calcul côté serveur était déjà en place ; seule la nuit pouvait le lancer.

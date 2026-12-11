@@ -877,7 +877,8 @@ SERVICES.ajouter(
 SERVICES.ajouter(
     "registre", "Registre", genre="maison", cible="registre",
     lit="Registre vient lire les personnes proposées pour un séjour (nom, identifiant maison, personne d'Immich) et "
-        "l'alimentation des invités (/registre/…, jeton commun MAISON_JETON).",
+        "l'alimentation des invités (/registre/…, jeton commun MAISON_JETON) ; 3.11 : Registre envoie chaque séjour "
+        "(PUT /registre/sejours/{id}, rangé comme événement « séjour » de chaque invité, avec accusé).",
     ecrit="Registre écrit dans carnet les allergies, intolérances, aliments non aimés et plaisirs modifiés dans la "
           "fiche d'un séjour (ajouts et retraits ; retirer une allergie demande une confirmation).",
     regle=lambda: bool(maison.jetons()), reglage="MAISON_JETON",
@@ -1522,6 +1523,12 @@ def registre_aliments(personne_id: str = ""):
         return sorties.ha_aliments(carnet(), personne_id, "")
     except LookupError as exc:
         raise HTTPException(404, str(exc))
+
+
+@app.put("/registre/sejours/{rid}")
+def registre_sejour(rid: str, corps: dict = Body(...)):
+    """3.11 : chaque séjour annoncé par Registre (un lit), avec accusé de réception (version reçue)."""
+    return evenements.recevoir_registre(carnet(), rid, corps)
 
 
 @app.post("/registre/aliments/modifier")
