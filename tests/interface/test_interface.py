@@ -862,6 +862,18 @@ def test_226_reglages_d_usage_puis_restaurer(page):
     bloc.get_by_label("Vérifier le certificat de Synology").check()
     enregistrer.click()
     page.wait_for_selector(".message:has-text('Réglages enregistrés')")
+    # 3.9 : « Ma fiche » — une personne choisie, enregistrée, puis remise à « (aucune »)
+    choix = bloc.locator("select[data-ma-fiche]")
+    assert choix.locator("option").count() > 1
+    valeur = choix.locator("option").nth(1).get_attribute("value")
+    choix.select_option(valeur)
+    enregistrer.click()
+    page.wait_for_selector(".message:has-text('Réglages enregistrés')")
+    assert choix.input_value() == valeur
+    choix.select_option("")
+    enregistrer.click()
+    page.wait_for_selector(".message:has-text('Réglages enregistrés')")
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
 
 def test_233_fiche_complete_pour_les_journaux(page):
@@ -926,12 +938,12 @@ def test_31_fiche_tuiles_et_photo(page):
 # ------------------------------------------------------------------ 3.3 : fiches « Connexion » communes (contrat 3)
 
 def test_33_fiches_connexion_communes(page):
-    """Neuf services (Bastide depuis la 3.7.0) : des tuiles à voyant ; la fiche s'ouvre au toucher (Ce qui est lu, Ce qui est écrit, Vérifier en
+    """Dix services (Bastide depuis la 3.7.0, Nominatim depuis la 3.9.0) : des tuiles à voyant ; la fiche s'ouvre au toucher (Ce qui est lu, Ce qui est écrit, Vérifier en
     contour, Synchroniser plein) ; un service non réglé montre sa variable ; les Outils restent dessous."""
     page.click("nav.onglets a[aria-label='Connexion']")
     tuiles = page.locator("ul[aria-label='Services'] button[aria-expanded]")
     tuiles.first.wait_for()
-    assert tuiles.count() == 9
+    assert tuiles.count() == 10
     assert page.locator("h1.titre", has_text="Connexion").count() == 1
     icloud = page.locator("#tuile-icloud")
     icloud.click()

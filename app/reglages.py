@@ -29,6 +29,11 @@ VARIABLES = {
     "synology_verifier_tls": "CARNET_SYNOLOGY_VERIFIER_TLS",
 }
 
+# 3.9 : réglages nés dans l'appli (aucune variable de la stack) : clé → valeur par défaut
+APPLI = {
+    "ma_fiche": "",          # uid de la fiche de Julien (point d'arrivée de l'ouverture de Douze points)
+}
+
 # Interrupteurs de la nuit déjà réglables dans l'appli (Connexion), gardés dans la table kv
 INTERRUPTEURS = {
     "auto_fetes": ("famille", "fetes"),         # iCloud : écrire les fêtes
@@ -49,7 +54,7 @@ ARRET = ("", "off", "non", "0")
 
 
 def _defauts(cfg) -> dict:
-    return {k: getattr(cfg, k) for k in VARIABLES}
+    return {k: getattr(cfg, k) for k in (*VARIABLES, *APPLI)}
 
 
 def _verifier_un(k: str, v):
@@ -77,6 +82,8 @@ def _verifier_un(k: str, v):
                 raise ErreurCarnet(f"Émojis : la règle « {regle.strip()} » doit s'écrire « émoji:groupe » "
                                    "(règles séparées par ;).")
         return v
+    if k == "ma_fiche" and len(v) > 200:
+        raise ErreurCarnet("Ma fiche : identifiant de fiche trop long.")
     return v                                # synology_carnet : un ou plusieurs noms séparés par |
 
 
@@ -85,7 +92,7 @@ def verifier(valeurs) -> dict:
         raise ErreurCarnet("Réglages : un objet {clé: valeur} est attendu.")
     propres = {}
     for k, v in valeurs.items():
-        if k not in VARIABLES and k not in INTERRUPTEURS:
+        if k not in VARIABLES and k not in INTERRUPTEURS and k not in APPLI:
             raise ErreurCarnet(f"Réglage inconnu : « {k} ».")
         propres[k] = _verifier_un(k, v)
     return propres
@@ -137,7 +144,7 @@ def changer(c, valeurs, origine: str = "Réglages") -> dict:
     from . import connexion, famille
     propres = verifier(valeurs)
     avant = tout(c)
-    fichier = {k: v for k, v in propres.items() if k in VARIABLES}
+    fichier = {k: v for k, v in propres.items() if k in VARIABLES or k in APPLI}
     if fichier:
         c.reglages_fichier.changer(fichier)
         _appliquer(c)

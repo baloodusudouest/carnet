@@ -13,7 +13,7 @@ from .test_carnet import _config, c, services  # noqa: F401 — fixtures réutil
 
 RACINE = Path(__file__).resolve().parent.parent
 CLE = "cle-anneau-de-test-1234567890"
-IDS = ['icloud', 'immich', 'treemich', 'synology-contacts', 'home-assistant', 'kit-urgence', 'millesime', 'bastide', 'coffre-contacts']
+IDS = ['icloud', 'immich', 'treemich', 'synology-contacts', 'home-assistant', 'kit-urgence', 'millesime', 'bastide', 'coffre-contacts', 'nominatim']
 
 
 @pytest.fixture

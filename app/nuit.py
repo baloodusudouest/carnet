@@ -105,6 +105,16 @@ def _suite_de_nuit(c: Carnet, lecture: dict, bilan: dict) -> None:
                 sorties.envoyer_kit(c)
         except ErreurCarnet as exc:
             bilan["details"].append(f"Kit : {exc}")
+    # 3.9 : lieux des fiches (Nominatim) pour Douze points ; une erreur n'arrête pas la nuit
+    if c.cfg.nominatim_url and c.fiches():
+        c.tache.update(message="Lieux…", progression=0.9)
+        from . import lieux
+        try:
+            b = lieux.calculer(c)
+            if b["erreurs"]:
+                bilan["details"].append(lieux.message(b))
+        except Exception as exc:                 # noqa: BLE001 — la nuit continue
+            bilan["details"].append(f"Lieux : {type(exc).__name__}")
     # 2.28 : notes du coffre « Contacts » (rien si le dossier chiffré n'est pas monté)
     if c.cfg.contacts and connexion.nuit_active(c, "contacts") and c.fiches():
         c.tache.update(message="Coffre Contacts…", progression=0.95)

@@ -277,13 +277,17 @@ def douze_points_personnes(c: Carnet) -> dict:
     """2.22.1 : prénoms et noms pour Douze points (choisir les invités d'une soirée en tapant leur nom).
     3.8 : `immich_id` (la personne d'Immich liée à la fiche, vide sinon), pour que Douze points montre le portrait
     de l'invité sur sa carte d'arrivée ; Douze points lit le portrait chez Immich avec sa propre clé.
+    3.9 : `lieu` ({lat, lon, precision} : « maison » ou « ville », ou null) pour l'ouverture de Douze points 1.21,
+    et `moi` (vrai sur la seule fiche choisie dans Réglages › Ma fiche). Jamais l'adresse écrite.
     Rien d'autre n'est donné : ni date, ni téléphone, ni adresse, ni groupe. Les fiches sans prénom
     (entreprises) et les personnes décédées ne sont pas données. Lecture seule."""
-    from . import attentes
+    from . import attentes, lieux
     morts = attentes.decedes(c)
+    places = lieux.points(c)
+    moi = (getattr(c.cfg, "ma_fiche", "") or "").strip()
     res = [{"carnet_id": p["carnet_id"], "personne_id": p["personne_id"], "prenom": p["prenom"], "nom": p["nom_carnet"],
-            "immich_id": p["immich_id"] or ""}
-           for p in contacts_ha(c) if p["prenom"] and p["carnet_id"] not in morts]
+            "immich_id": p["immich_id"] or "", "lieu": places.get(p["carnet_id"]), "moi": bool(moi) and p["carnet_id"] == moi}
+           for p in contacts_ha(c) if (p["prenom"] or p["carnet_id"] == moi) and p["carnet_id"] not in morts]
     log.info("Douze points : %d personne(s) renvoyée(s)", len(res))
     return {"genere_le": iso(maintenant()), "personnes": res}
 

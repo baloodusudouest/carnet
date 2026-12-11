@@ -62,7 +62,7 @@ def test_defauts_sans_variable_et_reprise_impossible(tmp_path, monkeypatch):
     assert r["veille_heure"] == "03:00" and r["synology_verifier_tls"] is True
     assert r["synology_carnet"] == "My Contacts|Mes contacts"
     assert not journal(c)
-    assert set(r) == {"emoji_groupes", "veille_heure", "synology_carnet", "synology_verifier_tls",
+    assert set(r) == {"ma_fiche", "emoji_groupes", "veille_heure", "synology_carnet", "synology_verifier_tls",
                       "auto_fetes", "auto_famille", "nuit_immich", "nuit_synology", "nuit_kit", "nuit_contacts"}
     monkeypatch.setenv("CARNET_VEILLE_HEURE", "25:00")                  # heure impossible : défaut, et c'est dit
     c = Carnet(_config(tmp_path / "b"))

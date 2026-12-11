@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 3.9.0 — 11 décembre 2026 (lieux des fiches pour l'ouverture de Douze points)
+
+- **carnet place chaque fiche sur la carte, sans jamais donner l'adresse.** Pour l'ouverture de Douze points 1.21 (faisceaux et zooms jusqu'à la maison des invités, choix de Julien du 11/12/2026), carnet calcule un point (latitude, longitude) à partir de l'adresse « domicile » de chaque fiche, sinon de sa première adresse. Il le demande au service public d'OpenStreetMap (**Nominatim**) : une seule fois par adresse, une demande par seconde au plus, avec un User-Agent identifié. Le point est gardé en base (table `lieux`, schéma 13) et n'est refait que si l'adresse change.
+- **Maison ou ville** : le point « maison » n'est retenu que si Nominatim trouve le numéro ou le bâtiment ; sinon carnet prend le point de la commune (`precision: ville`), pour ne jamais zoomer sur la mauvaise maison devant tout le monde.
+- **Même adresse, même point** : plusieurs fiches à la même adresse (casse et espaces ignorés) partagent un seul point et une seule demande ; Douze points en fait un seul faisceau avec toutes leurs photos.
+- **Réglages › Ma fiche** : la fiche de Julien, point d'arrivée des photos dans Douze points.
+- `GET /douze-points/personnes` donne en plus `lieu` (`{lat, lon, precision}` ou `null`) et `moi`. Toujours ni adresse, ni date, ni téléphone.
+- Calcul pendant la nuit et à la demande : nouvelle fiche **Connexion › Nominatim (OpenStreetMap)**, avec le geste « Calculer les lieux ». Son essai ne fait aucun appel réseau : il compte les fiches placées. Une panne de Nominatim n'arrête pas la nuit ; l'adresse est réessayée au bout de six heures. Variable facultative `CARNET_NOMINATIM_URL`.
+- Le journal ne garde ni adresse ni point, seulement des nombres.
+- Tests : `tests/test_39.py` (faux Nominatim, aucun réseau), contrats de `/douze-points/personnes`, des réglages et des fiches Connexion mis à jour, « Ma fiche » dans le test d'écran des réglages.
+- **Jamais essayé sur la vraie installation** : appel de Nominatim depuis le NAS, qualité des points sur les vraies adresses.
+
 ## 3.8.2 — 5 décembre 2026 (en-tête et bande vide sur iPhone)
 
 - **L'en-tête des contacts se colle de nouveau au ras du haut.** Capture de Julien sur la 3.8.1 : la liste passait au-dessus de l'en-tête (titre, recherche, filtres) et l'en-tête restait accroché environ 110 pt plus bas. Cause : depuis la 3.8.1, c'est `main.contenu` qui défile, et Safari compte le padding du haut de ce conteneur (`0.75rem + safe-area`) dans l'accroche des éléments collants, qui s'ajoutait à leur propre `top: env(safe-area-inset-top)`. La marge du haut devient un élément (`.contenu::before`), le padding du haut passe à 0.

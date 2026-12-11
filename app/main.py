@@ -870,9 +870,20 @@ SERVICES.ajouter(
     essai=lambda: connexion.essai_coffre(carnet()), geste=SYNCHRONISER,
     derniere_ecriture=lambda: _derniere("coffre_contacts"),
 )
+SERVICES.ajouter(
+    "nominatim", "Nominatim (OpenStreetMap)",
+    lit="Le point (latitude, longitude) de l'adresse « domicile » de chaque fiche, sinon de sa première adresse : "
+        "une seule demande par adresse, une par seconde, refaite seulement si l'adresse change. Point « maison » "
+        "quand le numéro est trouvé, sinon point de la commune. Douze points le lit pour son ouverture (jamais "
+        "l'adresse écrite).",
+    ecrit="Rien : Nominatim reçoit chaque adresse une fois, carnet garde le point dans sa base.",
+    regle=lambda: bool(carnet().cfg.nominatim_url), reglage="CARNET_NOMINATIM_URL (facultatif)",
+    essai=lambda: connexion.essai_lieux(carnet()), geste={"id": "calculer", "nom": "Calculer les lieux"},
+    derniere_ecriture=lambda: _derniere("lieux"),
+)
 # Fiche commune ↔ clé de l'écran de travail (routes /api/connexion/{clé}/…)
 FICHE_DE_CLE = {"icloud": "icloud", "immich": "immich", "treemich": "treemich", "synology": "synology-contacts",
-                "kit": "kit-urgence", "contacts": "coffre-contacts"}
+                "kit": "kit-urgence", "contacts": "coffre-contacts", "lieux": "nominatim"}
 # Monté APRÈS la garde : le dernier middleware ajouté passe en premier (la garde ne voit pas ces deux routes).
 maison.monter_services(app, SERVICES, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies))
 

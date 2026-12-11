@@ -226,6 +226,10 @@ def synchroniser(c: Carnet, service: str) -> dict:
                                f"{b['inchangees']} inchangée(s)"
                                + (f", {b['sans_bloc']} sans bloc carnet (non touchée(s))" if b["sans_bloc"] else "")
                                + (f" ; {len(b['erreurs'])} erreur(s) : {b['erreurs'][0]}" if b["erreurs"] else "") + "."}
+    if service == "lieux":                      # 3.9 : géocodage des adresses (Nominatim), rien d'écrit hors de carnet
+        from . import lieux
+        b = lieux.calculer(c)
+        return {**b, "message": lieux.message(b)}
     if service not in ("icloud", "immich", "treemich"):
         raise ErreurCarnet("Ce service ne se synchronise pas.")
     c.exiger_ecriture(SERVICES[service][0])
@@ -372,5 +376,18 @@ def essai_coffre(c: Carnet) -> tuple[bool, str]:
     return True, f"Coffre monté, dossier « {coffre.DOSSIER} » présent."
 
 
+def essai_lieux(c: Carnet) -> tuple[bool, str]:
+    """3.9 : essai léger, sans appel à Nominatim (aucune adresse envoyée pour un simple essai) : les nombres gardés."""
+    from . import lieux
+    n = lieux.compte(c)
+    placees = n["maison"] + n["ville"]
+    texte = f"{placees} fiche(s) placée(s) ({n['maison']} à la maison, {n['ville']} à la ville)"
+    if n["introuvable"]:
+        texte += f", {n['introuvable']} introuvable(s)"
+    if n["erreur"]:
+        texte += f", {n['erreur']} en attente après une erreur"
+    return n["erreur"] == 0, texte + "."
+
+
 __all__ = ["SERVICES", "etat", "verifier", "synchroniser", "nuit_active", "regler_nuit", "essai_carddav",
-           "essai_immich", "essai_treemich", "essai_kit", "essai_millesime", "essai_coffre"]
+           "essai_immich", "essai_treemich", "essai_kit", "essai_millesime", "essai_coffre", "essai_lieux"]

@@ -52,6 +52,7 @@
     auto_famille: 'Nuit : mariages et décès (Treemich)', nuit_immich: 'Nuit : Immich', nuit_synology: 'Nuit : copie Synology',
     nuit_kit: 'Nuit : kit d\'urgence',
     nuit_contacts: 'Nuit : coffre Contacts',
+    ma_fiche: 'Ma fiche',
   }
   const lisible = (v) => v === true ? 'oui' : v === false ? 'non' : (v === '' || v == null) ? '(vide)' : String(v)
   let r = $state(null)            // réglages enregistrés
@@ -61,10 +62,14 @@
     r = x
     const active = x.veille_heure && x.veille_heure !== 'off'
     f = { nuit: !!active, heure: active ? x.veille_heure : (f?.heure || '03:00'), emoji_groupes: x.emoji_groupes,
-          synology_carnet: x.synology_carnet, synology_verifier_tls: x.synology_verifier_tls }
+          synology_carnet: x.synology_carnet, synology_verifier_tls: x.synology_verifier_tls, ma_fiche: x.ma_fiche ?? '' }
   }
   const voulus = $derived(f ? { veille_heure: f.nuit ? f.heure : 'off', emoji_groupes: f.emoji_groupes,
-                                synology_carnet: f.synology_carnet, synology_verifier_tls: f.synology_verifier_tls } : {})
+                                synology_carnet: f.synology_carnet, synology_verifier_tls: f.synology_verifier_tls,
+                                ma_fiche: f.ma_fiche } : {})
+  // 3.9 : « Ma fiche » — la fiche de Julien, point d'arrivée de l'ouverture de Douze points (personnes seulement)
+  const personnes = $derived((etat.contacts || []).filter((x) => x.prenom || x.nom_famille)
+    .slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr')))
   const modifie = $derived(!!r && Object.entries(voulus).some(([k, v]) => r[k] !== v))
   async function chargerReglages() {
     try { remplir((await api.get('/api/reglages')).reglages) } catch (err) { erreur(err) }
@@ -107,7 +112,7 @@
 
   async function deconnecter() { await api.post('/api/deconnexion'); etat.connecte = false }
   const SERVICES_ECRITS = { icloud: 'iCloud', treemich: 'Treemich', immich: 'Immich' }
-  onMount(() => { charger(); chargerReglages() })
+  onMount(() => { charger(); chargerReglages(); if (!etat.contacts) rafraichirContacts().catch(() => {}) })
 </script>
 
 <section class="page">
@@ -156,6 +161,12 @@
           <span><strong>Vérifier le certificat de Synology</strong>
             <span class="etat-bascule" class:actif={f.synology_verifier_tls}>{f.synology_verifier_tls ? 'oui' : 'non'}</span></span>
         </label>
+        <label class="champ"><span>Ma fiche</span>
+          <select bind:value={f.ma_fiche} aria-label="Ma fiche" data-ma-fiche>
+            <option value="">(aucune)</option>
+            {#each personnes as x (x.uid)}<option value={x.uid}>{x.nom}</option>{/each}
+          </select>
+          <small class="discret">Ta propre fiche : Douze points y fait converger les photos des invités (son point est calculé depuis ton adresse, jamais envoyée en clair).</small></label>
         <p class="discret">Les interrupteurs « la nuit » de chaque service restent dans <a href="#/connexion">Connexion</a>.</p>
         <div class="boutons">
           <button class="bouton bouton-principal" disabled={!modifie || enregistrement} onclick={enregistrer}>Enregistrer les réglages</button>
