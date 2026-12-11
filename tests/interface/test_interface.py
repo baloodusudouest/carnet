@@ -948,12 +948,12 @@ def test_31_fiche_tuiles_et_photo(page):
 # ------------------------------------------------------------------ 3.3 : fiches « Connexion » communes (contrat 3)
 
 def test_33_fiches_connexion_communes(page):
-    """Dix services (Bastide depuis la 3.7.0, Nominatim depuis la 3.9.0) : des tuiles à voyant ; la fiche s'ouvre au toucher (Ce qui est lu, Ce qui est écrit, Vérifier en
+    """Onze services (Bastide depuis la 3.7.0, Nominatim depuis la 3.9.0, Registre depuis la 3.10.0) : des tuiles à voyant ; la fiche s'ouvre au toucher (Ce qui est lu, Ce qui est écrit, Vérifier en
     contour, Synchroniser plein) ; un service non réglé montre sa variable ; les Outils restent dessous."""
     page.click("nav.onglets a[aria-label='Connexion']")
     tuiles = page.locator("ul[aria-label='Services'] button[aria-expanded]")
     tuiles.first.wait_for()
-    assert tuiles.count() == 10
+    assert tuiles.count() == 11
     assert page.locator("h1.titre", has_text="Connexion").count() == 1
     icloud = page.locator("#tuile-icloud")
     icloud.click()
