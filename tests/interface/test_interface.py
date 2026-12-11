@@ -862,17 +862,21 @@ def test_226_reglages_d_usage_puis_restaurer(page):
     bloc.get_by_label("Vérifier le certificat de Synology").check()
     enregistrer.click()
     page.wait_for_selector(".message:has-text('Réglages enregistrés')")
-    # 3.9 : « Ma fiche » — une personne choisie, enregistrée, puis remise à « (aucune »)
+    # 3.9 : « Ma fiche » — une personne choisie, enregistrée, puis remise à « (aucune) ». On attend que le bouton
+    # redevienne grisé (réponse reçue, formulaire rempli) : le message de l'enregistrement d'avant est encore affiché.
+    from playwright.sync_api import expect
+    expect(enregistrer).to_be_disabled()
     choix = bloc.locator("select[data-ma-fiche]")
     assert choix.locator("option").count() > 1
     valeur = choix.locator("option").nth(1).get_attribute("value")
     choix.select_option(valeur)
     enregistrer.click()
-    page.wait_for_selector(".message:has-text('Réglages enregistrés')")
+    expect(enregistrer).to_be_disabled()
     assert choix.input_value() == valeur
     choix.select_option("")
     enregistrer.click()
-    page.wait_for_selector(".message:has-text('Réglages enregistrés')")
+    expect(enregistrer).to_be_disabled()
+    assert choix.input_value() == ""
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
 
