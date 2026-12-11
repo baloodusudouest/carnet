@@ -190,7 +190,7 @@ def _identifiant(c: Carnet, personne_id: str) -> str:
     return ident
 
 
-def modifier_par_ha(c: Carnet, corps: dict) -> dict:
+def modifier_par_ha(c: Carnet, corps: dict, origine: str = "Home Assistant") -> dict:
     """Une modification faite dans une carte de Home Assistant : {operation, personne_id, ajouts: {liste: [..]},
     retraits: {liste: [..]}, note (texte, absente : inchangée), aucune (vrai/faux, absente : inchangée),
     verifiee (vrai : vérifiée aujourd'hui), confirme (vrai : retrait d'allergie ou d'intolérance voulu)}.
@@ -235,5 +235,5 @@ def modifier_par_ha(c: Carnet, corps: dict) -> dict:
     c.base.executer("DELETE FROM alimentation_operations WHERE le < date('now', ?)", (f"-{GARDE_OPERATIONS} days",))
     c.oublier()
     # Le journal ne porte jamais le contenu
-    c.base.noter("alimentation", "Alimentation modifiée depuis Home Assistant", {"personne_id": ident})
+    c.base.noter("alimentation", f"Alimentation modifiée depuis {origine}", {"personne_id": ident})
     return {"deja": False, "personne_id": ident, **pour_ha(c, ident)}

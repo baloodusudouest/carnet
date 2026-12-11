@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 3.10.0 — 11 décembre 2026 (Registre lit les personnes et l'alimentation)
+
+- **Nouvelles adresses pour Registre**, ouvertes par le jeton commun `MAISON_JETON` seulement (choix de Julien du 11/12/2026, comme Gazette, Sillage et Douze points) : `GET /registre/personnes` (même liste que la carte de réservation de Home Assistant, sans les personnes décédées : identifiant maison, nom, prénom, personne d'Immich), `GET /registre/aliments?personne_id=` (allergies, intolérances, non aimés, plaisirs, note d'hôte, statut), `POST /registre/aliments/modifier` (ajouts et retraits, identifiant d'opération, renvoi sans doublon, retrait d'une allergie ou d'une intolérance seulement avec confirmation). Le jeton de Home Assistant n'ouvre pas `/registre/`, et le jeton commun n'ouvre pas `/ha/`.
+- Le journal note « Alimentation modifiée depuis Registre », jamais le contenu.
+- Écran Connexion : une fiche « Registre ».
+- **Jamais essayé sur la vraie installation.**
+
 ## 3.9.0 — 11 décembre 2026 (lieux des fiches pour l'ouverture de Douze points)
 
 - **carnet place chaque fiche sur la carte, sans jamais donner l'adresse.** Pour l'ouverture de Douze points 1.21 (faisceaux et zooms jusqu'à la maison des invités, choix de Julien du 11/12/2026), carnet calcule un point (latitude, longitude) à partir de l'adresse « domicile » de chaque fiche, sinon de sa première adresse. Il le demande au service public d'OpenStreetMap (**Nominatim**) : une seule fois par adresse, une demande par seconde au plus, avec un User-Agent identifié. Le point est gardé en base (table `lieux`, schéma 13) et n'est refait que si l'adresse change.

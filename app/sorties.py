@@ -273,6 +273,19 @@ def gazette_personnes(c: Carnet) -> dict:
     return {"genere_le": iso(maintenant()), "personnes": res}
 
 
+def registre_personnes(c: Carnet) -> dict:
+    """3.10 : les personnes que Registre propose dans « Nouveau séjour » (même liste que la carte de réservation de
+    Home Assistant : fiches liées à Immich et proches), sans les personnes décédées. Seulement `personne_id`, `nom`
+    (celui donné à HA), `prenom`, `immich_id` (vide si non liée). Ni date, ni téléphone, ni adresse. Lecture seule."""
+    from . import attentes
+    morts = attentes.decedes(c)
+    res = [{"personne_id": p["personne_id"], "nom": p["nom"], "prenom": p["prenom"], "immich_id": p["immich_id"] or ""}
+           for p in contacts_ha(c) if (p["immich_id"] or p["proche"]) and p["carnet_id"] not in morts
+           and p["personne_id"]]
+    log.info("Registre : %d personne(s) renvoyée(s)", len(res))
+    return {"genere_le": iso(maintenant()), "personnes": sorted(res, key=lambda x: x["nom"].casefold())}
+
+
 def douze_points_personnes(c: Carnet) -> dict:
     """2.22.1 : prénoms et noms pour Douze points (choisir les invités d'une soirée en tapant leur nom).
     3.8 : `immich_id` (la personne d'Immich liée à la fiche, vide sinon), pour que Douze points montre le portrait

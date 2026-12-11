@@ -158,6 +158,10 @@ async def garde(request: Request, appel):
         # 2.20 : Gazette lit noms et dates de naissance (jeton commun)
         if not ouvert():
             return JSONResponse({"detail": "Jeton de Gazette manquant ou invalide."}, status_code=401)
+    elif chemin.startswith("/registre/"):
+        # 3.10 : Registre lit les personnes et l'alimentation, et écrit les modifications d'alimentation (jeton commun)
+        if not ouvert():
+            return JSONResponse({"detail": "Jeton de Registre manquant ou invalide."}, status_code=401)
     elif chemin.startswith("/bastide/"):
         # 3.7 : Bastide lit les contacts de son groupe (jeton dédié BASTIDE_CARNET_JETON, vide : fermé)
         if not _jeton_bastide(request):
@@ -871,6 +875,14 @@ SERVICES.ajouter(
     derniere_ecriture=lambda: _derniere("coffre_contacts"),
 )
 SERVICES.ajouter(
+    "registre", "Registre", genre="maison", cible="registre",
+    lit="Registre vient lire les personnes proposées pour un séjour (nom, identifiant maison, personne d'Immich) et "
+        "l'alimentation des invités (/registre/…, jeton commun MAISON_JETON).",
+    ecrit="Registre écrit dans carnet les allergies, intolérances, aliments non aimés et plaisirs modifiés dans la "
+          "fiche d'un séjour (ajouts et retraits ; retirer une allergie demande une confirmation).",
+    regle=lambda: bool(maison.jetons()), reglage="MAISON_JETON",
+)
+SERVICES.ajouter(
     "nominatim", "Nominatim (OpenStreetMap)",
     lit="Le point (latitude, longitude) de l'adresse « domicile » de chaque fiche, sinon de sa première adresse : "
         "une seule demande par adresse, une par seconde, refaite seulement si l'adresse change. Point « maison » "
@@ -1490,6 +1502,36 @@ def evenement_ecarter(ligne_id: int):
 @app.get("/douze-points/personnes")
 def douze_points_personnes():
     return sorties.douze_points_personnes(carnet())
+
+
+# ================================================================ Registre (Bearer, jeton commun)
+
+@app.get("/registre/personnes")
+def registre_personnes():
+    """3.10 : personnes proposées dans « Nouveau séjour » de Registre."""
+    return sorties.registre_personnes(carnet())
+
+
+@app.get("/registre/aliments")
+def registre_aliments(personne_id: str = ""):
+    """3.10 : listes d'alimentation (allergies, intolérances, non aimés, plaisirs), note d'hôte et statut d'une personne,
+    pour la fiche d'un séjour de Registre. Par identifiant maison seulement."""
+    if not personne_id:
+        raise HTTPException(400, "Donne personne_id.")
+    try:
+        return sorties.ha_aliments(carnet(), personne_id, "")
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/registre/aliments/modifier")
+def registre_aliments_modifier(corps: dict = Body(...)):
+    """3.10 : une modification faite dans la fiche d'un séjour de Registre (même format que /ha/aliments/modifier :
+    ajouts et retraits, identifiant d'opération, renvoi sans doublon, retrait d'allergie confirmé)."""
+    try:
+        return alimentation.modifier_par_ha(carnet(), corps, origine="Registre")
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
 
 
 # ================================================================ Bastide (Bearer, jeton dédié)
