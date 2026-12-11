@@ -111,3 +111,19 @@ def test_un_geste_reussi_sert_d_essai(client, monkeypatch):
         time.sleep(0.05)
     fiche = next(s for s in client.get("/api/maison/services").json()["services"] if s["id"] == "synology-contacts")
     assert fiche["etat"] == "repond" and fiche["detail"].startswith("Copie Synology")
+
+
+def test_chaque_geste_a_sa_cle_dans_l_ecran():
+    """3.10.1 : le bouton « Calculer les lieux » (fiche nominatim) répondait « Ce service n'a pas de geste dans
+    carnet. » parce que la table CLES d'App.svelte ne le reliait pas à sa route. Toute fiche qui porte un geste doit
+    y figurer, avec la même clé que FICHE_DE_CLE côté serveur."""
+    import re
+    texte = (RACINE / "frontend" / "src" / "App.svelte").read_text(encoding="utf-8")
+    bloc = re.search(r"const CLES = \{(.*?)\}", texte, re.S).group(1)
+    cles = dict(re.findall(r"'?([\w-]+)'?\s*:\s*'([\w-]+)'", bloc))
+    attendu = {fiche: cle for cle, fiche in main.FICHE_DE_CLE.items()}
+    avec_geste = {sid for sid, d in main.SERVICES._def.items() if d.get("geste")}
+    assert avec_geste, "aucune fiche avec geste : le test ne vérifie plus rien"
+    for sid in avec_geste:
+        assert cles.get(sid) == attendu.get(sid), f"fiche {sid} : geste sans clé dans App.svelte (CLES)"
+    assert cles == attendu

@@ -33,7 +33,7 @@
   // 3.3 : geste d'une fiche commune → route existante POST /api/connexion/{clé}/synchroniser (opération de fond
   // suivie par /api/accueil), puis l'écran de travail relit son état. La phrase rendue s'affiche sous la fiche.
   const CLES = { icloud: 'icloud', immich: 'immich', treemich: 'treemich', 'synology-contacts': 'synology',
-                 'kit-urgence': 'kit', 'coffre-contacts': 'contacts' }
+                 'kit-urgence': 'kit', 'coffre-contacts': 'contacts', nominatim: 'lieux' }
   let outils = $state(null)
   async function geste(service) {
     const cle = CLES[service.id]

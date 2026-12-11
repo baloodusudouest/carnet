@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 3.10.1 — 11 décembre 2026 (le bouton « Calculer les lieux » répond)
+
+- **Correction** : sur la fiche Connexion › Nominatim (OpenStreetMap), le bouton « Calculer les lieux » affichait « Ce service n'a pas de geste dans carnet. » sans rien demander au serveur. L'écran ne reliait pas cette fiche à sa route (`nominatim` → `lieux` manquait dans `App.svelte`). Le calcul côté serveur était déjà en place ; seule la nuit pouvait le lancer.
+- Nouveau test : toute fiche Connexion qui porte un geste doit être reliée à sa route dans l'écran, avec la même clé que côté serveur.
+- **Jamais essayé sur la vraie installation.**
+
 ## 3.10.0 — 11 décembre 2026 (Registre lit les personnes et l'alimentation)
 
 - **Nouvelles adresses pour Registre**, ouvertes par le jeton commun `MAISON_JETON` seulement (choix de Julien du 11/12/2026, comme Gazette, Sillage et Douze points) : `GET /registre/personnes` (même liste que la carte de réservation de Home Assistant, sans les personnes décédées : identifiant maison, nom, prénom, personne d'Immich), `GET /registre/aliments?personne_id=` (allergies, intolérances, non aimés, plaisirs, note d'hôte, statut), `POST /registre/aliments/modifier` (ajouts et retraits, identifiant d'opération, renvoi sans doublon, retrait d'une allergie ou d'une intolérance seulement avec confirmation). Le jeton de Home Assistant n'ouvre pas `/registre/`, et le jeton commun n'ouvre pas `/ha/`.
