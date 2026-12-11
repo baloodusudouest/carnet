@@ -862,21 +862,27 @@ def test_226_reglages_d_usage_puis_restaurer(page):
     bloc.get_by_label("Vérifier le certificat de Synology").check()
     enregistrer.click()
     page.wait_for_selector(".message:has-text('Réglages enregistrés')")
-    # 3.9 : « Ma fiche » — une personne choisie, enregistrée, puis remise à « (aucune) ». On attend que le bouton
-    # redevienne grisé (réponse reçue, formulaire rempli) : le message de l'enregistrement d'avant est encore affiché.
+    # 3.9 : « Ma fiche » — une personne choisie, enregistrée, puis remise à « (aucune) ». Chaque enregistrement attend la
+    # réponse du serveur (le bouton est aussi grisé pendant l'envoi, et le message d'avant reste affiché) ; ensuite
+    # le formulaire est rempli d'après la réponse.
     from playwright.sync_api import expect
+
+    def enregistrer_et_attendre():
+        with page.expect_response(lambda r: r.url.endswith("/api/reglages") and r.request.method == "PUT"):
+            enregistrer.click()
+        expect(enregistrer).to_have_attribute("aria-busy", "false")     # réponse traitée, formulaire rempli
+        expect(enregistrer).to_be_disabled()
+
     expect(enregistrer).to_be_disabled()
     choix = bloc.locator("select[data-ma-fiche]")
-    assert choix.locator("option").count() > 1
+    expect(choix.locator("option").nth(1)).to_be_attached()
     valeur = choix.locator("option").nth(1).get_attribute("value")
     choix.select_option(valeur)
-    enregistrer.click()
-    expect(enregistrer).to_be_disabled()
-    assert choix.input_value() == valeur
+    enregistrer_et_attendre()
+    expect(choix).to_have_value(valeur)
     choix.select_option("")
-    enregistrer.click()
-    expect(enregistrer).to_be_disabled()
-    assert choix.input_value() == ""
+    enregistrer_et_attendre()
+    expect(choix).to_have_value("")
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
 

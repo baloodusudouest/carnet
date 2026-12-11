@@ -169,7 +169,7 @@
           <small class="discret">Ta propre fiche : Douze points y fait converger les photos des invités (son point est calculé depuis ton adresse, jamais envoyée en clair).</small></label>
         <p class="discret">Les interrupteurs « la nuit » de chaque service restent dans <a href="#/connexion">Connexion</a>.</p>
         <div class="boutons">
-          <button class="bouton bouton-principal" disabled={!modifie || enregistrement} onclick={enregistrer}>Enregistrer les réglages</button>
+          <button class="bouton bouton-principal" disabled={!modifie || enregistrement} aria-busy={enregistrement} onclick={enregistrer}>Enregistrer les réglages</button>
           {#if modifie}<button class="bouton" onclick={() => remplir(r)}>Annuler</button>{/if}
         </div>
       </div>
