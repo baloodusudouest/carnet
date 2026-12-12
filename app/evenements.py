@@ -386,7 +386,8 @@ def _sejours_registre(c: Carnet) -> dict[str, dict]:
             res[cle] = {"chambres": {cle_texte(x) for x in (v.get("chambre"), v.get("chambre_nom")) if x},
                         "arrivee": v["arrivee"], "depart": v["depart"], "invites": set(v.get("invites") or [])}
     for e in tous(c):
-        if e["appli"] == "registre" and e["cle"] not in res and e["cle"] in (c.base.lire("registre_versions", {}) or {}):
+        if (e["appli"] == "registre" and e["cle"] not in res and e["cle"] in (c.base.lire("registre_versions", {}) or {})
+                and (c.base.lire("registre_versions", {}) or {})[e["cle"]].get("etat") != "annule"):
             d = next((p["donnees"] for p in e["personnes"] if p["donnees"].get("arrivee")), None)
             if d:
                 res[e["cle"]] = {"chambres": {cle_texte(d["chambre"])} if d.get("chambre") else set(),
@@ -405,28 +406,4 @@ def _mot_dans(s: dict, mot: dict, actuel) -> bool:
     return not mot["chambre"] or not s["chambres"] or cle_texte(mot["chambre"]) in s["chambres"]
 
 
-def _mot(l) -> dict:
-    return {"id": l["id"], "message": l["message"], "signataire": l["nom"], "personne_id": l["personne"],
-            "chambre": l["chambre"], "le": l["le"]}
-
-
-def livre_or_du_sejour(c: Carnet, rid: str) -> list[dict]:
-    """GET /registre/sejours/{id}/livre-or : [{id, message, signataire, personne_id, chambre, le}], du plus ancien au
-    plus récent. Séjour inconnu (ou annulé) : SejourInconnu."""
-    cle = str(rid or "").strip().lower()[:80]
-    s = _sejours_registre(c).get(cle)
-    if s is None:
-        raise SejourInconnu("Séjour inconnu.")
-    idx = _Index(c)
-    actuel = lambda i: idx.actuel(i) or i  # noqa: E731
-    return [_mot(l) for l in c.base.tous("SELECT * FROM livre_or ORDER BY le, id") if _mot_dans(s, l, actuel)]
-
-
-def livre_or_sans_sejour(c: Carnet) -> list[dict]:
-    """GET /registre/livre-or?sans_sejour=1 : les mots rattachés à aucun séjour connu (hors fenêtre, signataire non
-    reconnu, ou séjour absent de Registre)."""
-    sejours = list(_sejours_registre(c).values())
-    idx = _Index(c)
-    actuel = lambda i: idx.actuel(i) or i  # noqa: E731
-    return [_mot(l) for l in c.base.tous("SELECT * FROM livre_or ORDER BY le, id")
-            if not any(_mot_dans(s, l, actuel) for s in sejours)]
+# 3.14 : le livre d'or par séjour (groupes de mots, choix à la main) est dans app/rangement.py

@@ -171,7 +171,13 @@ def paru_lisible(p: dict) -> str:
 LIVRE_LISTE = 10            # mots donnés à Gazette (les plus récents)
 
 
-SUPPRIMES = "livre_or_supprimes"   # 3.5 : clés des mots supprimés dans carnet (table kv)
+MESSAGE_SUPPRESSION = ("Mot supprimé de carnet (fiche, Gazette, coffre Contacts à la prochaine synchronisation). "
+                       "Il reste dans la liste « Livre d'or » de Home Assistant : retire-le aussi là-bas.")
+
+
+def _supprimes(c: Carnet) -> set[str]:
+    """3.14 : clés des mots supprimés dans carnet (vraie table livre_or_supprimes, sans plafond ; 3.5 : 500 clés dans kv)."""
+    return {l["cle"] for l in c.base.tous("SELECT cle FROM livre_or_supprimes")}
 
 
 def _livre(c: Carnet) -> list[dict]:
@@ -223,7 +229,7 @@ def recevoir_livre(c: Carnet, corps: dict) -> dict:
     chambre = " ".join(str(corps.get("chambre") or "").split())[:60]
     noms = _noms(corps) or ["Invité"]
     fiches = contacts_ha(c)
-    supprimes = set(c.base.lire(SUPPRIMES, []) or [])
+    supprimes = _supprimes(c)
     rattaches, inconnus, nouveaux = [], [], 0
     for nom in noms:
         cle_n = cle_texte(nom)
@@ -242,35 +248,111 @@ def recevoir_livre(c: Carnet, corps: dict) -> dict:
     return {"rattaches": rattaches, "a_rattacher": inconnus, "nouveaux": nouveaux}
 
 
-def supprimer_livre(c: Carnet, mot_id: int) -> dict:
+TOLERANCE_RECU_S = 60       # les lignes d'un même mot (un envoi, plusieurs signataires) arrivent à quelques secondes
+
+
+def _secondes(recu: str) -> float:
+    try:
+        return datetime.fromisoformat(str(recu)).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def grouper(lignes: list[dict]) -> list[list[dict]]:
+    """3.14 : regroupe les lignes d'un même mot affiché : même `le`, `chambre`, `message` ET réception à moins d'une minute de la
+    première ligne du groupe (deux « Merci ! » de deux séjours arrivés le même jour restent deux mots). Lignes triées par clé."""
+    res: list[list[dict]] = []
+    ouverts: dict[tuple, list[list[dict]]] = {}
+    for l in sorted(lignes, key=lambda x: (x["le"], x["chambre"], x["message"], _secondes(x["recu"]), x["cle"])):
+        piles = ouverts.setdefault((l["le"], l["chambre"], l["message"]), [])
+        if piles and abs(_secondes(l["recu"]) - _secondes(piles[-1][0]["recu"])) <= TOLERANCE_RECU_S:
+            piles[-1].append(l)
+        else:
+            piles.append([l])
+            res.append(piles[-1])
+    return [sorted(g, key=lambda x: x["cle"]) for g in res]
+
+
+def groupe_de(c: Carnet, ligne) -> list[dict]:
+    """3.14 : les lignes d'un même mot affiché (voir `grouper`), par clé."""
+    memes = [dict(l) for l in c.base.tous("SELECT * FROM livre_or WHERE le = ? AND chambre = ? AND message = ?",
+                                          (ligne["le"], ligne["chambre"], ligne["message"]))]
+    return next(g for g in grouper(memes) if any(l["cle"] == ligne["cle"] for l in g))
+
+
+def _miroir_kv(cx) -> None:
+    """3.14 : la liste de 500 clés de la 3.13 (kv `livre_or_supprimes`) est gardée à jour une version de plus, pour qu'un retour
+    arrière à la 3.13 ne ramène aucun mot supprimé."""
+    cles = [r[0] for r in cx.execute("SELECT cle FROM livre_or_supprimes ORDER BY rowid DESC LIMIT 500").fetchall()][::-1]
+    cx.execute("INSERT INTO kv(cle, valeur) VALUES ('livre_or_supprimes', ?) ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur",
+               (json.dumps(cles),))
+
+
+def supprimer_livre_cles(c: Carnet, cles: list[str]) -> int:
+    """3.14 : retire ces lignes du livre d'or, garde leurs clés dans livre_or_supprimes (un renvoi de Home Assistant ne les
+    fait pas revenir, sans plafond) et efface leurs choix de séjour, dans une même transaction. Nombre de lignes retirées."""
+    le = iso(maintenant())
+    n = 0
+    with c.base.transaction() as cx:
+        for cle in cles:
+            cx.execute("INSERT OR IGNORE INTO livre_or_supprimes(cle, le) VALUES (?, ?)", (cle, le))
+            cx.execute("DELETE FROM livre_or_sejour WHERE cle = ?", (cle,))
+            n += cx.execute("DELETE FROM livre_or WHERE cle = ?", (cle,)).rowcount
+        _miroir_kv(cx)
+    c.oublier()
+    return n
+
+
+def supprimer_livre(c: Carnet, mot_id: int, groupe: bool = False) -> dict:
     """3.5 : supprime un mot du livre d'or (un essai, un mot envoyé par erreur), après confirmation dans l'écran.
     Il disparaît de la fiche, de ce que lit Gazette et, à la synchronisation suivante, du coffre Contacts. Le mot
     reste dans la liste « Livre d'or » de Home Assistant : le retirer aussi là-bas, sinon « Renvoyer à carnet » le
-    ferait revenir. Reste dans carnet : permis en lecture seule."""
-    ligne = c.base.un("SELECT id, cle, le FROM livre_or WHERE id = ?", (int(mot_id),))
+    ferait revenir (3.14 : il ne revient plus). Reste dans carnet : permis en lecture seule.
+    3.14 : `groupe` supprime toutes les lignes du même mot (tous ses signataires), pour Registre."""
+    ligne = c.base.un("SELECT * FROM livre_or WHERE id = ?", (int(mot_id),))
     if not ligne:
         raise ErreurCarnet("Mot du livre d'or introuvable (déjà supprimé ?).")
-    # La clé du mot est gardée : un renvoi de Home Assistant (« Renvoyer à carnet ») ne le fait pas revenir
-    supprimes = list(c.base.lire(SUPPRIMES, []) or [])
-    if ligne["cle"] not in supprimes:
-        supprimes.append(ligne["cle"])
-        c.base.ecrire(SUPPRIMES, supprimes[-500:])
-    c.base.executer("DELETE FROM livre_or WHERE id = ?", (int(mot_id),))
-    c.oublier()
+    cles = [l["cle"] for l in groupe_de(c, ligne)] if groupe else [ligne["cle"]]
+    n = supprimer_livre_cles(c, cles)
     c.base.noter("journaux", "Mot du livre d'or supprimé", {"le": ligne["le"]})
-    return {"ok": True, "message": "Mot supprimé de carnet (fiche, Gazette, coffre Contacts à la prochaine synchronisation). "
-                                   "Il reste dans la liste « Livre d'or » de Home Assistant : retire-le aussi là-bas."}
+    return {"ok": True, "supprimes": n, "message": MESSAGE_SUPPRESSION}
+
+
+def _uid_actuel(c: Carnet, ident: str) -> str | None:
+    return personnes.uid_de(c, ident) if ident else None
+
+
+def changer_signataire_ligne(c: Carnet, ligne, ident: str) -> bool:
+    """3.14 : passe une ligne du livre d'or sur la personne `ident` (identifiant maison, fusions suivies). Si cette personne
+    a déjà le même mot (autre ligne du groupe), la ligne en double est supprimée (sa clé est gardée : un renvoi de Home
+    Assistant ne la fait pas revenir) et son choix de séjour passe à la ligne gardée. Vrai si fusionné."""
+    uid = _uid_actuel(c, ident)
+    ident = personnes.ids(c)[uid] if uid else ident
+    gardee = next((l for l in groupe_de(c, ligne) if l["id"] != ligne["id"] and _uid_actuel(c, l["personne"]) == uid), None)
+    with c.base.transaction() as cx:
+        if gardee is None:
+            cx.execute("UPDATE livre_or SET personne = ? WHERE id = ?", (ident, ligne["id"]))
+        else:
+            if not cx.execute("SELECT 1 FROM livre_or_sejour WHERE cle = ?", (gardee["cle"],)).fetchone():
+                cx.execute("UPDATE livre_or_sejour SET cle = ? WHERE cle = ?", (gardee["cle"], ligne["cle"]))
+            cx.execute("DELETE FROM livre_or_sejour WHERE cle = ?", (ligne["cle"],))
+            cx.execute("INSERT OR IGNORE INTO livre_or_supprimes(cle, le) VALUES (?, ?)", (ligne["cle"], iso(maintenant())))
+            cx.execute("DELETE FROM livre_or WHERE id = ?", (ligne["id"],))
+            _miroir_kv(cx)
+    c.oublier()
+    return gardee is not None
 
 
 def rattacher_livre(c: Carnet, mot_id: int, uid: str) -> dict:
-    """Rattache un mot du livre d'or à la fiche `uid` (depuis la fiche, « C'est elle / lui »)."""
+    """Rattache un mot du livre d'or à la fiche `uid` (depuis la fiche, « C'est elle / lui »). 3.14 : si cette personne a
+    déjà ce mot, la ligne en double est supprimée (pas de doublon)."""
     ident = personnes.de(c, uid)
     if not ident:
         raise ErreurCarnet("Fiche inconnue.")
-    if not c.base.tous("SELECT id FROM livre_or WHERE id = ?", (int(mot_id),)):
+    ligne = c.base.un("SELECT * FROM livre_or WHERE id = ?", (int(mot_id),))
+    if not ligne:
         raise ErreurCarnet("Mot du livre d'or introuvable.")
-    c.base.executer("UPDATE livre_or SET personne = ? WHERE id = ?", (ident, int(mot_id)))
-    return {"ok": True}
+    return {"ok": True, "fusionne": changer_signataire_ligne(c, ligne, ident)}
 
 
 # ================================================================ 2.33 : fiche complète (pépites)

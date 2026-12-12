@@ -25,7 +25,7 @@ from .carnet import Carnet, ErreurCarnet, Occupe
 from .config import charger
 from . import millesime as millesime_
 from . import genres
-from . import alimentation, coffre, evenements, journaux, personnes
+from . import alimentation, coffre, evenements, journaux, personnes, rangement
 from . import reglages as reglages_
 from .liens import ErreurLien
 from .modele import groupes_tous, nom_affiche
@@ -248,8 +248,8 @@ def sante(request: Request):
     # 2.32 : + version_socle, taches, copie_base (socle 0.9.0) ; messages d'erreur des tâches seulement avec
     # le jeton commun MAISON_JETON ou une session
     sessions = ETAT.get("sessions")
-    # 3.13 : capacités annoncées à Registre (séjours `repris` et `test`, contrat § 2)
-    return {"ok": True, "version": __version__, "capacites": ["repris", "test"],
+    # 3.13 : capacités annoncées à Registre (séjours `repris` et `test`, contrat § 2) ; 3.14 : `livre-or-rangement`
+    return {"ok": True, "version": __version__, "capacites": ["repris", "test", "livre-or-rangement"],
             **maison.sante(request, jeton_commun=maison.jetons(),
                            session_ok=bool(sessions and sessions.connecte(request.cookies)))}
 
@@ -1541,7 +1541,7 @@ def registre_livre_or_sejour(rid: str):
     """3.13 : mots du livre d'or d'un séjour de Registre (signataire invité, `le` de l'arrivée au lendemain du départ,
     chambre vide ou celle du séjour). Séjour inconnu : 404."""
     try:
-        return evenements.livre_or_du_sejour(carnet(), rid)
+        return rangement.du_sejour(carnet(), rid)
     except evenements.SejourInconnu as exc:
         raise HTTPException(404, str(exc))
 
@@ -1551,7 +1551,51 @@ def registre_livre_or(sans_sejour: int = 0):
     """3.13 : mots rattachés à aucun séjour connu de carnet (`?sans_sejour=1`, seule forme prévue au contrat)."""
     if sans_sejour != 1:
         raise HTTPException(400, "Donne sans_sejour=1.")
-    return evenements.livre_or_sans_sejour(carnet())
+    return rangement.sans_sejour(carnet())
+
+
+def _rangement(geste, *args, **kw):
+    """3.14 : un geste de rangement du livre d'or demandé par Registre. 409 en lecture seule (CARNET_LECTURE_SEULE) ou si le
+    mot a changé, 404 mot inconnu, 422 valeur inconnue."""
+    if carnet().cfg.lecture_seule:
+        raise HTTPException(409, "Mode lecture seule : le livre d'or n'est pas modifié (CARNET_LECTURE_SEULE).")
+    try:
+        return geste(carnet(), *args, **kw)
+    except rangement.MotInconnu as exc:
+        raise HTTPException(404, str(exc))
+    except rangement.Refus as exc:
+        raise HTTPException(exc.code, str(exc))
+
+
+@app.put("/registre/livre-or/{cle}/sejour")
+def registre_livre_or_placer(cle: str, corps: dict = Body(...)):
+    """3.14 : range un mot (tout son groupe) sur un séjour (`sejour_id`), ou hors séjour (`null`), à la main."""
+    if not isinstance(corps, dict) or "sejour_id" not in corps:
+        raise HTTPException(422, "Corps attendu : {sejour_id, auteur[, cles_attendues]}.")
+    return _rangement(rangement.placer, cle, corps["sejour_id"], corps.get("auteur"), corps.get("cles_attendues"))
+
+
+@app.delete("/registre/livre-or/{cle}/sejour")
+def registre_livre_or_effacer_choix(cle: str, auteur: str = ""):
+    """3.14 : efface le choix à la main : le mot retombe sous la règle automatique."""
+    return _rangement(rangement.effacer_choix, cle, auteur)
+
+
+@app.put("/registre/livre-or/{cle}/signataire")
+def registre_livre_or_signataire(cle: str, corps: dict = Body(...)):
+    """3.14 : change un signataire du mot (fusion sans doublon)."""
+    if not isinstance(corps, dict):
+        raise HTTPException(422, "Corps attendu : {ancienne_cle ou ancien_personne_id, personne_id, auteur}.")
+    return _rangement(rangement.changer_signataire, cle, corps.get("ancien_personne_id"), corps.get("personne_id"),
+                      corps.get("auteur"), corps.get("ancienne_cle"))
+
+
+@app.delete("/registre/livre-or/{cle}")
+def registre_livre_or_supprimer(cle: str, cles: str = "", auteur: str = ""):
+    """3.14 : supprime tout le mot ; il ne revient pas par un renvoi de Home Assistant. `?cles=c1,c2` : les clés vues par
+    l'écran (409 si le mot a changé, rien supprimé) ; `?auteur=maitre|hote` : noté au journal."""
+    vues = [k.strip().lower() for k in cles.split(",") if k.strip()] if cles else None
+    return _rangement(rangement.supprimer, cle, auteur, vues)
 
 
 @app.post("/registre/aliments/modifier")

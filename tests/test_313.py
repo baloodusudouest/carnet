@@ -127,8 +127,10 @@ def test_313_livre_or_du_sejour(c, monkeypatch):  # noqa: F811
         mots = r.json()
         # chambre vide acceptée, lendemain du départ affiché, J+2 et autre chambre écartés, non-invité écarté
         assert [m["message"] for m in mots] == ["Mot de l'arrivée, ancien, chambre vide", "Mot du lendemain du départ"]
-        assert set(mots[0]) == {"id", "message", "signataire", "personne_id", "chambre", "le"}
-        assert mots[0]["signataire"] == "Paul MARTIN" and mots[0]["personne_id"] == ident and mots[0]["chambre"] == ""
+        assert set(mots[0]) == {"id", "signataire", "personne_id", "cle", "cles", "message", "signataires", "chambre", "le",
+                                "place", "motif"}   # 3.14 : nouveaux champs + anciens de la 3.13
+        assert [{k: x[k] for k in ("personne_id", "nom")} for x in mots[0]["signataires"]] == [{"personne_id": ident, "nom": "Paul MARTIN"}] and mots[0]["chambre"] == ""
+        assert mots[0]["place"] == "auto" and mots[0]["motif"] == ""
         assert client.get("/registre/sejours/INCONNU/livre-or", headers=COMMUN).status_code == 404
         # sans_sejour : tout le reste, dont le mot à J+2 et l'autre chambre
         sans = client.get("/registre/livre-or", params={"sans_sejour": 1}, headers=COMMUN)
