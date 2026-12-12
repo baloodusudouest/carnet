@@ -324,7 +324,7 @@ def ecrire_partout(c: Carnet, uid: str, date: str) -> list[str]:
             _maj_cache(c, "immich", lien["immich"], naissance=date)
         finally:
             im.fermer()
-    if lien.get("treemich"):
+    if lien.get("treemich") and c.arbre_ecrit():     # 3.15 : l'arbre n'est plus écrit par carnet
         c.treemich().maj_naissance(lien["treemich"], date or None)
         faits.append("Treemich")
         _maj_cache(c, "treemich", lien["treemich"], naissance=date)
@@ -345,6 +345,7 @@ def renommer(c: Carnet, uid: str, service: str) -> str:
         finally:
             im.fermer()
     else:
+        c.exiger_arbre()                                  # 3.15
         c.treemich().renommer(lien["treemich"], f.get("prenom", ""), f.get("nom", ""))
     _maj_cache(c, service, lien[service], nom=voulu)
     c.base.noter("liens", f"Nom écrit dans {service.capitalize()}", {"uid": uid})

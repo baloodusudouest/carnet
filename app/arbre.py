@@ -182,6 +182,7 @@ def accepter(c: Carnet, p: dict, valeur=None) -> dict:
     d = p["donnees"]
     if d["type"] not in ("date", "nom"):
         raise ErreurCarnet("Un lien ou une personne se crée dans Treemich : fais-le, puis « C'est fait ».")
+    c.exiger_arbre()             # 3.15 : la proposition reste en file ; Racines la reprendra
     c.exiger_ecriture("Treemich")
     tm = c.treemich()
     tid = d["personne"]

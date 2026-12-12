@@ -55,6 +55,16 @@ class Carnet:
 
     # ------------------------------------------------------------ services
 
+    def arbre_ecrit(self) -> bool:
+        """3.15 : carnet écrit-il encore dans l'arbre ? Non, sauf retour arrière (CARNET_ARBRE_ECRITURE=oui)."""
+        return self.cfg.arbre_ecriture
+
+    def exiger_arbre(self) -> None:
+        """3.15 : à l'entrée d'un geste de Julien qui écrirait dans l'arbre."""
+        from .garde import ArbreEnLecture
+        if not self.cfg.arbre_ecriture:
+            raise ArbreEnLecture()
+
     def exiger_ecriture(self, service: str) -> None:
         """À appeler à l'entrée de toute opération qui écrit hors de carnet."""
         if self.cfg.lecture_seule:
@@ -84,6 +94,7 @@ class Carnet:
             self._treemich = Treemich(self.cfg.treemich_url, self.cfg.treemich_email, self.cfg.treemich_password,
                                       transport=self.transports.get("treemich"))
         self._treemich.lecture_seule = self.cfg.lecture_seule
+        self._treemich.arbre_ferme = not self.cfg.arbre_ecriture
         return self._treemich
 
     def http(self, nom: str, **kw) -> httpx.Client:

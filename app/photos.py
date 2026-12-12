@@ -171,6 +171,8 @@ def vignette_treemich(c: Carnet, uid: str, attendre: bool = True) -> str:
     treemich_id = c.liaison(uid).get("treemich")
     if not treemich_id:
         return "non relié"
+    if not c.arbre_ecrit():                              # 3.15 : le portrait de l'arbre viendra d'Immich par Racines
+        return "arbre en lecture"
     try:
         c.exiger_ecriture("Treemich")
         if attendre and ATTENTE_IMMICH:

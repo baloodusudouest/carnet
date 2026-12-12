@@ -514,7 +514,7 @@ def valider(uid: str, corps: dict = Body(...)):
                 c.base.noter("automatique", f"Conjoint de {nom_affiche(apres)} : {exc}")
         threading.Timer(icloud.DELAI_ANNULER + 2, unir).start()
         res["famille"] = (f"Conjoint : {nom_affiche(c.fiches()[conjoint])}. « conjoint » est écrit sur les deux fiches, "
-                          "puis le couple et la date partent vers Treemich dans quelques secondes (résultat dans Réglages › Journal).")
+                          "puis " + ("le couple et la date partent vers Treemich dans quelques secondes (résultat dans Réglages › Journal)." if c.arbre_ecrit() else "le couple de l'arbre se créera dans Racines."))
         res["raisons"] = []
         return res
     if any((apres.get(k) or "") and (apres.get(k) or "") != (avant.get(k) or "") for k in ("mariage", "deces")):
@@ -831,7 +831,7 @@ SERVICES.ajouter(
 ).ajouter(
     "treemich", "Treemich",
     lit="Le nom, la naissance, le mariage, le décès et les liens familiaux de chaque fiche reliée à l'arbre.",
-    ecrit="Synchroniser remplit le côté vide, sans jamais écraser.",
+    ecrit="Rien depuis la 3.15 : carnet ne fait plus que lire l'arbre (Racines l'écrira). Retour arrière : CARNET_ARBRE_ECRITURE=oui.",
     regle=lambda: bool(carnet().cfg.treemich_email), reglage="CARNET_TREEMICH_EMAIL et CARNET_TREEMICH_PASSWORD",
     essai=lambda: connexion.essai_treemich(carnet()), geste=SYNCHRONISER,
 ).ajouter(

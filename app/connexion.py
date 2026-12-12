@@ -292,6 +292,8 @@ def _naissances_vers(c: Carnet, d: dict, service: str, bilan: dict) -> None:
                 finally:
                     client.fermer()
             else:
+                if not c.arbre_ecrit():                  # 3.15 : l'arbre n'est plus écrit par carnet
+                    continue
                 if not famille._treemich_parle(d) or ext not in d["naissances_treemich"] or d["naissances_treemich"][ext]:
                     continue
                 c.treemich().maj_naissance(ext, date)

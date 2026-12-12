@@ -22,6 +22,17 @@ class Occupe(ErreurCarnet):
     """Une autre écriture est en cours."""
 
 
+ARBRE_EN_LECTURE = ("carnet ne modifie plus l'arbre (3.15) : la correction se fera dans Racines. "
+                    "Retour arrière seulement : CARNET_ARBRE_ECRITURE=oui dans la stack.")
+
+
+class ArbreEnLecture(ErreurCarnet):
+    """3.15 : carnet ne fait plus que lire l'arbre."""
+
+    def __init__(self):
+        super().__init__(ARBRE_EN_LECTURE)
+
+
 class LectureSeule(ErreurCarnet):
     """Écriture refusée : carnet est en mode lecture seule."""
 

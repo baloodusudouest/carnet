@@ -223,6 +223,8 @@ def _vers_treemich(c: Carnet, uid: str, genre: str, tm=None, personnes: list[dic
     seulement quand Julien l'a demandé dans un point de désaccord), puis relit."""
     if c.cfg.lecture_seule:
         return "carnet est en lecture seule : rien n'est écrit dans Treemich."
+    if not c.arbre_ecrit():                              # 3.15 : le genre de l'arbre se corrige dans Racines
+        return ""
     if not c.cfg.treemich_email:
         return ""
     if c.base.lire(COUPE, False):
@@ -254,7 +256,7 @@ def _vers_treemich(c: Carnet, uid: str, genre: str, tm=None, personnes: list[dic
 
 def en_attente(c: Carnet, d: dict | None) -> list[str]:
     """uid des fiches dont le genre choisi dans carnet manque dans l'arbre (d'après la dernière lecture)."""
-    if not _treemich_parle(d):
+    if not _treemich_parle(d) or not c.arbre_ecrit():   # 3.15 : rien à écrire dans l'arbre
         return []
     arbre = {p["id"]: p.get("genre", "") for p in d["treemich"]}
     return sorted(uid for t, uid in _reliees(c).items()
@@ -286,6 +288,7 @@ def garder(c: Carnet, uid: str, lequel: str) -> dict:
         return res
     if lequel != "carnet":
         raise ErreurCarnet("Choix inconnu.")
+    c.exiger_arbre()                                     # 3.15
     genre = de(c, uid)
     if genre not in VERS_TREEMICH:
         raise ErreurCarnet("Aucun genre choisi dans carnet pour cette fiche.")

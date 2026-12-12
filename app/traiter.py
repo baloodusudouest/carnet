@@ -32,6 +32,9 @@ TITRES = {
     "proposition_invite": "Proposition d'un invité",              # 3.6 : arbre de Sillage
 }
 ORDRE = list(TITRES)
+# 3.15 (Racines) : désaccords qu'on ne tranchait qu'en écrivant dans l'arbre. carnet ne l'écrit plus : ces points ne
+# sont plus montrés (Racines les reprendra) ; ils reviennent avec CARNET_ARBRE_ECRITURE=oui (retour arrière).
+ARBRE_SEUL = {"mariage_different", "deces_different", "genre_treemich", "conjoint_treemich"}
 ENREGISTRES = {"iphone_modifiee", "iphone_nouvelle", "iphone_supprimee", "conflit", "import", "linkedin", "reseau",
                "proposition_invite"}
 
@@ -114,7 +117,11 @@ def calcules(c) -> list[dict]:
     ignores = _ignores(c)
     res = []
 
+    arbre_ecrit = c.arbre_ecrit()
+
     def point(motif, uid, cle, donnees):
+        if motif in ARBRE_SEUL and not arbre_ecrit:
+            return
         if (motif, cle) not in ignores:
             res.append({"motif": motif, "uid": uid, "cle": cle, "donnees": donnees})
 

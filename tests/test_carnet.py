@@ -41,7 +41,8 @@ def _config(tmp_path: Path, **kw) -> Config:
                 immich_url="http://immich:2283", treemich_email="moi@x.fr", treemich_password="tm",
                 treemich_url="http://treemich:4000", synology_url="https://nas:4001/carddav/carnet/",
                 synology_password="syno", ha_token="jeton-ha", kit_config=tmp_path / "kit",
-                emoji_groupes="🔧:Artisans et services")
+                emoji_groupes="🔧:Artisans et services",
+                arbre_ecriture=True)   # 3.15 : ces tests gardent l'ancienne écriture de l'arbre (retour arrière)
     base.update(kw)
     return Config(**base)
 

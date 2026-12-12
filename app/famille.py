@@ -367,6 +367,7 @@ def creer_couple(c: Carnet, uid: str, autre: str) -> dict:
     """Crée dans Treemich le couple des personnes reliées aux deux fiches, s'il n'existe pas (relu juste après).
     Ne crée jamais de personne. Puis accorde la date de mariage (Treemich et la carte de l'autre conjoint)."""
     from . import liaisons
+    c.exiger_arbre()                                     # 3.15 : le couple se crée dans Racines
     fiches, liens = c.fiches(), c.liaisons()
     if uid not in fiches or autre not in fiches:
         raise ErreurCarnet("Fiche inconnue.")
@@ -417,6 +418,8 @@ def lier_conjoint(c: Carnet, uid: str, autre: str) -> dict:
     c.oublier()
     liens = c.liaisons()
     debut = f"« conjoint » écrit sur {ecrites} carte(s) iCloud. " if ecrites else ""
+    if not c.arbre_ecrit():                              # 3.15 : le couple se crée dans Racines
+        return {"ok": True, "message": f"{debut}Le couple de l'arbre se créera dans Racines (carnet ne l'écrit plus)."}
     if not liens.get(uid, {}).get("treemich") or not liens.get(autre, {}).get("treemich"):
         manque = n1 if not liens.get(uid, {}).get("treemich") else n2
         return {"ok": True, "message": f"{debut}Rien dans Treemich : {manque} n'y est pas relié(e) ; le point "
@@ -624,7 +627,8 @@ def appliquer(c: Carnet, d: dict | None, bilan: dict, plafond: int, fetes_aussi:
         return
     actions = examiner(c, d)["actions"]
     _ecrire_cartes(c, [a for a in actions if a["service"] == "icloud"], bilan, plafond, "date de famille")
-    vers_treemich = [a for a in actions if a["service"] == "treemich"]
+    # 3.15 : plus aucune date de famille écrite dans l'arbre (Racines arbitre)
+    vers_treemich = [a for a in actions if a["service"] == "treemich"] if c.arbre_ecrit() else []
     if not vers_treemich:
         return
     tm = c.treemich()
@@ -697,6 +701,9 @@ def ecrire_partout(c: Carnet, sujet: str, date: str, uids: list[str], a: str | N
             ecrites += 1
     from . import liaisons
     d = c.memo_present("liens", liaisons.DUREE_CACHE)
+    if not c.arbre_ecrit():                              # 3.15 : iCloud seulement ; l'arbre attend Racines
+        c.oublier()
+        return {"ok": True, "date": propre, "fiches": ecrites, "arbre": "non écrit"}
     try:
         tm = c.treemich()
         if sujet == "mariage" and a and b:
@@ -762,6 +769,8 @@ def defaire(c: Carnet, ident: int) -> dict:
     if sujet == "naissance":
         # Naissance écrite dans Immich ou Treemich par « Synchroniser » : la date y est retirée
         from . import liaisons
+        if l["service"] != "immich":
+            c.exiger_arbre()                             # 3.15
         c.exiger_ecriture("Immich" if l["service"] == "immich" else "Treemich")
         try:
             if l["service"] == "immich":
@@ -788,6 +797,7 @@ def defaire(c: Carnet, ident: int) -> dict:
             icloud.ecrire(c, l["cible"], fiche, origine="État", motif="écriture automatique défaite")
     else:
         from . import liaisons
+        c.exiger_arbre()                                 # 3.15
         c.exiger_ecriture("Treemich")
         d = c.memo_present("liens", liaisons.DUREE_CACHE)
         try:

@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from .garde import LectureSeule
+from .garde import ARBRE_EN_LECTURE, LectureSeule
 
 
 class ErreurLien(Exception):
@@ -21,6 +21,13 @@ class ErreurLien(Exception):
 def _client(transport, **kw) -> httpx.Client:
     return httpx.Client(timeout=60, follow_redirects=True, transport=transport, **kw)
 
+
+
+class ArbreFerme(ErreurLien):
+    """3.15 : écriture dans l'arbre refusée (carnet ne fait plus que le lire)."""
+
+    def __init__(self):
+        super().__init__(ARBRE_EN_LECTURE)
 
 class Immich:
     def __init__(self, url: str, cle: str, transport: httpx.BaseTransport | None = None):
@@ -65,6 +72,7 @@ class Immich:
         return r.content, (r.headers.get("content-type") or "image/jpeg").split(";")[0]
 
     lecture_seule = False   # posé par Carnet d'après CARNET_LECTURE_SEULE
+    arbre_ferme = False     # 3.15 : posé par Carnet ; vrai sauf CARNET_ARBRE_ECRITURE=oui
 
     def _garde(self) -> None:
         if self.lecture_seule:
@@ -264,6 +272,8 @@ class Treemich:
     def _appel(self, methode: str, chemin: str, **kw) -> httpx.Response:
         if methode != "GET" and self.lecture_seule:
             raise LectureSeule("Treemich")
+        if methode != "GET" and self.arbre_ferme:
+            raise ArbreFerme()
         reconnecte, attentes = False, 0
         while True:
             if not self.connecte:

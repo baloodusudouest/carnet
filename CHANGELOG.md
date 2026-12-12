@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 3.15.0 — 12 décembre 2026 (Racines : carnet ne fait plus que lire l'arbre)
+- Décision du 12/12/2026 (Racines, Conseil, point B) : Gramps Web remplacera Treemich, et **Racines sera seul à écrire l'arbre**. Cette version coupe toute écriture de carnet dans Treemich **avant** la bascule ; la lecture (personnes, liens, dates, genre) ne change pas.
+- Interrupteur `Config.arbre_ecriture` ← `CARNET_ARBRE_ECRITURE` (absente : faux). `oui` rallume l'ancien comportement (retour arrière seulement). `Carnet.arbre_ecrit()`, `Carnet.exiger_arbre()` (lève `ArbreEnLecture`, message `garde.ARBRE_EN_LECTURE`).
+- Garde de dernier recours dans le client : `Treemich.arbre_ferme` (posé par `Carnet.treemich()`) refuse tout appel autre que GET (`liens.ArbreFerme`, sous-classe d'`ErreurLien`).
+- Plus rien d'écrit dans l'arbre : naissance (`liaisons.ecrire_partout`, recopie de Connexion), nom (`liaisons.renommer` refusé), genre (`genres._vers_treemich`, `en_attente` vide, « garder carnet » refusé), dates de famille de nuit (`famille.accorder…`), date choisie dans À traiter (iCloud seulement), couple (`creer_couple` refusé, `lier_conjoint` n'écrit que les noms associés), défaire une écriture de l'arbre (refusé), visage repris par Treemich (`photos.vignette_treemich` → « arbre en lecture »).
+- **Propositions des invités de Sillage** : gardées en file ; « Accepter » répond que Racines les reprendra (le point reste).
+- **À traiter** : les désaccords qu'on ne tranchait qu'en écrivant dans l'arbre (`traiter.ARBRE_SEUL` : mariage_different, deces_different, genre_treemich, conjoint_treemich) ne sont plus montrés.
+- Fiche Connexion « Treemich » : « Ce qui est écrit » dit « Rien depuis la 3.15 ».
+- Tests : `tests/test_315.py` (comportement par défaut) ; les tests existants gardent l'ancien comportement (`arbre_ecriture=True` dans `_config`).
+
 ## 3.14.0 — 12 décembre 2026 (ranger le livre d'or depuis Registre 0.8.0)
 - Dossier « Ranger le livre d'or » v0.1 et son annexe d'arbitrages (l'annexe l'emporte). Le livre d'or reste chez carnet ; Registre envoie la demande.
 - **`/health`** : `"capacites": ["repris", "test", "livre-or-rangement"]`.

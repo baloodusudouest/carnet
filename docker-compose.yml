@@ -26,6 +26,7 @@ services:
       - ANNEAU_CLE=${ANNEAU_CLE:-}                         # contrat 3 : l'Anneau lit les fiches « Connexion » ; vide = porte fermée
       - MAISON_LECTURE_SEULE=${MAISON_LECTURE_SEULE:-}   # « oui » : aucune appli n'écrit ; CARNET_LECTURE_SEULE l'emporte si posée
       - CARNET_LECTURE_SEULE=${CARNET_LECTURE_SEULE:-}   # « oui » ou « non » : force carnet seul
+      - CARNET_ARBRE_ECRITURE=${CARNET_ARBRE_ECRITURE:-}   # 3.15 : vide = carnet ne fait que LIRE l'arbre (Racines l'écrit) ; « oui » = retour arrière
       # 2.26 : heure de la nuit, émojis → groupes, carnet d'adresses Synology et vérification de son certificat
       # se règlent dans Réglages (fichier /state/reglages.json). Leurs anciennes variables (CARNET_VEILLE_HEURE,
       # CARNET_EMOJI_GROUPES, CARNET_SYNOLOGY_CARNET, CARNET_SYNOLOGY_VERIFIER_TLS) ne sont reprises qu'une fois,
