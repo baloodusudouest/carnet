@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date as _date, timedelta
 
 from . import personnes
 from .carnet import Carnet, ErreurCarnet
@@ -169,13 +170,54 @@ def retirer(c: Carnet, appli: str, cle: str) -> dict:
 
 
 ETATS_REGISTRE = ("reserve", "en_cours", "termine", "annule")
+HA = "home-assistant"
+_RESUME_HA = re.compile(r"Du (\d{2})/(\d{2})/(\d{4}) au (\d{2})/(\d{2})/(\d{4})")
+
+
+def _booleen(v, nom: str) -> bool:
+    if v is None:
+        return False
+    if not isinstance(v, bool):
+        raise ErreurCarnet(f"« {nom} » : vrai ou faux est attendu.")
+    return v
+
+
+def _fin_ha(resume_: str) -> str:
+    """Date de fin lue dans « Du JJ/MM/AAAA au JJ/MM/AAAA » (résumé des séjours de Home Assistant), ou ""."""
+    m = _RESUME_HA.search(resume_ or "")
+    return f"{m.group(6)}-{m.group(5)}-{m.group(4)}" if m else ""
+
+
+def _lendemain(jour: str) -> str:
+    return (_date.fromisoformat(jour) + timedelta(days=1)).isoformat()
+
+
+def relier_a_ha(c: Carnet, arrivee: str, depart: str, idents: set[str]) -> list[list[str]]:
+    """3.13 : séjours déjà reçus de Home Assistant (appli « home-assistant », type « sejour ») qui sont ce séjour de
+    Registre : même personne, même arrivée, et fin = départ (Registre : départ inclus) ou départ + 1 jour (calendrier de
+    Home Assistant : fin exclusive). Convention fixée par `test_313_convention_de_dates`. Rend [[appli, clé], …]."""
+    if not idents:
+        return []
+    fins = {depart, _lendemain(depart)}
+    res = []
+    for e in tous(c):
+        if e["appli"] != HA or e["type"] != "sejour" or e["date"] != arrivee or _fin_ha(e["resume"]) not in fins:
+            continue
+        if any(p["personne"] in idents for p in e["personnes"]):
+            res.append([e["appli"], e["cle"]])
+    return res
 
 
 def recevoir_registre(c: Carnet, rid: str, corps: dict) -> dict:
     """3.11 : un séjour annoncé par Registre (un lit) : {version, chambre, lit, arrivee, depart, etat, invites:[{nom,
     personne_id, immich_id}]}. Rangé comme événement « sejour » de l'appli « registre » (clé : identifiant du séjour en
     minuscules), avec la chambre et les dates pour chaque invité. Annulé : l'événement est retiré. Une version déjà reçue
-    ne change rien ; un séjour annulé ou terminé ne se rouvre jamais. Rend {"version_recue": n}."""
+    ne change rien ; un séjour annulé ou terminé ne se rouvre jamais. Rend {"version_recue": n}.
+
+    3.13 (contrat Registre 0.7.0, § 1 à 3 et 6) : `repris` (vrai) = séjour repris des calendriers de Home Assistant :
+    aucun événement, aucune fiche ni journal créé ; l'identifiant est rangé (kv `registre_versions`) et relié aux séjours
+    déjà reçus de Home Assistant (`relier_a_ha`), sans second séjour. `test` (vrai) = séjour marqué « test » : il reste
+    (jamais supprimé), marqué sur la fiche. Les deux sont recopiés dans chaque version et peuvent changer."""
     if not isinstance(corps, dict):
         raise ErreurCarnet("Un objet est attendu.")
     cle = str(rid or "").strip().lower()[:80]
@@ -190,6 +232,7 @@ def recevoir_registre(c: Carnet, rid: str, corps: dict) -> dict:
     arrivee, depart = str(corps.get("arrivee") or "")[:10], str(corps.get("depart") or "")[:10]
     if not DATE.fullmatch(arrivee) or not DATE.fullmatch(depart) or depart < arrivee:
         raise ErreurCarnet("Dates de séjour invalides (AAAA-MM-JJ).")
+    repris, test = _booleen(corps.get("repris"), "repris"), _booleen(corps.get("test"), "test")
     versions = c.base.lire("registre_versions", {}) or {}
     avant = versions.get(cle)
     if avant and version <= avant["version"]:
@@ -197,19 +240,39 @@ def recevoir_registre(c: Carnet, rid: str, corps: dict) -> dict:
     if avant and avant["etat"] in ("annule", "termine") and etat != avant["etat"]:
         etat = avant["etat"]                              # jamais rouvert
     chambre = _texte(corps.get("chambre"), 60)
-    if etat == "annule":
-        retirer(c, "registre", cle)
+    refs = [i for i in (corps.get("invites") or [])[:MAX_PERSONNES]
+            if isinstance(i, dict) and (i.get("nom") or i.get("personne_id"))]
+    if repris:
+        idx = _Index(c)
+        idents = {i for i in (idx.resoudre(r) for r in refs) if i}
+        liens = relier_a_ha(c, arrivee, depart, idents) if etat != "annule" else []
     else:
-        details = {"chambre": chambre, "arrivee": arrivee, "depart": depart, "etat": etat}
-        gens = [{"personne_id": str(i.get("personne_id") or ""), "immich_id": str(i.get("immich_id") or ""),
-                 "nom": str(i.get("nom") or ""), "role": "invite", "donnees": details}
-                for i in (corps.get("invites") or [])[:MAX_PERSONNES] if isinstance(i, dict) and (i.get("nom") or
-                                                                                               i.get("personne_id"))]
-        recevoir(c, "registre", cle, {"type": "sejour", "date": arrivee, "titre": f"Séjour — {chambre}".strip(" —"),
-                                      "resume": f"Du {arrivee} au {depart}", "personnes": gens})
-    versions[cle] = {"version": version, "etat": etat}
+        idents, liens = set(), []
+        if etat == "annule":
+            retirer(c, "registre", cle)
+        else:
+            details = {"chambre": chambre, "arrivee": arrivee, "depart": depart, "etat": etat}
+            gens = [{"personne_id": str(i.get("personne_id") or ""), "immich_id": str(i.get("immich_id") or ""),
+                     "nom": str(i.get("nom") or ""), "role": "invite", "donnees": details} for i in refs]
+            recevoir(c, "registre", cle, {"type": "sejour", "date": arrivee, "titre": f"Séjour — {chambre}".strip(" —"),
+                                          "resume": f"Du {arrivee} au {depart}", "personnes": gens})
+            idx = _Index(c)
+            idents = {i for i in (idx.resoudre(r) for r in refs) if i}
+    versions[cle] = {"version": version, "etat": etat, "repris": repris, "test": test, "chambre": chambre,
+                     "chambre_nom": _texte(corps.get("chambre_nom"), 60), "arrivee": arrivee, "depart": depart,
+                     "invites": sorted(idents), "liens": liens}
     c.base.ecrire("registre_versions", versions)
     return {"version_recue": version}
+
+
+def _cles_test(c: Carnet) -> set[tuple[str, str]]:
+    """Événements marqués « test » par Registre : le séjour annoncé (non repris) ou, pour un séjour repris, les séjours
+    de Home Assistant auxquels il est relié."""
+    res: set[tuple[str, str]] = set()
+    for cle, v in (c.base.lire("registre_versions", {}) or {}).items():
+        if v.get("test"):
+            res |= {("registre", cle)} if not v.get("repris") else {(a, k) for a, k in v.get("liens") or []}
+    return res
 
 
 def recevoir_compteur(c: Carnet, appli: str, nom: str, corps: dict) -> dict:
@@ -255,11 +318,13 @@ def compteur(c: Carnet, ident: str, appli: str, nom: str) -> int | None:
 
 
 def tous(c: Carnet) -> list[dict]:
-    """Tous les événements, avec leurs personnes reconnues : [{appli, cle, type, date, titre, resume, lien,
+    """Tous les événements, avec leurs personnes reconnues : [{appli, cle, type, date, titre, resume, lien, test,
     personnes: [{personne, role, donnees}]}], du plus récent au plus ancien."""
     evts: dict[tuple[str, str], dict] = {}
+    marques = _cles_test(c)
     for l in c.base.tous("SELECT * FROM evenements ORDER BY date DESC, appli, cle"):
-        evts[(l["appli"], l["cle"])] = {k: l[k] for k in ("appli", "cle", "type", "date", "titre", "resume", "lien")} | {"personnes": []}
+        evts[(l["appli"], l["cle"])] = ({k: l[k] for k in ("appli", "cle", "type", "date", "titre", "resume", "lien")}
+                                        | {"test": (l["appli"], l["cle"]) in marques, "personnes": []})
     for l in c.base.tous("SELECT * FROM evenements_personnes WHERE personne != '' ORDER BY id"):
         e = evts.get((l["appli"], l["cle"]))
         if e is not None:
@@ -273,7 +338,7 @@ def de_personne(c: Carnet, ident: str) -> list[dict]:
     for e in tous(c):
         moi = next((p for p in e["personnes"] if p["personne"] == ident), None)
         if moi:
-            res.append({k: e[k] for k in ("appli", "cle", "type", "date", "titre", "resume", "lien")}
+            res.append({k: e[k] for k in ("appli", "cle", "type", "date", "titre", "resume", "lien", "test")}
                        | {"role": moi["role"], "donnees": moi["donnees"]})
     return res
 
@@ -302,3 +367,66 @@ def ecarter(c: Carnet, ligne_id: int) -> dict:
     """Retire une personne d'événement non reconnue (pas quelqu'un de carnet : un invité de passage)."""
     c.base.executer("DELETE FROM evenements_personnes WHERE id = ? AND personne = ''", (int(ligne_id),))
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 3.13 : livre d'or par séjour de Registre
+
+class SejourInconnu(LookupError):
+    pass
+
+
+def _sejours_registre(c: Carnet) -> dict[str, dict]:
+    """Séjours connus de Registre (annulés exclus) : clé → {chambres (clés de comparaison), arrivee, depart, invites}.
+    Un séjour reçu avant la 3.13 (sans dates dans kv) est relu dans son événement."""
+    res = {}
+    for cle, v in (c.base.lire("registre_versions", {}) or {}).items():
+        if v.get("etat") == "annule":
+            continue
+        if v.get("arrivee"):
+            res[cle] = {"chambres": {cle_texte(x) for x in (v.get("chambre"), v.get("chambre_nom")) if x},
+                        "arrivee": v["arrivee"], "depart": v["depart"], "invites": set(v.get("invites") or [])}
+    for e in tous(c):
+        if e["appli"] == "registre" and e["cle"] not in res and e["cle"] in (c.base.lire("registre_versions", {}) or {}):
+            d = next((p["donnees"] for p in e["personnes"] if p["donnees"].get("arrivee")), None)
+            if d:
+                res[e["cle"]] = {"chambres": {cle_texte(d["chambre"])} if d.get("chambre") else set(),
+                                 "arrivee": d["arrivee"], "depart": d["depart"],
+                                 "invites": {p["personne"] for p in e["personnes"]}}
+    return res
+
+
+def _mot_dans(s: dict, mot: dict, actuel) -> bool:
+    """Le mot appartient au séjour : signataire invité, `le` de l'arrivée au lendemain du départ, chambre du mot vide
+    ou celle du séjour (la chambre ne sert qu'en second : les anciens mots ont `chambre` vide)."""
+    if not mot["personne"] or actuel(mot["personne"]) not in s["invites"]:
+        return False
+    if not (s["arrivee"] <= mot["le"] <= _lendemain(s["depart"])):
+        return False
+    return not mot["chambre"] or not s["chambres"] or cle_texte(mot["chambre"]) in s["chambres"]
+
+
+def _mot(l) -> dict:
+    return {"id": l["id"], "message": l["message"], "signataire": l["nom"], "personne_id": l["personne"],
+            "chambre": l["chambre"], "le": l["le"]}
+
+
+def livre_or_du_sejour(c: Carnet, rid: str) -> list[dict]:
+    """GET /registre/sejours/{id}/livre-or : [{id, message, signataire, personne_id, chambre, le}], du plus ancien au
+    plus récent. Séjour inconnu (ou annulé) : SejourInconnu."""
+    cle = str(rid or "").strip().lower()[:80]
+    s = _sejours_registre(c).get(cle)
+    if s is None:
+        raise SejourInconnu("Séjour inconnu.")
+    idx = _Index(c)
+    actuel = lambda i: idx.actuel(i) or i  # noqa: E731
+    return [_mot(l) for l in c.base.tous("SELECT * FROM livre_or ORDER BY le, id") if _mot_dans(s, l, actuel)]
+
+
+def livre_or_sans_sejour(c: Carnet) -> list[dict]:
+    """GET /registre/livre-or?sans_sejour=1 : les mots rattachés à aucun séjour connu (hors fenêtre, signataire non
+    reconnu, ou séjour absent de Registre)."""
+    sejours = list(_sejours_registre(c).values())
+    idx = _Index(c)
+    actuel = lambda i: idx.actuel(i) or i  # noqa: E731
+    return [_mot(l) for l in c.base.tous("SELECT * FROM livre_or ORDER BY le, id")
+            if not any(_mot_dans(s, l, actuel) for s in sejours)]

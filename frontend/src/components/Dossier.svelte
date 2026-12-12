@@ -163,7 +163,7 @@
           {#each sejoursEtSoirees as e (e.appli + e.cle)}
             <li>
               <svelte:element this={e.lien ? 'a' : 'div'} class="carte ligne" href={e.lien || undefined} target={e.lien ? '_blank' : undefined} rel={e.lien ? 'noopener' : undefined}>
-                <span>{e.titre || TYPES[e.type]}{#if e.type === 'douze_points' && (e.donnees?.moyenne != null || e.donnees?.classement != null)}<span class="discret"> · {e.donnees.moyenne != null ? `note ${e.donnees.moyenne}` : ''}{e.donnees.moyenne != null && e.donnees.classement != null ? ', ' : ''}{e.donnees.classement != null ? `classement ${e.donnees.classement}` : ''}</span>{/if}</span>
+                <span class:test={e.test}>{e.titre || TYPES[e.type]}{#if e.test}<span class="discret"> · test</span>{/if}{#if e.type === 'douze_points' && (e.donnees?.moyenne != null || e.donnees?.classement != null)}<span class="discret"> · {e.donnees.moyenne != null ? `note ${e.donnees.moyenne}` : ''}{e.donnees.moyenne != null && e.donnees.classement != null ? ', ' : ''}{e.donnees.classement != null ? `classement ${e.donnees.classement}` : ''}</span>{/if}</span>
                 <span class="discret">{dateLisible(e.date)}{e.lien ? ' ›' : ''}</span>
               </svelte:element>
             </li>
@@ -203,6 +203,7 @@
 </div>
 
 <style>
+  .test { text-decoration: line-through; }   /* 3.13 : séjour marqué « test » dans Registre : barré, jamais supprimé */
   .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
   @media (min-width: 700px) { .tuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .tuile {

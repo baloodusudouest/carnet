@@ -1,5 +1,18 @@
 # Journal des versions
 
+## 3.13.0 — 12 décembre 2026 (séjours passés de Registre 0.7.0 : repris, test, livre d'or par séjour)
+- Contrat d'échange Registre 0.7.0 ↔ abonnés (§ 1 à 3 et 6) et dossier « Séjours passés » v0.2 (critère 7, points 3, 14, 17).
+- **`/health`** : `"capacites": ["repris", "test"]` (Registre n'envoie un séjour `repris` ou `test` qu'à un abonné qui annonce les deux).
+- **`PUT /registre/sejours/{id}`** : lit `repris` et `test` (booléens, faux par défaut ; autre type : 400), recopiés dans chaque version.
+  - `repris` : aucun événement, aucune fiche ni journal ; l'identifiant est rangé (kv `registre_versions`, avec chambre, dates, invités reconnus) et relié aux séjours déjà reçus de Home Assistant (`evenements.relier_a_ha` : même personne, même arrivée, fin = départ ou départ + 1 jour). Pas de second séjour.
+  - `test` : le séjour reste, marqué (`test` dans `evenements.tous` / `de_personne`) ; pour un séjour repris, ce sont les séjours de HA reliés qui sont marqués. Barré et « test » dans « Séjours et soirées » de la fiche (`Dossier.svelte`). Rien n'est supprimé ; peut revenir à faux.
+  - Rejouée (version <= connue) : sans effet. Un séjour repris est relié de nouveau à chaque nouvelle version (un séjour de HA arrivé entre-temps est trouvé).
+- **Convention de dates** (test `test_313_convention_de_dates`) : Registre = départ inclus ; un séjour de HA (date de fin lue dans son résumé « Du JJ/MM/AAAA au JJ/MM/AAAA ») est le même si sa fin vaut le départ (inclus) ou le lendemain (exclusive) ; un jour de moins ou de plus, ou une autre arrivée : pas le même.
+- **`GET /registre/sejours/{id}/livre-or`** : `[{id, message, signataire, personne_id, chambre, le}]` (du plus ancien au plus récent) ; signataire = invité du séjour, `le` de l'arrivée au lendemain du départ, chambre du mot vide (acceptée) ou égale à la chambre du séjour (identifiant ou nom, accents et casse ignorés) sinon écarté. Séjour inconnu ou annulé : 404.
+- **`GET /registre/livre-or?sans_sejour=1`** : mêmes champs, mots qu'aucun séjour connu ne retient (autre valeur ou absence de `sans_sejour` : 400). Jeton commun, jeton vide = porte fermée (garde de `/registre/`, inchangée).
+- Tests : `tests/test_313.py` (9) ; `test_externe_sauvegarde` attend `capacites` dans `/health`. Base chiffrée et règles existantes inchangées.
+- **Jamais essayé sur la vraie installation** : ni sur de vrais séjours de HA (format exact du résumé et fin des séjours raccourcis par « carnet_sejour_fin »), ni sur les vrais mots du livre d'or (chambre, date), ni avec Registre 0.7.0. Le rendu barré de la fiche n'a pas été construit (pas de build du front ici).
+
 ## 3.12.0 — 12 décembre 2026 (erreurs sous le champ, échelle du socle, adresses inconnues : 404)
 - **Audit « 20 signes » du 12/12/2026** (socle 0.12.5 et 0.13.0).
 - **Date illisible écrite sous son champ** : `ValeurInvalide` et `ErreurCarnet` portent `champ` (« anniversaire », « fete », « mariage », « deces », « dates_autres.N ») ; la réponse 400 ajoute `"champ"` ; `api.js` (`ErreurApi.champ`) ; la fiche (`verifier`) écrit le message sous le champ en cause (`Editeur`, prop `erreurs`), `aria-invalid`, curseur posé dessus ; retaper efface le message. Les autres erreurs restent dans le bandeau. Tests `test_312_erreur_de_date_nomme_son_champ`, `test_312_date_illisible_ecrite_sous_son_champ`, `test_312_date_libre_illisible_sous_sa_ligne`.

@@ -248,7 +248,8 @@ def sante(request: Request):
     # 2.32 : + version_socle, taches, copie_base (socle 0.9.0) ; messages d'erreur des tâches seulement avec
     # le jeton commun MAISON_JETON ou une session
     sessions = ETAT.get("sessions")
-    return {"ok": True, "version": __version__,
+    # 3.13 : capacités annoncées à Registre (séjours `repris` et `test`, contrat § 2)
+    return {"ok": True, "version": __version__, "capacites": ["repris", "test"],
             **maison.sante(request, jeton_commun=maison.jetons(),
                            session_ok=bool(sessions and sessions.connecte(request.cookies)))}
 
@@ -881,7 +882,8 @@ SERVICES.ajouter(
     "registre", "Registre", genre="maison", cible="registre",
     lit="Registre vient lire les personnes proposées pour un séjour (nom, identifiant maison, personne d'Immich) et "
         "l'alimentation des invités (/registre/…, jeton commun MAISON_JETON) ; 3.11 : Registre envoie chaque séjour "
-        "(PUT /registre/sejours/{id}, rangé comme événement « séjour » de chaque invité, avec accusé).",
+        "(PUT /registre/sejours/{id}, rangé comme événement « séjour » de chaque invité, avec accusé ; 3.13 : séjours repris "
+        "reliés à ceux de Home Assistant, séjours « test » marqués) et lit les mots du livre d'or de chaque séjour.",
     ecrit="Registre écrit dans carnet les allergies, intolérances, aliments non aimés et plaisirs modifiés dans la "
           "fiche d'un séjour (ajouts et retraits ; retirer une allergie demande une confirmation).",
     regle=lambda: bool(maison.jetons()), reglage="MAISON_JETON",
@@ -1532,6 +1534,24 @@ def registre_aliments(personne_id: str = ""):
 def registre_sejour(rid: str, corps: dict = Body(...)):
     """3.11 : chaque séjour annoncé par Registre (un lit), avec accusé de réception (version reçue)."""
     return evenements.recevoir_registre(carnet(), rid, corps)
+
+
+@app.get("/registre/sejours/{rid}/livre-or")
+def registre_livre_or_sejour(rid: str):
+    """3.13 : mots du livre d'or d'un séjour de Registre (signataire invité, `le` de l'arrivée au lendemain du départ,
+    chambre vide ou celle du séjour). Séjour inconnu : 404."""
+    try:
+        return evenements.livre_or_du_sejour(carnet(), rid)
+    except evenements.SejourInconnu as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.get("/registre/livre-or")
+def registre_livre_or(sans_sejour: int = 0):
+    """3.13 : mots rattachés à aucun séjour connu de carnet (`?sans_sejour=1`, seule forme prévue au contrat)."""
+    if sans_sejour != 1:
+        raise HTTPException(400, "Donne sans_sejour=1.")
+    return evenements.livre_or_sans_sejour(carnet())
 
 
 @app.post("/registre/aliments/modifier")
