@@ -5,7 +5,10 @@
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   // 3.5 : `conjoint` = uid de la fiche du conjoint, choisi sous la date de mariage (couple et date partent vers Treemich)
-  let { fiche = $bindable(), conjoint = $bindable(''), groupesConnus = [], uid = '' } = $props()
+  // 3.12.0 (socle 0.13.0) : `erreurs` = { champ: message } rendu par le serveur (« anniversaire », « dates_autres.2 ») ;
+  // le message s'écrit sous le champ, qui reçoit aria-invalid ; il part dès qu'on retape dans ce champ.
+  let { fiche = $bindable(), conjoint = $bindable(''), erreurs = $bindable({}), groupesConnus = [], uid = '' } = $props()
+  const oublier = (cle) => { if (erreurs[cle]) { const { [cle]: _, ...reste } = erreurs; erreurs = reste } }
 
   let connus = $state([])            // noms du carnet, proposés pendant la saisie d'un nom associé
   let contacts = $state([])          // 3.5 : { uid, nom } pour choisir le conjoint
@@ -87,8 +90,10 @@
     {#each simples as [champ, nom] (champ)}
       <label class:large={champ === 'societe' || champ === 'fonction'}>
         <span class="discret">{nom}</span>
-        <input bind:value={fiche[champ]} placeholder={AIDES[champ] || ''}
+        <input bind:value={fiche[champ]} placeholder={AIDES[champ] || ''} oninput={() => oublier(champ)}
+               aria-invalid={erreurs[champ] ? 'true' : undefined} aria-describedby={erreurs[champ] ? `erreur-${champ}` : undefined}
                autocomplete="off" autocapitalize={['prenom', 'nom', 'second_prenom', 'nom_naissance'].includes(champ) ? 'words' : 'sentences'} />
+        {#if erreurs[champ]}<span id={`erreur-${champ}`} class="erreur-champ">{erreurs[champ]}</span>{/if}
       </label>
       {#if champ === 'mariage' && (fiche.mariage || '').trim()}
         <!-- 3.5 : le mariage se range sur le couple dans Treemich : choisir le conjoint -->
@@ -131,7 +136,9 @@
             </select>
           {/if}
           {#if m.cle === 'dates_autres'}
-            <input type="text" bind:value={item.valeur} aria-label="Date" placeholder="15/03/1985, ou 15/03 sans année" autocomplete="off" />
+            <input type="text" bind:value={item.valeur} aria-label="Date" placeholder="15/03/1985, ou 15/03 sans année" autocomplete="off"
+                   oninput={() => oublier(`dates_autres.${i}`)} aria-invalid={erreurs[`dates_autres.${i}`] ? 'true' : undefined}
+                   aria-describedby={erreurs[`dates_autres.${i}`] ? `erreur-dates_autres-${i}` : undefined} />
           {:else if m.cle === 'noms_associes'}
             <input type="text" bind:value={item.valeur} aria-label={m.nom} list="noms-du-carnet"
                    placeholder="Choisir dans le carnet, ou écrire" autocomplete="off" autocapitalize="words" />
@@ -139,6 +146,9 @@
             <input type={m.saisie} bind:value={item.valeur} aria-label={m.nom} />
           {/if}
           <button class="bouton retirer" onclick={() => retirer(m.cle, i)} aria-label="Retirer">✕</button>
+          {#if m.cle === 'dates_autres' && erreurs[`dates_autres.${i}`]}
+            <span id={`erreur-dates_autres-${i}`} class="erreur-champ rangee-erreur">{erreurs[`dates_autres.${i}`]}</span>
+          {/if}
         </div>
       {/each}
       <button class="bouton ajouter" onclick={() => ajouter(m.cle, m.vide)}>Ajouter</button>
@@ -178,18 +188,22 @@
 </div>
 
 <style>
-  .editeur { display: grid; gap: 1.1rem; }
-  .simples { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem 0.8rem; }
-  label { display: grid; gap: 0.2rem; }
-  fieldset { display: grid; gap: 0.45rem; }
-  legend { margin-bottom: 0.3rem; }
-  .rangee { display: grid; grid-template-columns: 8.5rem 1fr auto; gap: 0.4rem; }
-  .retirer { padding: 0 0.7rem; color: var(--color-mine); }
+  .editeur { display: grid; gap: 1rem; }
+  .simples { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; }
+  label { display: grid; gap: 0.25rem; }
+  fieldset { display: grid; gap: 0.5rem; }
+  legend { margin-bottom: 0.25rem; }
+  .rangee { display: grid; grid-template-columns: 8.5rem 1fr auto; gap: 0.5rem; }
+  .retirer { padding: 0 0.75rem; color: var(--color-mine); }
   .ajouter { justify-self: start; }
-  .adresse { display: grid; gap: 0.4rem; padding: 0.6rem; border: 1px solid var(--color-couture); border-radius: 8px; }
-  .ville { display: grid; grid-template-columns: 7rem 1fr; gap: 0.4rem; }
-  .groupes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .adresse { display: grid; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--color-couture); border-radius: 8px; }
+  .ville { display: grid; grid-template-columns: 7rem 1fr; gap: 0.5rem; }
+  .groupes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .conjoint { grid-column: 1 / -1; }
+  /* 3.12.0 : l'erreur sous le champ en cause (socle 0.13.0) */
+  .erreur-champ { color: var(--color-alerte); font-size: var(--text-petit); }
+  .rangee-erreur { grid-column: 1 / -1; }
+  input[aria-invalid="true"] { border-color: var(--color-alerte); }
   @media (max-width: 30rem) {
     .simples { grid-template-columns: 1fr; }
     .rangee { grid-template-columns: 7.5rem 1fr auto; }

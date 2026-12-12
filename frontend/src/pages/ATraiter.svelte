@@ -259,21 +259,21 @@
 </section>
 
 <style>
-  .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }
-  .tuile { display: grid; gap: 0.15rem; justify-items: start; text-align: left; padding: 0.9rem 1rem; border-radius: 12px;
+  .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 1rem; }
+  .tuile { display: grid; gap: 0.25rem; justify-items: start; text-align: left; padding: 1rem 1rem; border-radius: 12px;
     border: 1px solid var(--color-couture); background: var(--color-reliure); color: var(--color-papier); }
   .tuile:hover { border-color: var(--color-onglet); }
   .tuile svg { color: var(--color-onglet); }
   .tuile.secondaire svg { color: var(--color-mine); }
   .tuile.secondaire { background: transparent; }
-  .chiffre { font-size: 1.9rem; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
-  .nom-tuile { color: var(--color-mine); font-size: 0.9rem; }
-  .retour-tuiles { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
-  .retour-tuiles h2 { font-size: 1.25rem; }
+  .chiffre { font-size: var(--text-titre); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .nom-tuile { color: var(--color-mine); font-size: var(--text-secondaire); }
+  .retour-tuiles { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .retour-tuiles h2 { font-size: var(--text-intertitre); }
   @media (min-width: 900px) { .tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 60rem; } }
   .manques { padding: 1rem; display: grid; gap: 0.75rem; max-width: 40rem; }
   .manques ul { display: grid; }
-  .manques li { display: flex; align-items: center; gap: 0.6rem; border-top: 1px solid var(--color-couture); }
+  .manques li { display: flex; align-items: center; gap: 0.5rem; border-top: 1px solid var(--color-couture); }
   .ligne-manque { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3rem; text-align: left; }
   .ligne-manque:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
   .ligne-manque .nombre { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -285,17 +285,17 @@
   .sommaire button { width: 100%; display: grid; text-align: left; padding: 0.5rem 0.75rem; border-radius: 8px; }
   .sommaire button:hover { background: var(--color-reliure); }
   .sommaire button[aria-current] { background: var(--color-reliure); box-shadow: inset 3px 0 0 var(--color-onglet); }
-  .sommaire .titre { font-size: 0.95rem; }
-  .sommaire .motif { color: var(--color-mine); font-size: 0.82rem; }
+  .sommaire .titre { font-size: var(--text-courant); }
+  .sommaire .motif { color: var(--color-mine); font-size: var(--text-secondaire); }
   .detail { position: sticky; top: 1rem; }
-  h1 { font-size: 2.1rem; line-height: 1.1; margin-bottom: 1rem; }
-  .filtres { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.4rem; margin-bottom: 0.75rem; scrollbar-width: none; }
+  h1 { font-size: var(--text-titre); line-height: 1.1; margin-bottom: 1rem; }
+  .filtres { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.5rem; margin-bottom: 0.75rem; scrollbar-width: none; }
   .filtres .pastille { flex: none; }
   .liste { display: grid; gap: 0.75rem; }
   .annonce { flex-basis: 100%; }
   .lot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
   .vide { padding: 3rem 0; }
-  .vide .titre { font-size: 1.3rem; font-weight: 500; margin-bottom: 0.3rem; }
-  .rattacher { display: grid; gap: 0.4rem; padding: 0.6rem 0; border-bottom: 1px solid var(--color-couture); }
-  .boutons-rattacher { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .vide .titre { font-size: var(--text-intertitre); font-weight: 500; margin-bottom: 0.25rem; }
+  .rattacher { display: grid; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--color-couture); }
+  .boutons-rattacher { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 </style>

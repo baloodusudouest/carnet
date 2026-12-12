@@ -19,6 +19,6 @@
 {/if}
 
 <style>
-  .changements { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: 0.3rem 0.9rem; }
-  dd { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; min-width: 0; overflow-wrap: anywhere; }
+  .changements { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: 0.25rem 1rem; }
+  dd { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; min-width: 0; overflow-wrap: anywhere; }
 </style>

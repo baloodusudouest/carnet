@@ -71,13 +71,13 @@
 </div>
 
 <style>
-  .sous-titre { font-size: 0.95rem; margin: 1.2rem 0 0.4rem; }
-  .livre { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
+  .sous-titre { font-size: var(--text-courant); margin: 1.25rem 0 0.5rem; }
+  .livre { display: grid; gap: 0.5rem; padding: 0; list-style: none; }
   .livre .mot { font-style: italic; white-space: pre-line; margin: 0; overflow-wrap: anywhere; }
-  .livre p { margin: 0.2rem 0; }
-  .orphelins summary { cursor: pointer; margin-top: 0.6rem; }
+  .livre p { margin: 0.25rem 0; }
+  .orphelins summary { cursor: pointer; margin-top: 0.5rem; }
   .parus { display: grid; gap: 0.5rem; padding: 0; list-style: none; }
   .parus summary { cursor: pointer; overflow-wrap: anywhere; }
-  .parus ul { margin: 0.2rem 0 0.4rem 1.1rem; padding: 0; }
-  .parus p { margin: 0.3rem 0; overflow-wrap: anywhere; }
+  .parus ul { margin: 0.25rem 0 0.5rem 1rem; padding: 0; }
+  .parus p { margin: 0.25rem 0; overflow-wrap: anywhere; }
 </style>

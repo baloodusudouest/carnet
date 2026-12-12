@@ -212,8 +212,8 @@
 </section>
 
 <style>
-  .fiche-journaux { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
-  .jauge p { margin: 0 0 0.35rem; }
+  .fiche-journaux { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+  .jauge p { margin: 0 0 0.25rem; }
   .barre { position: relative; height: 0.45rem; border-radius: 999px; background: var(--color-couture); }
   .plein { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--color-onglet); }
   .cran { position: absolute; top: -0.2rem; width: 2px; height: 0.85rem; margin-left: -1px; background: var(--color-tranche); }
@@ -222,24 +222,24 @@
   .ligne input { flex: 1 1 12rem; min-width: 0; }
   .rangee { margin: 0; overflow-wrap: anywhere; }
   .famille { border-top: 1px solid var(--color-couture); padding-top: 0.5rem; }
-  .famille > summary { cursor: pointer; padding: 0.35rem 0; }
-  .rubrique { margin: 0.2rem 0 0.2rem 0.6rem; padding: 0.3rem 0 0.3rem 0.6rem; border-left: 2px solid var(--color-couture); }
+  .famille > summary { cursor: pointer; padding: 0.25rem 0; }
+  .rubrique { margin: 0.25rem 0 0.25rem 0.5rem; padding: 0.25rem 0 0.25rem 0.5rem; border-left: 2px solid var(--color-couture); }
   .rubrique[open] { border-left-color: var(--color-tranche); }
-  .rubrique > summary { cursor: pointer; padding: 0.3rem 0; }
+  .rubrique > summary { cursor: pointer; padding: 0.25rem 0; }
   .rubrique > * + * { margin-top: 0.5rem; }
-  .nombre { display: inline-block; min-width: 1.4rem; padding: 0 0.35rem; border-radius: 999px; text-align: center;
-            font-size: 0.8rem; background: var(--color-reliure); color: var(--color-onglet); }
-  .pepites, .proposees { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
-  .pepite { display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; align-items: center; }
+  .nombre { display: inline-block; min-width: 1.4rem; padding: 0 0.25rem; border-radius: 999px; text-align: center;
+            font-size: var(--text-secondaire); background: var(--color-reliure); color: var(--color-onglet); }
+  .pepites, .proposees { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+  .pepite { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; }
   .pepite .texte { flex: 1 1 12rem; overflow-wrap: anywhere; }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
-  .marque { font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--color-couture); color: var(--color-mine); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+  .marque { font-size: var(--text-petit); padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid var(--color-couture); color: var(--color-mine); }
   .parue { border-color: color-mix(in srgb, var(--color-valide) 50%, transparent); }
-  .proposees li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; color: var(--color-mine); font-style: italic; }
+  .proposees li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--color-mine); font-style: italic; }
   .proposees .bouton { font-style: normal; }
-  .suggestions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .deplacer { max-width: 11rem; }
-  .interdits { border-top: 1px solid var(--color-couture); padding-top: 0.6rem; }
-  .interdits h3 { font-size: 0.95rem; margin: 0; }
-  .interdits p { margin: 0.3rem 0; }
+  .interdits { border-top: 1px solid var(--color-couture); padding-top: 0.5rem; }
+  .interdits h3 { font-size: var(--text-courant); margin: 0; }
+  .interdits p { margin: 0.25rem 0; }
 </style>

@@ -277,25 +277,25 @@
 
 <style>
   .page { display: grid; gap: 1rem; max-width: 46rem; }
-  h1 { font-size: 1.9rem; }
-  h2 { font-size: 1.2rem; }
-  .bloc { padding: 1rem; display: grid; gap: 0.7rem; }
+  h1 { font-size: var(--text-titre); }
+  h2 { font-size: var(--text-intertitre); }
+  .bloc { padding: 1rem; display: grid; gap: 0.75rem; }
   .bloc a { text-decoration: underline; text-underline-offset: 3px; }
-  dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.3rem 1rem; }
+  dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.25rem 1rem; }
   dt { color: var(--color-mine); }
   .boutons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .alerte { color: var(--color-alerte); }
-  .journal { display: grid; font-size: 0.92rem; max-height: 22rem; overflow-y: auto; }
-  .journal li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-top: 1px solid var(--color-couture); }
+  .journal { display: grid; font-size: var(--text-secondaire); max-height: 22rem; overflow-y: auto; }
+  .journal li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--color-couture); }
   .journal li.defaite { color: var(--color-champ); }
-  .petit { min-height: 2rem; padding: 0 0.7rem; font-size: 0.82rem; flex: none; }
+  .petit { min-height: 2rem; padding: 0 0.75rem; font-size: var(--text-secondaire); flex: none; }
   .zero { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in srgb, var(--color-alerte) 50%, transparent); border-radius: 8px; }
-  .rangee { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  .rangee { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
   .rangee input { flex: 1; min-width: 12rem; }
-  .champ { display: grid; gap: 0.3rem; }
-  .champ > span { color: var(--color-mine); font-size: 0.9rem; }
+  .champ { display: grid; gap: 0.25rem; }
+  .champ > span { color: var(--color-mine); font-size: var(--text-secondaire); }
   .champ input, .champ select { max-width: 100%; min-width: 0; }
-  .bascule { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; }
+  .bascule { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
   .bascule input { appearance: none; width: 2.9rem; height: 1.7rem; border-radius: 9999px; background: var(--color-tranche); position: relative;
     border: 0; padding: 0; flex: none; transition: background-color 0.2s ease; cursor: pointer; }
   .bascule input::after { content: ''; position: absolute; top: 3px; left: 3px; width: calc(1.7rem - 6px); height: calc(1.7rem - 6px); border-radius: 50%;
@@ -303,10 +303,10 @@
   .bascule input:checked { background: var(--color-onglet); }
   .bascule input:checked::after { transform: translateX(1.2rem); }
   .bascule input:focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
-  .etat-bascule { color: var(--color-mine); font-size: 0.85rem; margin-left: 0.3rem; }
+  .etat-bascule { color: var(--color-mine); font-size: var(--text-secondaire); margin-left: 0.25rem; }
   .etat-bascule.actif { color: var(--color-onglet); }
-  .diff { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
-  .diff th, .diff td { padding: 0.35rem 0.3rem; text-align: left; overflow-wrap: anywhere; border-top: 1px solid var(--color-couture); }
+  .diff { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-secondaire); }
+  .diff th, .diff td { padding: 0.25rem 0.25rem; text-align: left; overflow-wrap: anywhere; border-top: 1px solid var(--color-couture); }
   .diff thead th { color: var(--color-mine); font-weight: 500; border-top: 0; }
   @media (prefers-reduced-motion: reduce) { .bascule input, .bascule input::after { transition: none; } }
   .pied { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

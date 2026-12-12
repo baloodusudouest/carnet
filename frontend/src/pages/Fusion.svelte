@@ -63,12 +63,12 @@
 <style>
   .page { max-width: 46rem; display: grid; gap: 1rem; }
   .retour { justify-self: start; min-height: 2.75rem; display: inline-flex; align-items: center; }
-  h1 { font-size: 1.9rem; }
-  .deux { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-  .carte { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.8rem; cursor: pointer; }
+  h1 { font-size: var(--text-titre); }
+  .deux { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  .carte { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.75rem; cursor: pointer; }
   .carte.gardee { border-color: var(--color-onglet); }
-  .texte { display: grid; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
-  .role { font-size: 0.85rem; color: var(--color-onglet); }
+  .texte { display: grid; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+  .role { font-size: var(--text-secondaire); color: var(--color-onglet); }
   .bloc { padding: 1rem; }
   .boutons { display: flex; justify-content: flex-end; gap: 0.5rem; }
 </style>

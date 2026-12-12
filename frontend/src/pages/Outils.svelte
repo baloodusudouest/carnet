@@ -286,26 +286,26 @@
 
 <style>
   .page { max-width: 60rem; display: grid; gap: 1rem; }
-  h2 { font-size: 1.4rem; }
-  h3 { font-size: 1.25rem; }
+  h2 { font-size: var(--text-grand); }
+  h3 { font-size: var(--text-intertitre); }
   #detail-service { scroll-margin-top: 0.75rem; }
-  .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
-  .tuile { position: relative; display: grid; gap: 0.3rem; justify-items: start; text-align: left; padding: 0.85rem 0.95rem; border-radius: 12px;
+  .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .tuile { position: relative; display: grid; gap: 0.25rem; justify-items: start; text-align: left; padding: 0.75rem 1rem; border-radius: 12px;
     border: 1px solid var(--color-couture); background: var(--color-reliure); color: var(--color-papier); min-width: 0; }
   .tuile[aria-pressed='true'] { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, var(--color-reliure)); }
-  .nom-tuile { font-weight: 600; font-size: 1.02rem; display: flex; align-items: center; gap: 0.45rem; }
-  .resume { color: var(--color-mine); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .nom-tuile { font-weight: 600; font-size: var(--text-intertitre); display: flex; align-items: center; gap: 0.5rem; }
+  .resume { color: var(--color-mine); font-size: var(--text-secondaire); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .voyant-tuile { position: absolute; top: 0.7rem; right: 0.7rem; display: grid; }
-  .ecarts-tuile { min-width: 1.3rem; height: 1.3rem; padding: 0 0.35rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 700;
+  .ecarts-tuile { min-width: 1.3rem; height: 1.3rem; padding: 0 0.25rem; border-radius: 9999px; font-size: var(--text-petit); font-weight: 700;
     line-height: 1.3rem; text-align: center; background: var(--color-onglet); color: var(--color-sur-onglet); }
   .logo-service { width: 26px; height: 26px; border-radius: 6px; background: #f4efe7; object-fit: contain; }
-  .bloc { padding: 1rem; display: grid; gap: 0.7rem; }
+  .bloc { padding: 1rem; display: grid; gap: 0.75rem; }
   .bloc a:not(.bouton) { text-decoration: underline; text-underline-offset: 3px; }
   .entete-service { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
   .boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .alerte { color: var(--color-alerte); }
-  .petit { font-size: 0.82rem; }
-  .bascule { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; }
+  .petit { font-size: var(--text-secondaire); }
+  .bascule { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
   .bascule input { appearance: none; width: 2.9rem; height: 1.7rem; border-radius: 9999px; background: var(--color-tranche); position: relative;
     border: 0; padding: 0; flex: none; transition: background-color 0.2s ease; cursor: pointer; }
   .bascule input::after { content: ''; position: absolute; top: 3px; left: 3px; width: calc(1.7rem - 6px); height: calc(1.7rem - 6px); border-radius: 50%;
@@ -313,24 +313,24 @@
   .bascule input:checked { background: var(--color-onglet); }
   .bascule input:checked::after { transform: translateX(1.2rem); }
   .bascule input:focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
-  .etat-bascule { color: var(--color-mine); font-size: 0.85rem; margin-left: 0.3rem; }
+  .etat-bascule { color: var(--color-mine); font-size: var(--text-secondaire); margin-left: 0.25rem; }
   .etat-bascule.actif { color: var(--color-onglet); }
-  .rapport { display: grid; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--color-couture); }
-  .verif { width: 100%; max-width: 30rem; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
-  .verif th, .verif td { padding: 0.3rem 0.25rem; text-align: right; overflow-wrap: anywhere; }
-  .verif thead th { color: var(--color-mine); font-size: 0.78rem; font-weight: 600; }
+  .rapport { display: grid; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--color-couture); }
+  .verif { width: 100%; max-width: 30rem; table-layout: fixed; border-collapse: collapse; font-size: var(--text-secondaire); }
+  .verif th, .verif td { padding: 0.25rem 0.25rem; text-align: right; overflow-wrap: anywhere; }
+  .verif thead th { color: var(--color-mine); font-size: var(--text-petit); font-weight: 600; }
   .verif thead th:first-child, .verif tbody th { width: 34%; text-align: left; }
   .verif tbody tr { border-top: 1px solid var(--color-couture); }
   .verif.couples { max-width: 44rem; table-layout: auto; }
   .verif.couples th, .verif.couples td { text-align: left; }
   .verif.couples tbody th { width: auto; font-weight: 500; }
-  .sous-titre { font-size: 0.95rem; font-weight: 600; margin: 0.4rem 0 0; }
+  .sous-titre { font-size: var(--text-courant); font-weight: 600; margin: 0.5rem 0 0; }
   .defile { overflow-x: auto; }
   .verif td.ecart { color: var(--color-onglet); font-weight: 600; }
   .tout-bon { color: var(--color-valide); }
-  .ecarts { display: grid; font-size: 0.92rem; max-height: 26rem; overflow-y: auto; }
-  .ecarts li { padding: 0.45rem 0; border-top: 1px solid var(--color-couture); }
-  .cartes { max-height: 18rem; overflow-y: auto; display: grid; gap: 0.15rem; }
+  .ecarts { display: grid; font-size: var(--text-secondaire); max-height: 26rem; overflow-y: auto; }
+  .ecarts li { padding: 0.5rem 0; border-top: 1px solid var(--color-couture); }
+  .cartes { max-height: 18rem; overflow-y: auto; display: grid; gap: 0.25rem; }
   .cartes label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; flex-wrap: wrap; }
   @media (min-width: 900px) { .tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (prefers-reduced-motion: reduce) { .bascule input, .bascule input::after { transition: none; } }

@@ -110,15 +110,15 @@
   .chevron { width: 1.1rem; height: 1.1rem; fill: none; stroke: var(--color-onglet); stroke-width: 2.2; stroke-linecap: round;
     stroke-linejoin: round; transition: transform 0.2s ease; flex: none; }
   [aria-expanded='true'] .chevron { transform: rotate(90deg); }
-  .action { margin-left: auto; font-size: 0.82rem; font-weight: 500; color: var(--color-mine); }
-  ul { display: grid; gap: 0.1rem; }
-  li { display: grid; gap: 0.4rem; padding: 0.5rem 0; border-bottom: 1px solid var(--color-couture); }
+  .action { margin-left: auto; font-size: var(--text-secondaire); font-weight: 500; color: var(--color-mine); }
+  ul { display: grid; gap: 0.25rem; }
+  li { display: grid; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--color-couture); }
   .qui { display: grid; }
   .nom { font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
-  .propose { font-size: 0.75rem; font-weight: 500; color: var(--color-onglet); }
-  .boutons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .choix { display: grid; gap: 0.4rem; padding: 0.6rem; border-radius: 8px; background: color-mix(in srgb, var(--color-papier) 4%, transparent); }
-  .fiches { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .propose { font-size: var(--text-petit); font-weight: 500; color: var(--color-onglet); }
+  .boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .choix { display: grid; gap: 0.5rem; padding: 0.5rem; border-radius: 8px; background: color-mix(in srgb, var(--color-papier) 4%, transparent); }
+  .fiches { display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .fiches li { border: 0; padding: 0; }
   .plus, .choix > .bouton { justify-self: start; }
   @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }

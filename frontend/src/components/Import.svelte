@@ -85,14 +85,14 @@
   dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; color: var(--color-papier);
     border: 1px solid var(--color-couture); border-radius: 14px; background: var(--color-reliure); }
   dialog::backdrop { background: rgb(0 0 0 / 0.55); }
-  .dedans { display: grid; gap: 0.9rem; padding: 1.25rem; }
-  h2 { font-size: 1.3rem; }
-  .zone { display: grid; gap: 0.6rem; justify-items: start; padding: 1rem; border: 1px dashed var(--color-tranche); border-radius: 10px; }
+  .dedans { display: grid; gap: 1rem; padding: 1.25rem; }
+  h2 { font-size: var(--text-intertitre); }
+  .zone { display: grid; gap: 0.5rem; justify-items: start; padding: 1rem; border: 1px dashed var(--color-tranche); border-radius: 10px; }
   .zone.survol { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, transparent); }
-  .reconnu { display: grid; gap: 0.3rem; padding: 0.75rem 0.9rem; border-left: 3px solid var(--color-onglet); }
+  .reconnu { display: grid; gap: 0.25rem; padding: 0.75rem 1rem; border-left: 3px solid var(--color-onglet); }
   .refus { color: var(--color-alerte); }
   summary { cursor: pointer; color: var(--color-mine); min-height: 2.2rem; display: flex; align-items: center; }
-  dl { display: grid; gap: 0.25rem; margin-top: 0.4rem; }
-  dt { font-weight: 600; margin-top: 0.45rem; }
+  dl { display: grid; gap: 0.25rem; margin-top: 0.5rem; }
+  dt { font-weight: 600; margin-top: 0.5rem; }
   .boutons { display: flex; justify-content: flex-end; gap: 0.5rem; }
 </style>

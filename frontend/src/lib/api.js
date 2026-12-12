@@ -1,6 +1,8 @@
 // Appels à l'API de carnet. Une erreur renvoie le message lisible donné par le serveur.
+// 3.12.0 (socle 0.13.0) : `champ` = champ de la fiche en cause quand le serveur le nomme (« anniversaire »,
+// « dates_autres.2 »…) ; l'éditeur écrit alors le message sous ce champ.
 export class ErreurApi extends Error {
-  constructor(message, statut) { super(message); this.statut = statut }
+  constructor(message, statut, champ = null) { super(message); this.statut = statut; this.champ = champ }
 }
 
 async function appel(methode, chemin, corps) {
@@ -22,7 +24,8 @@ async function appel(methode, chemin, corps) {
   try { donnees = texte ? JSON.parse(texte) : null } catch { donnees = texte }
   if (!r.ok) {
     const detail = donnees && typeof donnees === 'object' ? donnees.detail : donnees
-    throw new ErreurApi(typeof detail === 'string' ? detail : `Erreur ${r.status}`, r.status)
+    throw new ErreurApi(typeof detail === 'string' ? detail : `Erreur ${r.status}`, r.status,
+                        donnees && typeof donnees === 'object' ? donnees.champ ?? null : null)
   }
   return donnees
 }

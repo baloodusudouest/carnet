@@ -10,7 +10,12 @@ from __future__ import annotations
 
 
 class ErreurCarnet(Exception):
-    """Erreur à afficher telle quelle dans l'interface."""
+    """Erreur à afficher telle quelle dans l'interface.
+    3.11.0 : `champ` (facultatif) nomme le champ de la fiche en cause ; l'écran l'affiche sous ce champ."""
+
+    def __init__(self, *args, champ: str | None = None):
+        super().__init__(*args)
+        self.champ = champ
 
 
 class Occupe(ErreurCarnet):

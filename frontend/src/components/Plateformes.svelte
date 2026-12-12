@@ -27,11 +27,11 @@
   }
   .pf img { width: 100%; height: 100%; object-fit: contain; }
   .lettres {
-    width: auto; min-width: 1.35rem; padding: 0 0.2rem; background: var(--teinte); color: #1c1715;
-    font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em;
+    width: auto; min-width: 1.35rem; padding: 0 0.25rem; background: var(--teinte); color: #1c1715;
+    font-size: var(--text-mini); font-weight: 700; letter-spacing: 0.02em;
   }
   .grand .pf { width: 2rem; height: 2rem; border-radius: 8px; }
-  .grand .lettres { width: auto; min-width: 2rem; font-size: 0.8rem; }
+  .grand .lettres { width: auto; min-width: 2rem; font-size: var(--text-secondaire); }
   .pf.absente { opacity: 0.35; filter: grayscale(1); box-shadow: inset 0 0 0 1px var(--color-couture); }
   .pf.absente.lettres { background: transparent; color: var(--color-tranche); filter: none; opacity: 1; }
 </style>

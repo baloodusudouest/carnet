@@ -93,7 +93,7 @@
 <style>
   .bouton-anneau {
     --encre: var(--color-papier); --or: var(--color-onglet);
-    display: inline-flex; align-items: center; gap: 0.7rem; min-height: 3rem; padding: 0.3rem 1.1rem 0.3rem 0.35rem;
+    display: inline-flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0.25rem 1rem 0.25rem 0.25rem;
     border-radius: 9999px; border: 1px solid var(--color-tranche); color: var(--encre); font-weight: 500;
     text-align: left; cursor: pointer; transition: border-color 0.2s ease;
   }
@@ -101,7 +101,7 @@
   .bouton-anneau:focus-visible, .bouton-anneau:focus-within { outline: 2px solid var(--or); outline-offset: 2px; }
   .bouton-anneau:disabled, .bouton-anneau[aria-disabled='true'] { cursor: default; }
   .bouton-anneau:disabled[data-etat='repos'] { opacity: 0.45; }
-  .compact { min-height: 2.5rem; gap: 0.5rem; padding: 0.2rem 0.85rem 0.2rem 0.25rem; font-size: 0.92rem; }
+  .compact { min-height: 2.5rem; gap: 0.5rem; padding: 0.25rem 0.75rem 0.25rem 0.25rem; font-size: var(--text-secondaire); }
   .compact .anneau { width: 2rem; height: 2rem; }
   .compact .detail { display: none; }
   /* Glisser-déposer : pointillés dorés quand un fichier est tiré, fond teinté au survol */
@@ -109,7 +109,7 @@
   .survol { background: color-mix(in srgb, var(--or) 14%, transparent); }
   .survol .rail { stroke: var(--or); }
   @media (pointer: coarse) { .astuce { display: none; } }
-  .lacher { margin-left: auto; padding-left: 0.75rem; font-size: 0.82rem; color: var(--or); font-weight: 600; white-space: nowrap; }
+  .lacher { margin-left: auto; padding-left: 0.75rem; font-size: var(--text-secondaire); color: var(--or); font-weight: 600; white-space: nowrap; }
   /* Action à risque (copie forcée…) : bord et texte rouges au repos */
   .danger[data-etat='repos'] { border-color: color-mix(in srgb, var(--color-alerte) 60%, transparent); color: var(--color-alerte); }
   .danger[data-etat='repos'] .dessin { color: var(--color-alerte); }
@@ -145,7 +145,7 @@
   [data-etat='echec'] .dessin { color: var(--color-cuir); }
 
   .texte { display: grid; line-height: 1.25; }
-  .detail { font-size: 0.8rem; color: var(--color-mine); }
+  .detail { font-size: var(--text-secondaire); color: var(--color-mine); }
   [data-etat='echec'] .detail { color: var(--color-alerte); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

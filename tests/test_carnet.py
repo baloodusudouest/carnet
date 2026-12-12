@@ -3097,3 +3097,19 @@ def test_module_commun_maison(monkeypatch, tmp_path):
     assert cfg.kit_token == "jeton-commun" and cfg.millesime_jeton == "jeton-commun"
     monkeypatch.setenv("CARNET_LECTURE_SEULE", "non")                   # carnet écrit malgré la maison
     assert not config_mod.charger().lecture_seule
+
+
+def test_312_erreur_de_date_nomme_son_champ():
+    """3.12.0 (socle 0.13.0) : la date illisible nomme le champ en cause, pour l'écrire sous lui."""
+    import pytest
+
+    from app.normalisation import ValeurInvalide, normaliser_fiche
+    with pytest.raises(ValeurInvalide) as e:
+        normaliser_fiche({"anniversaire": "15 mrs 1985"})
+    assert e.value.champ == "anniversaire"
+    with pytest.raises(ValeurInvalide) as e:
+        normaliser_fiche({"dates_autres": [{"valeur": "15/03/1985", "type": "autre"}, {"valeur": "jamais", "type": "autre"}]})
+    assert e.value.champ == "dates_autres.1"
+    with pytest.raises(ValeurInvalide) as e:
+        normaliser_fiche({"mariage": "bientôt"})
+    assert e.value.champ == "mariage"

@@ -14,7 +14,12 @@ from .modele import CHAMPS_MULTIPLES, completer
 
 
 class ValeurInvalide(ValueError):
-    """Valeur saisie impossible à interpréter (le message est montré tel quel)."""
+    """Valeur saisie impossible à interpréter (le message est montré tel quel).
+    3.11.0 : `champ` nomme le champ fautif (« anniversaire », « dates_autres.2 »…), pour l'afficher sous ce champ."""
+
+    def __init__(self, message: str, champ: str | None = None):
+        super().__init__(message)
+        self.champ = champ
 
 
 def sans_accents(texte: str) -> str:
@@ -501,13 +506,14 @@ def normaliser_fiche(fiche: dict, region: str = "FR") -> dict:
     f["second_prenom"] = formater_prenom(f["second_prenom"])
     # 2.24 : dates libres (libellé d'Apple ou écrit à la main) et messageries instantanées
     dates = []
-    for d in f["dates_autres"]:
+    for i, d in enumerate(f["dates_autres"]):
         saisi = str(d.get("valeur") or "").strip()
         if not saisi:
             continue
         valeur = anniversaire(saisi)
         if not valeur:
-            raise ValeurInvalide(f"Date « {saisi} » non reconnue : écris par exemple 15/03/1985 ou 15 mars.")
+            raise ValeurInvalide(f"Date « {saisi} » non reconnue : écris par exemple 15/03/1985 ou 15 mars.",
+                                 champ=f"dates_autres.{i}")
         dates.append({"valeur": valeur, "type": " ".join(str(d.get("type") or "autre").split()) or "autre"})
     f["dates_autres"] = dates
     f["messageries"] = [{"valeur": str(m.get("valeur") or "").strip(), "type": str(m.get("type") or "Skype").strip() or "Skype"}
@@ -516,7 +522,8 @@ def normaliser_fiche(fiche: dict, region: str = "FR") -> dict:
         saisi = str(f[cle] or "").strip()
         f[cle] = anniversaire(saisi) if saisi else ""
         if saisi and not f[cle]:
-            raise ValeurInvalide(f"{nom_champ} « {saisi} » non reconnue : écris par exemple 15/03/1985 ou 15 mars.")
+            raise ValeurInvalide(f"{nom_champ} « {saisi} » non reconnue : écris par exemple 15/03/1985 ou 15 mars.",
+                                 champ=cle)
         if cle == "fete" and len(f[cle]) == 10:
             f[cle] = "--" + f[cle][5:]
     f["notes"] = note(f["notes"])
@@ -524,7 +531,7 @@ def normaliser_fiche(fiche: dict, region: str = "FR") -> dict:
     f["anniversaire"] = anniversaire(saisi) if saisi else ""
     if saisi and not f["anniversaire"]:
         raise ValeurInvalide(f"Anniversaire « {saisi} » non reconnu : écris par exemple 15/03/1985, "
-                             "15 mars 1985 ou 15 mars.")
+                             "15 mars 1985 ou 15 mars.", champ="anniversaire")
     tels = []
     for t in f["telephones"]:
         # La valeur garde l'extension éventuelle (« ;ext=12 »)

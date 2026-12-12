@@ -52,12 +52,12 @@
 </div>
 
 <style>
-  .depot { display: grid; gap: 0.55rem; padding: 0.85rem; border: 1px dashed var(--color-tranche); border-radius: 10px;
+  .depot { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px dashed var(--color-tranche); border-radius: 10px;
     transition: border-color 0.15s ease, background-color 0.15s ease; }
   .depot:focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
   .depot.survol { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, transparent); }
-  .depot.compact { padding: 0.6rem; gap: 0.4rem; }
-  .consigne { color: var(--color-mine); font-size: 0.9rem; }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .compact .bouton { min-height: 2.1rem; padding: 0 0.7rem; font-size: 0.85rem; }
+  .depot.compact { padding: 0.5rem; gap: 0.5rem; }
+  .consigne { color: var(--color-mine); font-size: var(--text-secondaire); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .compact .bouton { min-height: 2.1rem; padding: 0 0.75rem; font-size: var(--text-secondaire); }
 </style>

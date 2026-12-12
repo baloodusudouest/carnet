@@ -20,7 +20,7 @@ def apercu(c: Carnet, uid: str, fiche: dict) -> dict:
     try:
         propre = F.preparer(fiche, c.cfg.region, avant=c.fiche(uid))
     except ValeurInvalide as exc:
-        raise ErreurCarnet(str(exc))
+        raise ErreurCarnet(str(exc), champ=exc.champ)
     champs = F.differences(c.fiche(uid), propre)
     return {"fiche": propre, "champs": champs, "notes": _notes_de_saisie(fiche, propre, champs)}
 
@@ -64,7 +64,7 @@ def valider(c: Carnet, uid: str, fiche: dict, photo: tuple[bytes, str] | None = 
     try:
         propre = F.preparer(fiche, c.cfg.region, avant=c.fiche(uid) if origine == "manuel" else None)
     except ValeurInvalide as exc:
-        raise ErreurCarnet(str(exc))
+        raise ErreurCarnet(str(exc), champ=exc.champ)
     with c.ecriture(attendre=5):
         res = icloud.ecrire(c, uid, propre, photo, origine=origine, motif=motif, etag_vu=etag_vu, forcer=forcer)
         # Sous le verrou, pour ne jamais effacer un point arrivé par une lecture pendant ce temps
@@ -239,7 +239,7 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
             try:
                 propre = F.preparer(d["fiche"], c.cfg.region)
             except ValeurInvalide as exc:
-                raise ErreurCarnet(str(exc))
+                raise ErreurCarnet(str(exc), champ=exc.champ)
             with c.ecriture(attendre=5):
                 res = icloud.creer(c, propre, origine="import")
             traiter.retirer(c, motif, cle)
@@ -349,7 +349,7 @@ def fusionner(c: Carnet, garder: str, absorber: str, fiche: dict) -> dict:
     try:
         propre = F.preparer(fiche, c.cfg.region)
     except ValeurInvalide as exc:
-        raise ErreurCarnet(str(exc))
+        raise ErreurCarnet(str(exc), champ=exc.champ)
     with c.ecriture(attendre=5):
         res = icloud.ecrire(c, garder, propre, origine="fusion", motif="fiche réunie")
         icloud.supprimer(c, absorber, origine="fusion")

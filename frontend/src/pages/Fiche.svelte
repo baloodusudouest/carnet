@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { api } from '../lib/api.js'
   import { aller, apresEcriture, erreur, dire, etat, rafraichirContacts } from '../lib/etat.svelte.js'
   import Dossier from '../components/Dossier.svelte'
@@ -63,9 +63,18 @@
     raisons = []
     apercu = null
   }
+  // 3.12.0 (socle 0.13.0, audit du 12/12/2026) : une date illisible s'écrit sous son champ, plus dans le bandeau du bas
+  let erreursChamps = $state({})
   async function verifier() {
     attente = true
-    try { apercu = await api.post(`/api/contacts/${e}/apercu`, { fiche: brouillon }) } catch (err) { erreur(err) } finally { attente = false }
+    erreursChamps = {}
+    try { apercu = await api.post(`/api/contacts/${e}/apercu`, { fiche: brouillon }) } catch (err) {
+      if (err.champ) {
+        erreursChamps = { [err.champ]: err.message }
+        await tick()
+        document.querySelector('.editeur [aria-invalid="true"]')?.focus()
+      } else erreur(err)
+    } finally { attente = false }
   }
   async function ecrire() {
     attente = true
@@ -253,7 +262,7 @@
 
     {#if brouillon}
       <div class="feuille bloc">
-        <Editeur bind:fiche={brouillon} bind:conjoint groupesConnus={donnees.groupes_connus} {uid} />
+        <Editeur bind:fiche={brouillon} bind:conjoint bind:erreurs={erreursChamps} groupesConnus={donnees.groupes_connus} {uid} />
       </div>
       <div class="barre">
         {#if apercu}
@@ -477,17 +486,17 @@
 </section>
 
 <style>
-  .raison-famille { display: block; margin-top: 0.25rem; font-size: 0.85rem; color: var(--color-alerte); overflow-wrap: anywhere; }
+  .raison-famille { display: block; margin-top: 0.25rem; font-size: var(--text-secondaire); color: var(--color-alerte); overflow-wrap: anywhere; }
   .page { max-width: 46rem; display: grid; gap: 1rem; }
   .retour { justify-self: start; min-height: 2.75rem; display: inline-flex; align-items: center; }
   .entete { display: flex; gap: 1rem; align-items: center; }
   .changer-photo { position: relative; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; flex: none; }
   .changer-photo:focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 3px; }
   .pastille-photo { position: absolute; right: -2px; bottom: -2px; width: 1.7rem; height: 1.7rem; display: grid; place-items: center;
-                    border-radius: 50%; background: var(--color-onglet); color: var(--color-reliure); font-size: 0.85rem; border: 2px solid var(--color-reliure); }
+                    border-radius: 50%; background: var(--color-onglet); color: var(--color-reliure); font-size: var(--text-secondaire); border: 2px solid var(--color-reliure); }
   .entete > div { flex: 1; min-width: 0; }
   /* 3.1 (maquette A) : en lecture, en-tête centré comme la fiche de l'iPhone */
-  .entete.lecture-seule { flex-direction: column; text-align: center; position: relative; gap: 0.6rem; }
+  .entete.lecture-seule { flex-direction: column; text-align: center; position: relative; gap: 0.5rem; }
   .entete.lecture-seule .stylo { position: absolute; top: 0; right: 0; }
   .entete.lecture-seule .groupes, .entete.lecture-seule .badges { justify-content: center; }
   .photo-anneau { position: relative; width: 132px; height: 132px; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; flex: none; }
@@ -497,13 +506,13 @@
   .pastille-appareil { position: absolute; right: 4px; bottom: 4px; width: 2.1rem; height: 2.1rem; display: grid; place-items: center;
                        border-radius: 50%; background: var(--color-onglet); color: var(--color-sur-onglet); border: 2px solid var(--color-cuir); }
   .identite h1 { font-weight: 300; }
-  .badges { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
-  .badge-allergie { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.9rem; padding: 0 0.75rem; border-radius: 9999px;
-                    font-size: 0.85rem; font-weight: 600; color: var(--color-alerte);
+  .badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+  .badge-allergie { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.9rem; padding: 0 0.75rem; border-radius: 9999px;
+                    font-size: var(--text-secondaire); font-weight: 600; color: var(--color-alerte);
                     background: color-mix(in srgb, var(--color-alerte) 14%, transparent); border: 1px solid color-mix(in srgb, var(--color-alerte) 45%, transparent); }
   .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.5rem; }
-  .action { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0.7rem 0.4rem; min-height: 2.75rem;
-            border-radius: 14px; background: var(--color-reliure); color: var(--color-onglet); text-decoration: none; font-size: 0.82rem; }
+  .action { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.75rem 0.5rem; min-height: 2.75rem;
+            border-radius: 14px; background: var(--color-reliure); color: var(--color-onglet); text-decoration: none; font-size: var(--text-secondaire); }
   .action:hover { background: color-mix(in srgb, var(--color-onglet) 10%, var(--color-reliure)); }
   .dossier { scroll-margin-top: 1rem; display: grid; gap: 0.75rem; }
   .stylo {
@@ -511,16 +520,16 @@
     border-radius: 50%; border: 1px solid var(--color-tranche); color: var(--color-onglet);
   }
   .stylo:hover { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, transparent); }
-  h1 { font-size: 1.9rem; line-height: 1.15; }
-  h2 { font-size: 1.2rem; margin-bottom: 0.6rem; }
-  .groupes { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
-  .groupes .pastille { min-height: 1.6rem; font-size: 0.8rem; }
-  .points { display: grid; gap: 0.6rem; }
+  h1 { font-size: var(--text-titre); line-height: 1.15; }
+  h2 { font-size: var(--text-intertitre); margin-bottom: 0.5rem; }
+  .groupes { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.5rem; }
+  .groupes .pastille { min-height: 1.6rem; font-size: var(--text-secondaire); }
+  .points { display: grid; gap: 0.5rem; }
   .bloc { padding: 1rem; }
-  .lecture { display: grid; gap: 0.9rem; }
+  .lecture { display: grid; gap: 1rem; }
   .lecture > .bouton { justify-self: start; }
-  .raccourcis { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.35rem 1rem; }
+  .raccourcis { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.25rem 1rem; }
   dt { color: var(--color-mine); }
   dd { min-width: 0; overflow-wrap: anywhere; }
   .proche { color: inherit; text-decoration: underline; text-decoration-color: var(--color-onglet); text-underline-offset: 3px; display: inline-block; min-height: 1.75rem; }
@@ -528,38 +537,38 @@
   .notes { white-space: pre-line; }
   .liaison { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; }
   .ligne-titre { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
-  .completude { display: grid; gap: 0.7rem; }
+  .completude { display: grid; gap: 0.75rem; }
   .completude h2 { margin-bottom: 0; }
-  .etat { font-size: 0.85rem; font-weight: 600; }
+  .etat { font-size: var(--text-secondaire); font-weight: 600; }
   .etat.valide { color: var(--color-valide); }
   .etat.revoir { color: var(--color-alerte); }
-  .manques { display: grid; gap: 0.35rem; }
-  .manques li { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
-  .petit-bouton { min-height: 2rem; padding: 0 0.7rem; font-size: 0.82rem; }
+  .manques { display: grid; gap: 0.25rem; }
+  .manques li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+  .petit-bouton { min-height: 2rem; padding: 0 0.75rem; font-size: var(--text-secondaire); }
   .exceptee { color: var(--color-champ); text-decoration: line-through; text-decoration-color: var(--color-tranche); }
   .croix { color: var(--color-mine); font-weight: 400; }
   .suppression { border-style: dashed; }
-  .confirmer-suppression { display: grid; gap: 0.6rem; }
+  .confirmer-suppression { display: grid; gap: 0.5rem; }
   .prononciation { font-style: italic; }
-  .genre { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; margin-top: 0.8rem; }
-  .case-deces { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; }
-  .manques .pastille { min-height: 1.8rem; font-size: 0.82rem; }
+  .genre { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.5rem; margin-top: 0.75rem; }
+  .case-deces { display: flex; align-items: flex-start; gap: 0.5rem; font-size: var(--text-secondaire); }
+  .manques .pastille { min-height: 1.8rem; font-size: var(--text-secondaire); }
   .boutons-gauche { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .petit { font-size: 0.82rem; }
-  .reseaux { margin-top: 0.4rem; }
-  .reseaux .discret { font-size: 0.85rem; overflow-wrap: anywhere; }
+  .petit { font-size: var(--text-secondaire); }
+  .reseaux { margin-top: 0.5rem; }
+  .reseaux .discret { font-size: var(--text-secondaire); overflow-wrap: anywhere; }
   .confirmer { display: grid; gap: 0.5rem; padding: 0.75rem; margin: 0.25rem 0 0.5rem;
     border: 1px solid color-mix(in srgb, var(--color-alerte) 50%, transparent); border-radius: 8px; }
   .ajout { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: center; }
   .ajout select, .ajout input { flex: 1 1 12rem; width: auto; min-height: 2.75rem; }
-  .choix { margin-top: 0.4rem; margin-right: 0.4rem; }
+  .choix { margin-top: 0.5rem; margin-right: 0.5rem; }
   .barre {
-    position: sticky; bottom: 0.5rem; z-index: 5;   /* 3.8.1 : la barre d'onglets n'est plus par-dessus la zone qui défile */ display: grid; gap: 0.7rem;
-    padding: 0.8rem 1rem; background: var(--color-reliure); border: 1px solid var(--color-tranche); border-radius: 10px;
+    position: sticky; bottom: 0.5rem; z-index: 5;   /* 3.8.1 : la barre d'onglets n'est plus par-dessus la zone qui défile */ display: grid; gap: 0.75rem;
+    padding: 0.75rem 1rem; background: var(--color-reliure); border: 1px solid var(--color-tranche); border-radius: 10px;
     box-shadow: 0 -6px 18px rgb(0 0 0 / 0.35);
   }
   .apercu { max-height: 45dvh; overflow-y: auto; }
   .boutons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
   @media (min-width: 900px) { .barre { bottom: 1rem; } }
-  .note-saisie { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--avertissement, #e9b54a); }
+  .note-saisie { margin: 0.5rem 0 0; font-size: var(--text-secondaire); color: var(--avertissement, #e9b54a); }
 </style>

@@ -85,16 +85,16 @@
 </div>
 
 <style>
-  .ligne-titre { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem 1rem; }
-  .statut { font-size: 0.85rem; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid currentColor; }
+  .ligne-titre { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1rem; }
+  .statut { font-size: var(--text-secondaire); padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid currentColor; }
   .statut-inconnu { color: var(--color-mine); opacity: 0.85; }
   .statut-aucune { color: var(--color-valide); }
   .statut-a_connaitre { color: var(--color-alerte); font-weight: 600; }
-  .formulaire { display: grid; gap: 0.8rem; margin-top: 0.8rem; }
-  .formulaire label { display: grid; gap: 0.3rem; }
-  .formulaire .case { display: flex; align-items: center; gap: 0.6rem; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0.8rem 0; }
+  .formulaire { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+  .formulaire label { display: grid; gap: 0.25rem; }
+  .formulaire .case { display: flex; align-items: center; gap: 0.5rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.75rem 0; }
   dt { color: var(--color-mine); opacity: 0.8; }
   .note { white-space: pre-line; overflow-wrap: anywhere; }
-  .boutons-gauche { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
+  .boutons-gauche { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 </style>

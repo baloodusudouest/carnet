@@ -112,8 +112,8 @@
   dialog { width: min(44rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); margin: auto; padding: 0; overflow-y: auto; color: var(--color-papier);
            background: var(--color-reliure); border: 1px solid var(--color-couture); border-radius: 14px; }
   dialog::backdrop { background: rgb(0 0 0 / 0.55); }
-  .dedans { display: grid; gap: 0.7rem; padding: 1.2rem; }
-  h3 { font-size: 0.95rem; font-weight: 600; margin-top: 0.3rem; }
+  .dedans { display: grid; gap: 0.75rem; padding: 1.25rem; }
+  h3 { font-size: var(--text-courant); font-weight: 600; margin-top: 0.25rem; }
   .propositions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
   .proposition { display: grid; gap: 0.25rem; width: 100%; padding: 0.25rem; border-radius: 10px; border: 1px solid var(--color-couture);
                  background: transparent; color: inherit; cursor: pointer; text-align: center; }
@@ -122,12 +122,12 @@
   .proposition img { width: 100%; border-radius: 7px; display: block; background: var(--color-cuir-2, rgb(127 127 127 / 0.15)); }
   .photos img { aspect-ratio: 1; object-fit: cover; }
   .affiches img { aspect-ratio: 354 / 768; object-fit: cover; }
-  .legende { font-size: 0.72rem; color: var(--color-mine); overflow-wrap: anywhere; line-height: 1.2; }
-  .petit { font-size: 0.8rem; }
-  .outils { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+  .legende { font-size: var(--text-petit); color: var(--color-mine); overflow-wrap: anywhere; line-height: 1.2; }
+  .petit { font-size: var(--text-secondaire); }
+  .outils { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .pied { display: flex; justify-content: flex-end; }
   @media (max-width: 520px) {
     .propositions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .dedans { padding: 0.9rem; }
+    .dedans { padding: 1rem; }
   }
 </style>

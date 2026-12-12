@@ -40,19 +40,28 @@
 
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-livre: var(--font-sans);   /* les titres ne sont plus en caractères à empattements */
+  /* 3.12.0 : échelle du socle 0.13.0 (audit du 12/12/2026 : 30 tailles au jugé) ; espaces en multiples de 4 px */
+  --text-mini: 0.625rem;        /* 10 px : compteur dans une pastille */
+  --text-petit: 0.75rem;        /* 12 px : étiquettes, mentions */
+  --text-secondaire: 0.875rem;  /* 14 px : précisions, texte secondaire */
+  --text-courant: 0.9375rem;    /* 15 px : le texte du corps */
+  --text-intertitre: 1.125rem;  /* 18 px : titre de bloc */
+  --text-grand: 1.5rem;         /* 24 px : chiffre de tuile */
+  --text-titre: 2rem;           /* 32 px : titre d'écran */
+  --text-affiche: 2.5rem;       /* 40 px : un seul grand nombre par écran */
 }
 
 @layer base {
   html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
     body {
     background: var(--color-cuir); color: var(--color-papier);
-    font-family: var(--font-sans); font-size: 15px; line-height: 1.5;
+    font-family: var(--font-sans); font-size: var(--text-courant); line-height: 1.5;
     -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01";
   }
   :focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
   input, select, textarea {
     background: var(--color-cuir); border: 1px solid var(--color-champ); border-radius: 8px;
-    padding: 0.45rem 0.6rem; color: var(--color-papier); width: 100%;
+    padding: 0.5rem 0.5rem; color: var(--color-papier); width: 100%;
   }
   input[type="checkbox"], input[type="radio"] { width: auto; }
   input:focus, select:focus, textarea:focus { border-color: var(--color-onglet); outline: none; }
@@ -65,7 +74,7 @@
   select option:disabled { color: var(--muted-foreground); }
   /* 3.3 : « border » sans couleur dans les fichiers communs = le filet de carnet (comme shadcn dans le socle) */
   .services-communs *, .services-communs ::before, .services-communs ::after { border-color: var(--color-border); }
-  .services-communs h1.titre { font-size: 1.9rem; line-height: 1.15; }
+  .services-communs h1.titre { font-size: var(--text-titre); line-height: 1.15; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
@@ -73,8 +82,8 @@
 
 @layer components {
   .bouton {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
-    min-height: 2.25rem; padding: 0.4rem 0.9rem; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 2.25rem; padding: 0.5rem 1rem; border-radius: 8px;
     border: 1px solid var(--color-tranche); color: var(--color-papier); font-weight: 500;
     transition: background-color 0.15s ease, border-color 0.15s ease;
   }
@@ -85,8 +94,8 @@
   .bouton-principal:hover { background: color-mix(in srgb, var(--color-onglet) 88%, var(--color-papier)); border-color: transparent; }
   .bouton-danger { border-color: color-mix(in srgb, var(--color-alerte) 60%, transparent); color: var(--color-alerte); }
   .pastille {
-    display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0 0.85rem;
-    border-radius: 9999px; border: 1px solid var(--color-couture); color: var(--color-mine); font-size: 0.875rem;
+    display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2rem; padding: 0 0.75rem;
+    border-radius: 9999px; border: 1px solid var(--color-couture); color: var(--color-mine); font-size: var(--text-secondaire);
     transition: background-color 0.15s ease, color 0.15s ease;
   }
   .pastille[aria-pressed="true"] { border-color: var(--color-onglet); color: var(--color-papier);
@@ -107,7 +116,7 @@
   h1.titre { font-weight: 300; letter-spacing: -0.035em; }
   .feuille { background: transparent; border: 1px solid var(--color-couture); border-radius: 12px; }
   .discret { color: var(--color-mine); }
-  .etiquette { font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-mine); }
+  .etiquette { font-size: var(--text-petit); letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-mine); }
   .avant { color: var(--color-mine); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--color-alerte) 70%, transparent); }
   .apres { color: var(--color-papier); background: color-mix(in srgb, var(--color-onglet) 22%, transparent); border-radius: 4px; padding: 0 0.25rem; }
   /* Écran tactile ou petit écran : 16 px dans les champs (Safari ne zoome plus) et aucune

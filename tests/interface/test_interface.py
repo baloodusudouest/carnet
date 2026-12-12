@@ -1028,3 +1028,33 @@ def test_36_propositions_d_invites(page):
     assert lien.get_by_role("button", name="Écrire dans Treemich").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
     assert not page.erreurs
+
+
+def test_312_date_illisible_ecrite_sous_son_champ(page):
+    """3.12.0 (socle 0.13.0, audit du 12/12/2026) : une date illisible s'écrit sous son champ, plus dans le bandeau."""
+    page.goto(page.url.split("#")[0] + "#/contacts/DDDD-4444")
+    page.get_by_role("button", name="Modifier les informations").click()
+    champ = page.locator("label:has-text('Anniversaire') input")
+    champ.fill("15 mrs 1985")
+    page.click("text=Voir les changements")
+    erreur = page.locator("#erreur-anniversaire")
+    erreur.wait_for()
+    assert "non reconnu" in erreur.inner_text()
+    assert champ.get_attribute("aria-invalid") == "true" and champ.get_attribute("aria-describedby") == "erreur-anniversaire"
+    assert page.evaluate("document.activeElement.getAttribute('aria-invalid')") == "true"      # le curseur y est
+    assert page.locator(".message").count() == 0 or "non reconnu" not in page.locator(".message").inner_text()
+    champ.fill("15/03/1985")
+    erreur.wait_for(state="detached")
+    assert champ.get_attribute("aria-invalid") is None
+    page.click("text=Voir les changements")
+    page.wait_for_selector(".apercu")
+
+
+def test_312_date_libre_illisible_sous_sa_ligne(page):
+    page.goto(page.url.split("#")[0] + "#/contacts/DDDD-4444")
+    page.get_by_role("button", name="Modifier les informations").click()
+    page.locator("fieldset:has(legend:text-is('Dates')) button:has-text('Ajouter')").click()
+    page.get_by_label("Date", exact=True).last.fill("trente février")
+    page.click("text=Voir les changements")
+    page.locator("#erreur-dates_autres-0").wait_for()
+    assert page.get_by_label("Date", exact=True).last.get_attribute("aria-invalid") == "true"

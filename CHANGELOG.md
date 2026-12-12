@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 3.12.0 — 12 décembre 2026 (erreurs sous le champ, échelle du socle, adresses inconnues : 404)
+- **Audit « 20 signes » du 12/12/2026** (socle 0.12.5 et 0.13.0).
+- **Date illisible écrite sous son champ** : `ValeurInvalide` et `ErreurCarnet` portent `champ` (« anniversaire », « fete », « mariage », « deces », « dates_autres.N ») ; la réponse 400 ajoute `"champ"` ; `api.js` (`ErreurApi.champ`) ; la fiche (`verifier`) écrit le message sous le champ en cause (`Editeur`, prop `erreurs`), `aria-invalid`, curseur posé dessus ; retaper efface le message. Les autres erreurs restent dans le bandeau. Tests `test_312_erreur_de_date_nomme_son_champ`, `test_312_date_illisible_ecrite_sous_son_champ`, `test_312_date_libre_illisible_sous_sa_ligne`.
+- **Échelle du socle 0.13.0** : les 30 tailles de texte écrites au jugé (0,6 à 2,6 rem) deviennent les huit tailles nommées (`--text-mini` … `--text-affiche`, `app.css`) ; 263 marges, retraits et écarts arrondis au multiple de 4 px (0,35 → 0,25 rem, 0,6 → 0,5 rem…). Fichiers communs signés (`lib/services/`) non touchés. Captures avant/après comparées sur PC et iPhone : rendu quasi identique, un peu plus d'air.
+- **Garde du socle 0.12.5** : une adresse de programme inconnue (`/api`, `/ha`, `/externe`, et les portes propres à carnet : `/registre`, `/gazette`, `/sillage`, `/douze-points`, `/bastide`, `/evenements`, `/compteurs`, `/status`) répond 404 en JSON au lieu de la page d'accueil. Test `tests/test_adresses_inconnues.py`.
+- **Version** : `app/__init__.py` et `package.json` disaient encore 3.10.1 après la 3.11.0 (écart corrigé ici).
+- **Jamais essayé sur la vraie installation.**
+
 ## 3.11.0 — 11 décembre 2026 (séjours envoyés par Registre)
 
 - **`PUT /registre/sejours/{id}`** (jeton commun) : chaque séjour annoncé par Registre (un lit) est rangé comme événement « Séjour » de l'appli « registre » pour chacun de ses invités (chambre et dates dans ses données), avec accusé de réception (`version_recue`). Une version déjà reçue ne change rien ; un séjour annulé est retiré et ne se rouvre jamais. Les séjours envoyés par Home Assistant (`/ha/evenements`) restent acceptés jusqu'à la bascule de HA.

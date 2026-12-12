@@ -175,15 +175,15 @@
   .titre-reseau { display: flex; align-items: center; gap: 0.5rem; scroll-margin-top: calc(1rem + env(safe-area-inset-top));
     border-radius: 6px; transition: background-color 0.6s ease; }
   :global(.titre-reseau.repere) { background: color-mix(in srgb, var(--color-onglet) 18%, transparent); }
-  button.reseau { display: flex; align-items: center; gap: 0.45rem; color: var(--color-mine); text-align: left; min-height: 1.8rem; }
+  button.reseau { display: flex; align-items: center; gap: 0.5rem; color: var(--color-mine); text-align: left; min-height: 1.8rem; }
   button.reseau:hover { color: var(--color-papier); text-decoration: underline; text-underline-offset: 3px; }
-  h2 { font-size: 1.2rem; margin-bottom: 0.6rem; }
-  h3 { font-weight: 600; margin: 0.9rem 0 0.4rem; }
-  .bloc { padding: 1rem; display: grid; gap: 0.6rem; }
-  dl { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 0.3rem 1rem; }
+  h2 { font-size: var(--text-intertitre); margin-bottom: 0.5rem; }
+  h3 { font-weight: 600; margin: 1rem 0 0.5rem; }
+  .bloc { padding: 1rem; display: grid; gap: 0.5rem; }
+  dl { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 0.25rem 1rem; }
   dt { color: var(--color-mine); }
   .boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .colle { display: grid; gap: 0.3rem; }
-  .rangee { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  .colle { display: grid; gap: 0.25rem; }
+  .rangee { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
   .rangee input { flex: 1; min-width: 12rem; }
 </style>

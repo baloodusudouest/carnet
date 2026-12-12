@@ -337,40 +337,40 @@
 
 <style>
   .page { display: grid; gap: 1rem; max-width: 56rem; }
-  h1 { font-size: 1.9rem; }
-  .tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
-  .tuile { display: grid; gap: 0.15rem; text-align: left; padding: 0.85rem 1rem; border-radius: 12px;
+  h1 { font-size: var(--text-titre); }
+  .tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+  .tuile { display: grid; gap: 0.25rem; text-align: left; padding: 0.75rem 1rem; border-radius: 12px;
     border: 1px solid var(--color-couture); background: var(--color-reliure); }
   .tuile[aria-pressed='true'] { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, var(--color-reliure)); }
-  .chiffre { font-size: 1.9rem; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-  .nom-tuile { color: var(--color-mine); font-size: 0.88rem; }
+  .chiffre { font-size: var(--text-titre); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .nom-tuile { color: var(--color-mine); font-size: var(--text-secondaire); }
   .aide { max-width: 44rem; }
   .outils, .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .liste { display: grid; gap: 0.5rem; }
-  .fiche { display: grid; gap: 0.6rem; padding: 0.7rem 0.85rem; border: 1px solid var(--color-couture); border-radius: 12px; }
-  .qui { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+  .fiche { display: grid; gap: 0.5rem; padding: 0.75rem 0.75rem; border: 1px solid var(--color-couture); border-radius: 12px; }
+  .qui { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
   .qui input { width: 1.25rem; height: 1.25rem; accent-color: var(--color-onglet); flex: none; }
   .sans-case { width: 1.25rem; flex: none; }
   .texte { display: grid; min-width: 0; }
   .nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nom:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .detail { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .etat-logo { font-size: 0.82rem; }
+  .detail { font-size: var(--text-secondaire); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .etat-logo { font-size: var(--text-secondaire); }
   .etat-logo.pret { color: var(--color-onglet); }
   .apercu-logo { width: 48px; height: 48px; border-radius: 10px; object-fit: contain; background: #fff; flex: none; }
   .apercu-affiche { width: 36px; height: 78px; border-radius: 6px; object-fit: cover; flex: none; background: var(--color-couture); }
-  .candidats { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .candidats { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .candidat { width: 52px; height: 52px; padding: 2px; border-radius: 10px; border: 2px solid transparent; background: #fff; }
   .candidat[aria-pressed='true'] { border-color: var(--color-onglet); }
   .candidat img { width: 100%; height: 100%; object-fit: contain; }
   .vide { padding: 2rem 0; }
-  .bascule { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; font-size: 0.9rem; }
+  .bascule { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: var(--text-secondaire); }
   .bascule input { width: 1.15rem; height: 1.15rem; accent-color: var(--color-onglet); }
-  .oeil { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .oeil { display: inline-flex; align-items: center; gap: 0.5rem; }
   .relance { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; flex-basis: 100%; }
-  .casses { margin: 0.6rem 0 0.9rem; padding: 0.8rem 1rem; border: 1px solid var(--attention, #c9a227); border-radius: 12px; display: grid; gap: 0.45rem; }
+  .casses { margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--attention, #c9a227); border-radius: 12px; display: grid; gap: 0.5rem; }
   .casses p { margin: 0; }
-  .propositions { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+  .propositions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .proposition { position: relative; width: 64px; height: 64px; padding: 0; border-radius: 12px; overflow: hidden;
     border: 2px solid transparent; outline: 1px solid var(--color-couture); background: var(--color-reliure); }
   .proposition.affiche { width: 54px; height: 117px; border-radius: 9px; }
@@ -378,7 +378,7 @@
   .proposition img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .proposition .teinte { position: absolute; inset: 0; }
   .proposition .teinte + img { position: relative; }
-  .marque { position: absolute; left: 0; right: 0; bottom: 0; font-size: 0.6rem; line-height: 1.5; text-align: center;
+  .marque { position: absolute; left: 0; right: 0; bottom: 0; font-size: var(--text-mini); line-height: 1.5; text-align: center;
     background: var(--color-onglet); color: var(--color-sur-onglet); font-weight: 600; }
   @media (min-width: 900px) {
     .tuiles { grid-template-columns: repeat(4, 1fr); }

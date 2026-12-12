@@ -161,27 +161,27 @@
 
 <style>
   .page { display: grid; gap: 1rem; max-width: 64rem; }
-  h1 { font-size: 1.9rem; }
-  h2 { font-size: 1.25rem; }
+  h1 { font-size: var(--text-titre); }
+  h2 { font-size: var(--text-intertitre); }
   .deux { display: grid; gap: 1rem; }
   .deux.ouvert .liste-groupes { display: none; }
-  .ligne-groupe { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3rem; padding: 0 0.6rem;
+  .ligne-groupe { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3rem; padding: 0 0.5rem;
     text-align: left; border-top: 1px solid var(--color-couture); }
   .ligne-groupe[aria-current='true'] { background: var(--color-reliure); border-radius: 8px; }
   .ligne-groupe .nom { font-weight: 600; }
   .nombre { color: var(--color-mine); font-variant-numeric: tabular-nums; }
-  .creer { display: flex; gap: 0.4rem; margin-top: 0.8rem; flex-wrap: wrap; }
+  .creer { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
   .creer input { flex: 1; min-width: 10rem; }
-  .bloc { padding: 1rem; display: grid; gap: 0.7rem; align-content: start; }
+  .bloc { padding: 1rem; display: grid; gap: 0.75rem; align-content: start; }
   .bloc a { text-decoration: underline; text-underline-offset: 3px; }
-  .entete { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
-  .ajout { display: grid; gap: 0.2rem; }
+  .entete { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .ajout { display: grid; gap: 0.25rem; }
   .candidat { justify-content: flex-start; text-align: left; }
   .outils { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .membres { display: grid; max-height: 60vh; overflow-y: auto; }
-  .membres label { display: flex; align-items: center; gap: 0.6rem; min-height: 2.9rem; border-top: 1px solid var(--color-couture); }
+  .membres label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.9rem; border-top: 1px solid var(--color-couture); }
   .membres input { width: 1.2rem; height: 1.2rem; accent-color: var(--color-onglet); flex: none; }
-  .gestion { display: grid; gap: 0.6rem; justify-items: start; padding-top: 0.8rem; border-top: 1px dashed var(--color-tranche); }
+  .gestion { display: grid; gap: 0.5rem; justify-items: start; padding-top: 0.75rem; border-top: 1px dashed var(--color-tranche); }
   .confirmer-suppression { display: grid; gap: 0.5rem; }
   @media (min-width: 900px) {
     .deux, .deux.ouvert { grid-template-columns: 18rem minmax(0, 1fr); align-items: start; }

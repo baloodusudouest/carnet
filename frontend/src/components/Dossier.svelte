@@ -203,33 +203,33 @@
 </div>
 
 <style>
-  .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
   @media (min-width: 700px) { .tuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .tuile {
-    min-height: 6.5rem; border-radius: 16px; padding: 0.85rem; display: flex; flex-direction: column; align-items: flex-start;
-    gap: 0.2rem; text-align: left; background: var(--color-reliure); border: 2px solid transparent; color: var(--color-papier); cursor: pointer;
+    min-height: 6.5rem; border-radius: 16px; padding: 0.75rem; display: flex; flex-direction: column; align-items: flex-start;
+    gap: 0.25rem; text-align: left; background: var(--color-reliure); border: 2px solid transparent; color: var(--color-papier); cursor: pointer;
   }
   .tuile:hover { border-color: var(--color-tranche); }
   .tuile.actif { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 8%, var(--color-reliure)); }
   .haut { display: flex; align-items: center; justify-content: space-between; width: 100%; color: var(--color-mine); }
-  .nombre { font-size: 1.6rem; font-weight: 300; color: var(--color-papier); line-height: 1.1; }
+  .nombre { font-size: var(--text-grand); font-weight: 300; color: var(--color-papier); line-height: 1.1; }
   .nombre.alerte { color: var(--color-alerte); font-weight: 500; }
-  .nom { font-size: 0.95rem; font-weight: 600; }
-  .sous { font-size: 0.78rem; }
+  .nom { font-size: var(--text-courant); font-weight: 600; }
+  .sous { font-size: var(--text-petit); }
   .panneau { display: grid; gap: 0.75rem; }
-  .bloc { padding: 1rem; display: grid; gap: 0.7rem; }
+  .bloc { padding: 1rem; display: grid; gap: 0.75rem; }
   .ligne-titre { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
-  .titre { font-size: 1.15rem; margin: 0; }
-  .sous-titre { font-size: 0.95rem; margin: 0.6rem 0 0; }
+  .titre { font-size: var(--text-intertitre); margin: 0; }
+  .sous-titre { font-size: var(--text-courant); margin: 0.5rem 0 0; }
   .liste { display: grid; gap: 0.5rem; padding: 0; margin: 0; list-style: none; }
-  .carte { border-radius: 10px; background: var(--color-cuir); border: 1px solid var(--color-couture); padding: 0.7rem 0.8rem; }
+  .carte { border-radius: 10px; background: var(--color-cuir); border: 1px solid var(--color-couture); padding: 0.75rem 0.75rem; }
   .ligne { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; min-height: 2.75rem;
            color: var(--color-papier); text-decoration: none; overflow-wrap: anywhere; }
   a.ligne:hover { border-color: var(--color-onglet); }
   summary.ligne { cursor: pointer; padding: 0; min-height: 2rem; }
-  .mot { font-style: italic; white-space: pre-line; margin: 0.2rem 0 0; overflow-wrap: anywhere; }
-  .scandale { display: flex; align-items: center; gap: 0.9rem; }
-  .grand-nombre { font-size: 2.4rem; font-weight: 300; line-height: 1; }
+  .mot { font-style: italic; white-space: pre-line; margin: 0.25rem 0 0; overflow-wrap: anywhere; }
+  .scandale { display: flex; align-items: center; gap: 1rem; }
+  .grand-nombre { font-size: var(--text-affiche); font-weight: 300; line-height: 1; }
   .orphelins summary { cursor: pointer; }
-  .petit { font-size: 0.82rem; }
+  .petit { font-size: var(--text-secondaire); }
 </style>

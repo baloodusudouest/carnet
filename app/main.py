@@ -189,7 +189,10 @@ async def garde(request: Request, appel):
 
 @app.exception_handler(ErreurCarnet)
 async def _erreur(_: Request, exc: ErreurCarnet):
-    return JSONResponse({"detail": str(exc)}, status_code=409 if isinstance(exc, Occupe) else 400)
+    corps = {"detail": str(exc)}
+    if getattr(exc, "champ", None):          # 3.11.0 : le champ en cause, pour l'écrire sous ce champ
+        corps["champ"] = exc.champ
+    return JSONResponse(corps, status_code=409 if isinstance(exc, Occupe) else 400)
 
 
 @app.exception_handler(journaux.Introuvable)
@@ -1675,8 +1678,17 @@ def ha_portrait(immich: str = "", cadre: str | None = None, asset: str | None = 
 
 # ================================================================ interface
 
+# socle 0.12.5 : adresses lues par des programmes, jamais la page d'accueil ; carnet ajoute ses portes à jeton propres
+PREFIXES_MACHINE = ("api", "ha", "externe", "registre", "gazette", "sillage", "douze-points", "bastide", "evenements",
+                    "compteurs", "status")
+
+
 @app.get("/{chemin:path}")
 def interface(chemin: str):
+    # socle 0.12.5 : une adresse de programme inconnue répond 404 en JSON. Avant, elle recevait index.html en 200 :
+    # l'écran n'arrivait pas à lire le JSON et restait sur « Lecture… » (audit du 12/12/2026).
+    if chemin.split("/", 1)[0] in PREFIXES_MACHINE:
+        raise HTTPException(404, "Adresse inconnue.")
     statique = carnet().cfg.static
     fichier = (statique / chemin).resolve() if chemin else None
     if fichier and fichier.is_file() and statique.resolve() in fichier.parents:

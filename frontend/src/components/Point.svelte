@@ -302,33 +302,33 @@
 
 <style>
   .propose { color: var(--genre); font-weight: 600; }
-  .autre { display: inline-block; width: 14rem; max-width: 100%; margin-left: 0.4rem; }
-  .saisie-date { display: grid; gap: 0.2rem; max-width: 16rem; }
+  .autre { display: inline-block; width: 14rem; max-width: 100%; margin-left: 0.5rem; }
+  .saisie-date { display: grid; gap: 0.25rem; max-width: 16rem; }
   .saisie-nom { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .saisie-nom label { display: grid; gap: 0.2rem; flex: 1 1 10rem; }
-  .mot { margin: 0.5rem 0 0; padding-left: 0.8rem; border-left: 2px solid var(--color-tranche, rgba(255,255,255,.2)); font-style: italic; }
-  .point { padding: 1rem 1.1rem; display: grid; gap: 0.75rem; }
-  header { display: flex; gap: 0.7rem; align-items: center; }
+  .saisie-nom label { display: grid; gap: 0.25rem; flex: 1 1 10rem; }
+  .mot { margin: 0.5rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--color-tranche, rgba(255,255,255,.2)); font-style: italic; }
+  .point { padding: 1rem 1rem; display: grid; gap: 0.75rem; }
+  header { display: flex; gap: 0.75rem; align-items: center; }
   .qui { display: grid; min-width: 0; }
-  .nom { font-size: 1.02rem; color: var(--color-papier); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .motif { color: var(--color-onglet); font-size: 0.82rem; font-weight: 500; }
+  .nom { font-size: var(--text-intertitre); color: var(--color-papier); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .motif { color: var(--color-onglet); font-size: var(--text-secondaire); font-weight: 500; }
   .corps { min-width: 0; overflow-wrap: anywhere; }
   footer { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .conflit { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin-top: 0.5rem; }
-  .conflit dt { grid-column: 1 / -1; margin-top: 0.3rem; }
+  .conflit { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; margin-top: 0.5rem; }
+  .conflit dt { grid-column: 1 / -1; margin-top: 0.25rem; }
   .conflit dd { grid-column: 1 / -1; }
-  .etiquette { display: inline-block; min-width: 3.2rem; color: var(--color-mine); font-size: 0.8rem; }
-  .ecarts { display: grid; gap: 0.2rem; }
-  .portables { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
-  .portable { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; padding: 0.35rem 0; border-top: 1px solid var(--color-filet, rgba(255,255,255,.1)); }
+  .etiquette { display: inline-block; min-width: 3.2rem; color: var(--color-mine); font-size: var(--text-secondaire); }
+  .ecarts { display: grid; gap: 0.25rem; }
+  .portables { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+  .portable { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.25rem 0; border-top: 1px solid var(--color-filet, rgba(255,255,255,.1)); }
   .portable:first-child { border-top: 0; }
   .portable .numero { flex: 1 1 12rem; font-variant-numeric: tabular-nums; }
-  .roles { display: inline-flex; gap: 0.4rem; }
-  .role { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; padding: 0 0.8rem; border-radius: 999px;
+  .roles { display: inline-flex; gap: 0.5rem; }
+  .role { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 999px;
           border: 1px solid var(--color-filet, rgba(255,255,255,.15)); background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .role svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .role[aria-pressed='true'] { background: var(--color-mine, #e2c98a); border-color: var(--color-mine, #e2c98a); color: #1a1714; font-weight: 600; }
-  .choix { display: grid; gap: 0.35rem; }
+  .choix { display: grid; gap: 0.25rem; }
   .choix label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; }
   a { color: var(--color-papier); text-decoration-color: var(--color-tranche); }
 </style>
