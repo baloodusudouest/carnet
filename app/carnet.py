@@ -19,7 +19,7 @@ from .base import Base
 from .carddav import CardDAV
 from .config import Config
 from .garde import ErreurCarnet, LectureSeule, Occupe  # noqa: F401 — réexportés pour les autres modules
-from .liens import Immich, Treemich
+from .liens import GrampsArbre, Immich, Treemich
 
 log = logging.getLogger("carnet")
 
@@ -91,8 +91,10 @@ class Carnet:
     def treemich(self) -> Treemich:
         # Une seule session, gardée : Treemich limite le nombre de connexions
         if self._treemich is None:
-            self._treemich = Treemich(self.cfg.treemich_url, self.cfg.treemich_email, self.cfg.treemich_password,
-                                      transport=self.transports.get("treemich"))
+            # 3.16 : après la bascule de Racines, l'arbre est lu dans Gramps Web (même forme, lecture seule)
+            classe = GrampsArbre if self.cfg.arbre == "gramps" else Treemich
+            self._treemich = classe(self.cfg.treemich_url, self.cfg.treemich_email, self.cfg.treemich_password,
+                                    transport=self.transports.get("treemich"))
         self._treemich.lecture_seule = self.cfg.lecture_seule
         self._treemich.arbre_ferme = not self.cfg.arbre_ecriture
         return self._treemich

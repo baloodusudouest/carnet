@@ -448,3 +448,160 @@ def relations_de(tid: str, relations: list[dict], genres: dict[str, str]) -> lis
             autre_est_parent = (t == "PARENT_OF") == (r["vers"] == tid)
             res[autre] = parent(autre) if autre_est_parent else "enfant"
     return sorted(res.items())
+
+
+# ================================================================ 3.16 : l'arbre lu dans Gramps Web
+
+class GrampsArbre:
+    """L'arbre lu dans Gramps Web (Racines, décision du 12/12/2026), en LECTURE SEULE, sous la même forme que
+    `Treemich` : personnes(), relations(), naissance(), evenements(). Rien d'autre dans carnet ne change.
+
+    Identifiants : une personne écrite par la bascule de Racines porte l'attribut « treemich » (son ancien identifiant)
+    → carnet garde ses liaisons, masques et propositions tels quels, sans migration. Une personne créée ensuite
+    dans Gramps n'a pas cet attribut : son identifiant est sa poignée Gramps (« handle »).
+
+    Liens : Gramps range les gens en familles ; ils sont redonnés deux à deux comme Treemich, dans les deux sens
+    (SPOUSE_OF pour un couple « Married » avec date de mariage et de divorce, PARENT_OF / CHILD_OF, SIBLING_OF entre
+    enfants d'une même famille). Formes de Gramps Web API relevées dans le code de gramps-web-api 3.27 et dans
+    Racines (app/bascule) : types rendus en texte (« Birth »), dates en `dateval` [jour, mois, année, …].
+    """
+
+    lecture_seule = False   # posé par Carnet
+    arbre_ferme = True      # carnet n'écrit jamais dans Gramps : Racines est seul à écrire l'arbre
+    DUREE = 120             # secondes : une lecture complète sert à toutes les questions d'un même passage
+    ATTRIBUT_TREEMICH = "treemich"
+    ATTRIBUT_IMMICH = "Immich"
+    GENRES = {0: "FEMALE", 1: "MALE", 2: "UNKNOWN"}
+
+    def __init__(self, url: str, utilisateur: str, mot_de_passe: str, transport: httpx.BaseTransport | None = None):
+        self.api = url.rstrip("/") + "/api"
+        self._identifiants = {"username": utilisateur, "password": mot_de_passe}
+        self.client = httpx.Client(transport=transport, timeout=60, follow_redirects=False)
+        self._jeton = ""
+        self._lu: tuple[float, dict] | None = None
+        self.facteur_attente = 0     # compatibilité avec Treemich (tests)
+
+    # ------------------------------------------------------------ appels
+
+    def _connecter(self) -> None:
+        try:
+            r = self.client.post(self.api + "/token/", json=self._identifiants)
+        except httpx.HTTPError as exc:
+            raise ErreurLien(f"Gramps Web injoignable ({exc.__class__.__name__}).") from exc
+        if r.status_code >= 400:
+            raise ErreurLien(f"Gramps Web refuse la connexion de carnet ({r.status_code}) : vérifie le compte "
+                             "« carnet » et CARNET_GRAMPS_PASSWORD.")
+        self._jeton = r.json().get("access_token", "")
+
+    def _liste(self, sorte: str) -> list[dict]:
+        for essai in range(2):
+            if not self._jeton:
+                self._connecter()
+            try:
+                r = self.client.get(f"{self.api}/{sorte}/", headers={"Authorization": f"Bearer {self._jeton}"})
+            except httpx.HTTPError as exc:
+                raise ErreurLien(f"Gramps Web injoignable ({exc.__class__.__name__}).") from exc
+            if r.status_code == 401 and essai == 0:
+                self._jeton = ""
+                continue
+            if r.status_code >= 400:
+                raise ErreurLien(f"Gramps Web a répondu {r.status_code} à /{sorte}/.")
+            return r.json()
+        raise ErreurLien("Gramps Web refuse le jeton de carnet.")
+
+    def fermer(self) -> None:
+        self.client.close()
+
+    # ------------------------------------------------------------ lecture de tout l'arbre
+
+    @staticmethod
+    def _texte(t) -> str:
+        if isinstance(t, dict):
+            return t.get("string") or str(t.get("value", ""))
+        return t or ""
+
+    @staticmethod
+    def _date(d: dict | None) -> str:
+        if not d:
+            return ""
+        j, m, a = (list(d.get("dateval") or [0, 0, 0]) + [0, 0, 0])[:3]
+        if not a:
+            return ""
+        return f"{a:04d}" + (f"-{m:02d}" if m else "") + (f"-{j:02d}" if m and j else "")
+
+    def _arbre(self, forcer: bool = False) -> dict:
+        if not forcer and self._lu and time.monotonic() - self._lu[0] < self.DUREE:
+            return self._lu[1]
+        gens, familles, evenements = self._liste("people"), self._liste("families"), self._liste("events")
+        ev = {e["handle"]: e for e in evenements}
+        ident, personnes, dates = {}, [], {}
+        for p in gens:
+            attributs = {self._texte(a.get("type")): a.get("value", "") for a in p.get("attribute_list") or []}
+            pid = attributs.get(self.ATTRIBUT_TREEMICH) or p["handle"]
+            ident[p["handle"]] = pid
+            nom = p.get("primary_name") or {}
+            noms = [nom.get("first_name", "")] + [s.get("surname", "") for s in nom.get("surname_list") or []]
+            genre = p.get("gender", 2)
+            personnes.append({"id": pid, "nom": " ".join(x for x in noms if x).strip(),
+                              "genre": self.GENRES.get(genre) or attributs.get("genre treemich") or "OTHER",
+                              "immich": attributs.get(self.ATTRIBUT_IMMICH) or None})
+            refs = p.get("event_ref_list") or []
+            res = {"naissance": "", "deces": ""}
+            for index, cle in ((p.get("birth_ref_index", -1), "naissance"), (p.get("death_ref_index", -1), "deces")):
+                if index is not None and 0 <= index < len(refs):
+                    e = ev.get(refs[index].get("ref"))
+                    res[cle] = self._date(e.get("date")) if e else ""
+                    if cle == "deces" and e and not res[cle]:
+                        res[cle] = "inconnue"      # décès enregistré sans date
+            dates[pid] = res
+        relations: list[dict] = []
+        vus: set[tuple] = set()
+
+        def lien(de, vers, type_, mariage="", divorce=""):
+            if (de, vers, type_) not in vus:
+                vus.add((de, vers, type_))
+                relations.append({"de": de, "vers": vers, "type": type_, "mariage": mariage, "divorce": divorce})
+        for f in familles:
+            parents = [ident[h] for h in (f.get("father_handle"), f.get("mother_handle")) if h and h in ident]
+            enfants = [ident[c["ref"]] for c in f.get("child_ref_list") or [] if c.get("ref") in ident]
+            if len(parents) == 2 and self._texte(f.get("type")) == "Married":
+                mariage = divorce = ""
+                for r in f.get("event_ref_list") or []:
+                    e = ev.get(r.get("ref"))
+                    t = self._texte(e.get("type")) if e else ""
+                    if t == "Marriage":
+                        mariage = self._date(e.get("date"))
+                    elif t == "Divorce":
+                        divorce = self._date(e.get("date"))
+                lien(parents[0], parents[1], "SPOUSE_OF", mariage, divorce)
+                lien(parents[1], parents[0], "SPOUSE_OF", mariage, divorce)
+            for parent in parents:
+                for enfant in enfants:
+                    lien(parent, enfant, "PARENT_OF")
+                    lien(enfant, parent, "CHILD_OF")
+            for a in enfants:
+                for b in enfants:
+                    if a != b:
+                        lien(a, b, "SIBLING_OF")
+        arbre = {"personnes": personnes, "relations": relations, "dates": dates}
+        self._lu = (time.monotonic(), arbre)
+        return arbre
+
+    def personnes(self) -> list[dict]:
+        return self._arbre(forcer=True)["personnes"]     # début d'un passage : relecture
+
+    def relations(self) -> list[dict]:
+        return self._arbre()["relations"]
+
+    def evenements(self, pid: str) -> dict:
+        return dict(self._arbre()["dates"].get(pid, {"naissance": "", "deces": ""}))
+
+    def naissance(self, pid: str) -> str:
+        return self.evenements(pid)["naissance"]
+
+    # ------------------------------------------------------------ écritures : jamais (Racines écrit l'arbre)
+
+    def _refus(self, *_, **__):
+        raise ArbreFerme()
+
+    renommer = maj_mariage = creer_couple = importer_vignette = maj_genre = maj_deces = maj_naissance = _refus

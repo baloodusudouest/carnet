@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 3.16.0 — 13 décembre 2026 (Racines : l'arbre lu dans Gramps Web)
+- `liens.GrampsArbre` : l'arbre lu dans Gramps Web (compte « carnet », lecture), sous la **même forme** que `Treemich` (`personnes`, `relations`, `naissance`, `evenements`) ; toutes les écritures refusées (`ArbreFerme`) : Racines est seul à écrire l'arbre.
+- **Aucune migration de la base** : la bascule de Racines pose sur chaque personne l'attribut « treemich » (ancien identifiant) ; `GrampsArbre` le rend comme identifiant. Liaisons, refus, masques de l'arbre, propositions des invités restent valables. Une personne créée ensuite dans Gramps a pour identifiant sa poignée.
+- Familles de Gramps redonnées deux à deux, dans les deux sens : SPOUSE_OF (famille « Married », dates de mariage et de divorce), PARENT_OF / CHILD_OF, SIBLING_OF entre enfants d'une même famille (dont les familles « fratrie » sans parents de la bascule).
+- Une seule lecture complète (personnes, familles, événements) par passage (`personnes()` relit, le reste sert 120 s) ; jeton renouvelé une fois sur 401.
+- Interrupteur `CARNET_ARBRE` : absent = Treemich (jusqu'à la bascule) ; `gramps` = Gramps Web avec `CARNET_GRAMPS_URL` (défaut http://grampsweb:5000), `CARNET_GRAMPS_UTILISATEUR` (défaut `carnet`), `CARNET_GRAMPS_PASSWORD` (vide : arbre non lu). Fiche Connexion « Treemich » : en mode Gramps, l'essai connecte le compte « carnet ».
+- Vérifié hors dépôt sur l'arbre réel (instantané du 12/12/2026 traduit par Racines 0.1.2) : mêmes 281 personnes et identifiants, mêmes noms, genres, liens Immich, dates de naissance, de décès et de mariage ; 0 lien perdu ; 2 paires de frères et sœurs en plus (déduites par Gramps).
+- Tests : `tests/test_316.py` (arbre inventé).
+
 ## 3.15.0 — 12 décembre 2026 (Racines : carnet ne fait plus que lire l'arbre)
 - Décision du 12/12/2026 (Racines, Conseil, point B) : Gramps Web remplacera Treemich, et **Racines sera seul à écrire l'arbre**. Cette version coupe toute écriture de carnet dans Treemich **avant** la bascule ; la lecture (personnes, liens, dates, genre) ne change pas.
 - Interrupteur `Config.arbre_ecriture` ← `CARNET_ARBRE_ECRITURE` (absente : faux). `oui` rallume l'ancien comportement (retour arrière seulement). `Carnet.arbre_ecrit()`, `Carnet.exiger_arbre()` (lève `ArbreEnLecture`, message `garde.ARBRE_EN_LECTURE`).

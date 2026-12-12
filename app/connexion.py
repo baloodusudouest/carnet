@@ -344,6 +344,9 @@ def essai_immich(c: Carnet) -> tuple[bool, str]:
 def essai_treemich(c: Carnet) -> tuple[bool, str]:
     """Treemich : un GET court sur son adresse, SANS connexion (Treemich limite fortement le nombre de
     connexions ; la connexion et la lecture de l'arbre restent à « Vérifier » de l'écran de travail)."""
+    if c.cfg.arbre == "gramps":         # 3.16 : l'arbre est lu dans Gramps Web
+        c.treemich()._connecter()
+        return True, "Gramps Web accepte le compte « carnet » (lecture de l'arbre)."
     with c.http("treemich") as client:
         r = client.get(c.cfg.treemich_url.rstrip("/") + "/health", timeout=5)
     if r.status_code >= 500:

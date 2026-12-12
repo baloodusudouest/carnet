@@ -8,6 +8,8 @@ sont leurs valeurs par défaut.
 """
 from __future__ import annotations
 
+import dataclasses
+
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +56,10 @@ class Config:
     # 3.15 (Racines, décision du 12/12/2026) : carnet ne fait plus que LIRE l'arbre ; Racines est le seul à l'écrire.
     # CARNET_ARBRE_ECRITURE=oui rallume l'ancienne écriture dans Treemich (retour arrière seulement).
     arbre_ecriture: bool = False
+    # 3.16 : où lire l'arbre. « treemich » (défaut, jusqu'à la bascule) ou « gramps » (Gramps Web, après la bascule
+    # de Racines). En « gramps », les réglages Treemich ci-dessus reçoivent ceux de Gramps (adresse, compte « carnet »)
+    # pour que tout ce qui vérifie « l'arbre est-il configuré ? » continue de marcher.
+    arbre: str = "treemich"
     db_key: str = field(default="", repr=False)   # 2.28 : CARNET_DB_KEY, chiffrement SQLCipher de carnet2.db ; vide : en clair
     contacts: Path | None = None     # 2.28 : coffre « Contacts » (volume) ; notes dans Personnes/
 
@@ -85,7 +91,7 @@ def charger() -> Config:
                            "carnet ne démarre pas. À définir dans la stack.")
     state = Path(_env("CARNET_STATE", "/state"))
     kit = _env("CARNET_KIT_CONFIG", "/kit-config")
-    return Config(
+    cfg = Config(
         data=Path(_env("CARNET_DATA", "/data")),
         state=state,
         password=mdp,
@@ -116,7 +122,18 @@ def charger() -> Config:
         millesime_jeton=maison.jeton_a_envoyer(),   # 2.26 : MAISON_JETON seul
         lecture_seule=maison.lecture_seule("CARNET_LECTURE_SEULE"),   # 2.25 : MAISON_LECTURE_SEULE, forçable ici
         arbre_ecriture=_env("CARNET_ARBRE_ECRITURE").lower() in ("oui", "1", "true"),   # 3.15
+        arbre="gramps" if _env("CARNET_ARBRE").lower() == "gramps" else "treemich",       # 3.16
         db_key=os.environ.get("CARNET_DB_KEY", ""),   # 2.28 : jamais rognée, jamais écrite dans un journal
         contacts=Path(contacts) if (contacts := _env("CARNET_CONTACTS", "/contacts")) else None,
         nominatim_url=_env("CARNET_NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
     )
+    if cfg.arbre == "gramps":
+        # 3.16 : l'arbre est lu dans Gramps Web avec le compte « carnet » (rôle de lecture) ; ces trois réglages
+        # remplacent ceux de Treemich, que plus rien ne lit.
+        mdp_gramps = _env("CARNET_GRAMPS_PASSWORD")
+        cfg = dataclasses.replace(
+            cfg, treemich_url=_env("CARNET_GRAMPS_URL", "http://grampsweb:5000"),
+            # pas de mot de passe : l'arbre n'est pas lu (comme un Treemich non configuré)
+            treemich_email=_env("CARNET_GRAMPS_UTILISATEUR", "carnet") if mdp_gramps else "",
+            treemich_password=mdp_gramps)
+    return cfg
