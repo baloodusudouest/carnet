@@ -143,18 +143,35 @@ class Carnet:
             raise ErreurCarnet("Ce contact n'existe plus dans iCloud (supprimé ou fusionné).")
         return {k: (list(v) if isinstance(v, list) else v) for k, v in f.items()}
 
+    def _alias_arbre(self) -> dict[str, str]:
+        """3.18.0 (Racines 0.5.0) : identifiants de fiches fusionnées dans Racines → fiche gardée. Vide hors Gramps
+        ou si l'arbre ne répond pas (la liaison garde alors son identifiant d'avant)."""
+        if getattr(self.cfg, "arbre", "") != "gramps":
+            return {}
+        try:
+            return self.treemich().alias()
+        except Exception:  # noqa: BLE001 — arbre injoignable : rien ne change
+            return {}
+
     def liaison(self, uid: str) -> dict:
         res = {}
+        alias = None
         for l in self.base.tous("SELECT service, ext_id, statut FROM liaisons WHERE uid = ?", (uid,)):
-            res[l["service"]] = l["ext_id"]
+            ext = l["ext_id"]
+            if l["service"] == "treemich" and ext:
+                alias = self._alias_arbre() if alias is None else alias
+                ext = alias.get(ext, ext)
+            res[l["service"]] = ext
             res[l["service"] + "_statut"] = l["statut"]
         return res
 
     def liaisons(self) -> dict[str, dict]:
         def calcul():
             res: dict[str, dict] = {}
+            alias = self._alias_arbre()
             for l in self.base.tous("SELECT uid, service, ext_id, statut FROM liaisons"):
-                res.setdefault(l["uid"], {})[l["service"]] = l["ext_id"]
+                ext = alias.get(l["ext_id"], l["ext_id"]) if l["service"] == "treemich" and l["ext_id"] else l["ext_id"]
+                res.setdefault(l["uid"], {})[l["service"]] = ext
                 res[l["uid"]][l["service"] + "_statut"] = l["statut"]
             return res
         return self.memo("liaisons", calcul)

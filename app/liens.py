@@ -470,6 +470,7 @@ class GrampsArbre:
     arbre_ferme = True      # carnet n'écrit jamais dans Gramps : Racines est seul à écrire l'arbre
     DUREE = 120             # secondes : une lecture complète sert à toutes les questions d'un même passage
     ATTRIBUT_TREEMICH = "treemich"
+    ATTRIBUT_FUSION = "id fusionné"
     ATTRIBUT_IMMICH = "Immich"
     GENRES = {0: "FEMALE", 1: "MALE", 2: "UNKNOWN"}
 
@@ -534,11 +535,16 @@ class GrampsArbre:
             return self._lu[1]
         gens, familles, evenements = self._liste("people"), self._liste("families"), self._liste("events")
         ev = {e["handle"]: e for e in evenements}
-        ident, personnes, dates = {}, [], {}
+        ident, personnes, dates, alias = {}, [], {}, {}
         for p in gens:
             attributs = {self._texte(a.get("type")): a.get("value", "") for a in p.get("attribute_list") or []}
             pid = attributs.get(self.ATTRIBUT_TREEMICH) or p["handle"]
             ident[p["handle"]] = pid
+            # 3.18.0 (Racines 0.5.0) : une fiche fusionnée garde, en attribut « id fusionné », l'identifiant que carnet
+            # connaissait pour l'autre fiche ; les liaisons qui le portent suivent la fusion (Carnet.liaison(s)).
+            for a in p.get("attribute_list") or []:
+                if self._texte(a.get("type")) == self.ATTRIBUT_FUSION and a.get("value"):
+                    alias[str(a["value"])] = pid
             nom = p.get("primary_name") or {}
             noms = [nom.get("first_name", "")] + [s.get("surname", "") for s in nom.get("surname_list") or []]
             genre = p.get("gender", 2)
@@ -596,12 +602,16 @@ class GrampsArbre:
                 for b in sorted(enfants):
                     if a != b:
                         lien(a, b, "SIBLING_OF")
-        arbre = {"personnes": personnes, "relations": relations, "dates": dates}
+        arbre = {"personnes": personnes, "relations": relations, "dates": dates, "alias": alias}
         self._lu = (time.monotonic(), arbre)
         return arbre
 
     def personnes(self) -> list[dict]:
         return self._arbre(forcer=True)["personnes"]     # début d'un passage : relecture
+
+    def alias(self) -> dict[str, str]:
+        """3.18.0 : ancien identifiant (fiche fusionnée dans Racines) → identifiant de la fiche gardée."""
+        return self._arbre().get("alias") or {}
 
     def relations(self) -> list[dict]:
         return self._arbre()["relations"]

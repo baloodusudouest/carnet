@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 3.18.0 — 13 décembre 2026 (Racines 0.5.0 : fusion de deux fiches)
+- Une fiche fusionnée dans Racines garde, en attribut « id fusionné », l'identifiant que carnet connaissait pour l'autre fiche. `GrampsArbre.alias()` les lit ; `Carnet.liaison` et `Carnet.liaisons` traduisent une liaison à l'arbre qui porte un ancien identifiant vers la fiche gardée : aucun lien de contact n'est perdu (lecture seule, la base n'est pas réécrite).
+- `tests/test_318.py`.
+
 ## 3.17.0 — 13 décembre 2026 (Racines 0.3.2 : demi-frères et sœurs)
 - `GrampsArbre` transmet aussi comme `SIBLING_OF` les **demi-frères et sœurs** : enfants de deux familles qui ont un parent en commun (choix de Julien : les montrer d'eux-mêmes, sans rien écrire dans Gramps). Sillage les voit comme frères et sœurs.
 - `tests/test_317.py`.
