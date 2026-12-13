@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 3.19.0 — 13 décembre 2026 (deux contacts sur la même personne de l'arbre)
+- Choix de Julien (revue d'Ultron de Racines 0.5.0) : une fusion de deux fiches dans Racines passe même si chacune était reliée à un contact différent ; carnet le **signale** dans À traiter › Doublons : « Deux contacts sur la même personne de l'arbre » (« Comparer et réunir », ou « Garder les deux »).
+- `traiter.calcules` (motif `arbre_partage`), `Point.svelte`. `tests/test_318.py`.
+
 ## 3.18.0 — 13 décembre 2026 (Racines 0.5.0 : fusion de deux fiches)
 - Une fiche fusionnée dans Racines garde, en attribut « id fusionné », l'identifiant que carnet connaissait pour l'autre fiche. `GrampsArbre.alias()` les lit ; `Carnet.liaison` et `Carnet.liaisons` traduisent une liaison à l'arbre qui porte un ancien identifiant vers la fiche gardée : aucun lien de contact n'est perdu (lecture seule, la base n'est pas réécrite).
 - `tests/test_318.py`.

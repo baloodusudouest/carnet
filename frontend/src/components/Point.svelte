@@ -104,6 +104,10 @@
       </dl>
     {:else if point.motif === 'doublon'}
       <p>Avec <a href={'#/contacts/' + encodeURIComponent(d.b)}>{point.autre}</a> : {d.raisons.join(', ')}.</p>
+    {:else if point.motif === 'arbre_partage'}
+      <!-- 3.19 : après une fusion de deux fiches dans Racines -->
+      <p>{d.noms.join(' et ')} sont reliés à la même personne de l'arbre : souvent deux fiches de la même personne
+        (à réunir), sinon une liaison à corriger sur l'une des deux.</p>
     {:else if point.motif === 'forme'}
       <ul class="ecarts">
         {#each d.ecarts as e}<li><span class="avant">{e.avant}</span> <span class="apres">{e.apres}</span></li>{/each}
@@ -230,6 +234,9 @@
     {:else if point.motif === 'import'}
       <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('creer', null, 'Fiche créée dans iCloud.')}>Créer dans iCloud</button>
       <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+    {:else if point.motif === 'arbre_partage'}
+      <button class="bouton bouton-principal" onclick={() => aller('fusion', d.a, d.b)}>Comparer et réunir</button>
+      <button class="bouton" disabled={attente} onclick={() => faire('ignorer', null, 'Gardés tous les deux.')}>Garder les deux</button>
     {:else if point.motif === 'doublon'}
       <button class="bouton bouton-principal" onclick={() => aller('fusion', d.a, d.b)}>Comparer et réunir</button>
       <button class="bouton" disabled={attente} onclick={() => faire('distincts', null, 'Gardées séparées.')}>Pas la même personne</button>

@@ -30,6 +30,7 @@ TITRES = {
     "genre_treemich": "Genre différent dans Treemich",
     "conjoint_treemich": "Conjoint manquant dans Treemich",      # 3.5
     "proposition_invite": "Proposition d'un invité",              # 3.6 : arbre de Sillage
+    "arbre_partage": "Deux contacts sur la même personne de l'arbre",   # 3.19 : après une fusion dans Racines
 }
 ORDRE = list(TITRES)
 # 3.15 (Racines) : désaccords qu'on ne tranchait qu'en écrivant dans l'arbre. carnet ne l'écrit plus : ces points ne
@@ -47,7 +48,7 @@ TUILES = [
     ("immich", "Immich non synchronisé", {"liaison"}),
     ("treemich", "Treemich non synchronisé", {"relations", "mariage", "mariage_different", "deces_different",
                                                   "conjoint_treemich"}),
-    ("doublons", "Doublons", {"doublon"}),
+    ("doublons", "Doublons", {"doublon", "arbre_partage"}),
     ("societes", "Sociétés", {"societe"}),
     ("forme", "Mise en forme", {"forme", "emoji", "portables"}),
     ("liens", "Liens à corriger", {"lien_genre", "genre_treemich"}),   # 2.22 ; 2.24.2 : désaccords avec l'arbre
@@ -144,6 +145,19 @@ def calcules(c) -> list[dict]:
             point("portables", uid, f"{uid}|{empreinte(sorted(t['valeur'] for t in portables))}",
                   {"numeros": [{"valeur": t["valeur"], "affichage": t.get("affichage") or t["valeur"],
                                 "type": t.get("type") or "autre"} for t in portables]})
+    # 3.19 (choix de Julien, 13/12/2026) : une fusion de deux fiches dans Racines peut relier deux contacts à la même
+    # personne de l'arbre (liaisons traduites par l'alias « id fusionné ») : carnet le signale.
+    par_arbre: dict[str, list[str]] = {}
+    for uid, l in c.liaisons().items():
+        if l.get("treemich") and uid in fiches:
+            par_arbre.setdefault(l["treemich"], []).append(uid)
+    for tid, uids in par_arbre.items():
+        if len(uids) < 2:
+            continue
+        uids = sorted(uids)
+        point("arbre_partage", uids[0], f"{tid}|{'|'.join(uids)}",
+              {"treemich": tid, "a": uids[0], "b": uids[1],
+               "noms": [nom_affiche(fiches[u]) for u in uids]})
     from . import genres
     for p in genres.points(c):
         point(p["motif"], p["uid"], p["cle"], p["donnees"])
