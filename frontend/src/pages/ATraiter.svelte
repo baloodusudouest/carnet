@@ -4,6 +4,7 @@
   import { aller, etat, erreur, dire, rafraichirAccueil } from '../lib/etat.svelte.js'
   import Point from '../components/Point.svelte'
   import { ICONES_TUILES } from '../lib/icones.js'
+  import AllerALaTuile from '../lib/services/AllerALaTuile.svelte'
 
   let points = $state(null)
   let choisi = $state(null)   // PC : point affiché à droite
@@ -120,6 +121,7 @@
 
 <section class="page">
   <h1 class="titre">À traiter</h1>
+  <AllerALaTuile pret={points !== null && !tuile} />
   {#if !etat.accueil?.reference && etat.accueil?.icloud}
     <p class="discret">Première lecture d'iCloud en cours : elle sert de point de départ, rien n'est signalé avant.</p>
   {/if}
@@ -135,7 +137,7 @@
     {:else}
       <nav class="tuiles" aria-label="Types de choses à traiter">
         {#each tuiles.filter((t) => t.nombre) as t (t.cle)}
-          <button class="tuile" class:secondaire={!t.compte} onclick={() => ouvrir(t)}>
+          <button class="tuile" id={t.cle.replace('_', '-')} class:secondaire={!t.compte} onclick={() => ouvrir(t)}>
             <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICONES_TUILES[t.cle] || ''}</svg>
             <span class="chiffre">{t.nombre}</span>

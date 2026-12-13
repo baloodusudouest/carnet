@@ -1058,3 +1058,18 @@ def test_312_date_libre_illisible_sous_sa_ligne(page):
     page.click("text=Voir les changements")
     page.locator("#erreur-dates_autres-0").wait_for()
     assert page.get_by_label("Date", exact=True).last.get_attribute("aria-invalid") == "true"
+
+
+def test_a_traiter_ouvert_sur_une_tuile_par_l_adresse(page):
+    """3.21 (contrat 4) : « #/a-traiter?tuile=<id> » ouvre l'écran « À traiter » (le routeur coupe au « ? ») et la
+    tuile demandée existe dans la page, sans erreur de page. Le serveur d'essai est partagé : on vise la première
+    tuile qui porte encore quelque chose."""
+    page.click("nav.onglets a[aria-label='À traiter']")
+    page.wait_for_selector("nav[aria-label='Types de choses à traiter'] .tuile")
+    ident = page.locator("nav[aria-label='Types de choses à traiter'] .tuile").first.get_attribute("id")
+    assert ident and re.fullmatch(r"[a-z0-9][a-z0-9-]*", ident)
+    page.goto(page.url.split("#")[0] + "#/contacts")
+    page.goto(page.url.split("#")[0] + f"#/a-traiter?tuile={ident}")
+    page.wait_for_selector(f"nav[aria-label='Types de choses à traiter'] #{ident}")
+    assert page.locator("h1.titre", has_text="À traiter").count() == 1
+    page.wait_for_selector(f"#{ident}.tuile-visee")

@@ -919,6 +919,30 @@ FICHE_DE_CLE = {"icloud": "icloud", "immich": "immich", "treemich": "treemich", 
 maison.monter_services(app, SERVICES, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies))
 
 
+def _tuiles_a_traiter() -> list[dict]:
+    """3.21 (contrat 4) : une entrée par tuile de l'écran « À traiter » qui attend une décision de Julien, avec le
+    MÊME calcul que /api/a-traiter-tuiles (traiter.tuiles). Les tuiles d'information (HORS_COMPTEUR : contact
+    incomplet, sans anniversaire, genre) ne sont pas publiées. id = clé de la tuile, « _ » devenu « - » (id du DOM)."""
+    return [{"id": t["cle"].replace("_", "-"), "nom": t["nom"], "nombre": t["nombre"]}
+            for t in traiter.tuiles(carnet()) if t["compte"]]
+
+
+# Après la garde et monter_services, même session_ok ; l'écran est #/a-traiter.
+A_TRAITER = maison.monter_a_traiter(app, _tuiles_a_traiter,
+                                    lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies),
+                                    lien="#/a-traiter")
+
+
+@app.middleware("http")
+async def _oublier_a_traiter(request, appel):
+    """Tout geste d'écriture de l'écran (POST/PUT/DELETE/PATCH sous /api/) peut changer un nombre : le calcul gardé 60 s
+    est oublié après la réponse, la lecture suivante de l'Anneau voit le nouveau nombre."""
+    rep = await appel(request)
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.url.path.startswith("/api/"):
+        A_TRAITER.oublier()
+    return rep
+
+
 @app.get("/api/a-traiter-tuiles")
 def a_traiter_tuiles():
     return traiter.tuiles(carnet())
@@ -1410,6 +1434,12 @@ def linkedin_rattacher(corps: dict = Body(...)):
 def racines_contacts():
     from . import racines
     return racines.contacts(carnet())
+
+
+@app.get("/racines/groupes")
+def racines_groupes():
+    from . import racines
+    return racines.groupes(carnet())
 
 
 @app.post("/racines/liaison")

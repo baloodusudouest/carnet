@@ -27,7 +27,7 @@ export function choisirTri(tri) {
 }
 
 function lireRoute() {
-  const morceaux = (location.hash.replace(/^#\/?/, '') || 'a-traiter').split('/').map(decodeURIComponent)
+  const morceaux = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'a-traiter').split('/').map(decodeURIComponent)
   return { page: morceaux[0], args: morceaux.slice(1) }
 }
 

@@ -40,8 +40,24 @@ def contacts(c: Carnet) -> dict:
         res.append({"uid": p["carnet_id"], "nom": p["nom_carnet"], "prenom": f.get("prenom", ""),
                     "nom_famille": f.get("nom", ""), "naissance": anniversaire(f.get("anniversaire") or ""),
                     "decede": p["carnet_id"] in morts, "deces": morts.get(p["carnet_id"], ""),
-                    "treemich": p["treemich_id"] or "", "immich_id": p["immich_id"] or "", "proche": p["proche"]})
+                    "treemich": p["treemich_id"] or "", "immich_id": p["immich_id"] or "", "proche": p["proche"],
+                    # 3.21 : groupes iCloud de la fiche (ceux que carnet lit sur les cartes de groupe), triés
+                    "groupes": sorted(set(f.get("groupes") or []), key=str.casefold)})
     return {"contacts": res}
+
+
+def groupes(c: Carnet) -> dict:
+    """3.21 : les groupes iCloud connus de carnet (cartes de groupe, groupes d'origine, groupes lus sur les fiches) et,
+    pour chacun, le nombre de fiches de personnes avec un prénom (les mêmes que `contacts`). Triés par nom.
+    Racines s'en sert pour choisir les groupes montrés dans « Contacts carnet hors de l'arbre »."""
+    from .groupes import _noms
+    nombre = {n: 0 for n in _noms(c)}
+    for f in c.fiches().values():
+        if not (f.get("prenom") or "").strip():
+            continue
+        for g in set(f.get("groupes") or []):
+            nombre[g] = nombre.get(g, 0) + 1
+    return {"groupes": [{"nom": n, "nombre": nombre[n]} for n in sorted(nombre, key=str.casefold)]}
 
 
 def lier(c: Carnet, uid: str, tid: str) -> dict:

@@ -36,7 +36,7 @@ def test_contacts_liaison_retrait_et_date(c, monkeypatch):  # noqa: F811
     with _racines(c, monkeypatch) as client:
         paul = _contact(client, "Paul MARTIN")
         assert set(paul) == {"uid", "nom", "prenom", "nom_famille", "naissance", "decede", "deces", "treemich",
-                             "immich_id", "proche"}
+                             "immich_id", "proche", "groupes"}
         assert paul["treemich"] == "" and paul["nom_famille"] == "MARTIN"
         assert client.post("/racines/liaison", headers=RACINES,
                            json={"uid": paul["uid"], "treemich": "g-paul"}).status_code == 200
