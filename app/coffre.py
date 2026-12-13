@@ -43,7 +43,7 @@ import json
 import os
 import re
 import tempfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import alimentation, attentes, evenements as evts_, genres, journaux, maison, personnes
@@ -96,6 +96,14 @@ MERMAID_THEME = "\n".join(["---", "config:", "  theme: base", "  themeVariables:
 FRISE_PAR_ANNEE = 8          # au-delà, « et N autres » sur l'année
 INCONNU = object()          # contenu d'une fiche liée qu'on ne peut pas calculer maintenant : la note n'est pas touchée
 DUREE_SILLAGE = timedelta(hours=24)
+# 3.22 : page Accueil du coffre Contacts, écrite par carnet (Nexlore n'exécute pas les requêtes de SilverBullet)
+ACCUEIL = "Accueil.md"
+TAG_ACCUEIL = "accueil"
+ACCUEIL_EVENEMENTS = 10          # derniers événements montrés
+ACCUEIL_SEJOURS_JOURS = 60       # séjours en cours ou qui commencent dans ce délai
+ACCUEIL_MOIS_SUIVANT = 20        # à partir de ce jour, les anniversaires du mois suivant s'ajoutent
+MOIS_NOMS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+             "novembre", "décembre")
 _ANNUAIRE: maison.Annuaire | None = None
 
 
@@ -833,6 +841,162 @@ def _deplacer_evenement_30(r: Path, p: Path, ecrire: bool, bilan: dict) -> Path:
 
 # ---------------------------------------------------------------- synchroniser
 
+# ---------------------------------------------------------------- 3.22 : page Accueil
+
+def _mois_montres(aujourd_hui: date) -> list[tuple[int, int]]:
+    """(année, mois) montrés : le mois en cours, plus le suivant à partir du ACCUEIL_MOIS_SUIVANT."""
+    res = [(aujourd_hui.year, aujourd_hui.month)]
+    if aujourd_hui.day >= ACCUEIL_MOIS_SUIVANT:
+        res.append((aujourd_hui.year + 1, 1) if aujourd_hui.month == 12 else (aujourd_hui.year, aujourd_hui.month + 1))
+    return res
+
+
+def _nom_lie(ident: str, nom: str, noms: dict[str, str]) -> str:
+    """Nom avec un lien vers la note Contact quand elle existe (sinon le nom seul)."""
+    stem = noms.get(ident) if ident else None
+    return _lien(stem, nom) if stem else nom
+
+
+def _sur_une_ligne(texte: str, longueur: int = 300) -> str:
+    """Texte venu d'ailleurs (note d'hôte, chambre, titre), mis sur une ligne et rendu inoffensif pour le bloc carnet
+    (Ultron 3.22 : un « <!-- carnet:fin --> », un « [[ » ou un « --- » ne doivent ni couper le bloc ni créer de lien)."""
+    t = " ".join(str(texte or "").split())
+    for a, b in (("<!--", "‹!--"), ("-->", "--›"), ("[[", "[ ["), ("]]", "] ]"), ("|", "/")):
+        t = t.replace(a, b)
+    return t[:longueur]
+
+
+def _mariages(c: Carnet, gens: dict[str, dict], morts: dict, nom_de: dict[str, str]) -> list[dict]:
+    """Mariages des fiches (une entrée par couple quand le conjoint a une fiche), sans décédés ni divorcés ; noms de
+    carnet (pas ceux d'Immich, qui viennent d'un cache : la page ne doit pas changer selon le cache)."""
+    from . import anniversaires, famille
+    fiches, divorces, conjoints = c.fiches(), famille.divorces(c), famille.conjoints(c)
+    ident_de = {p["carnet_id"]: i for i, p in gens.items()}
+    res, vus = [], set()
+    for i, p in sorted(gens.items(), key=lambda x: nom_de[x[0]].casefold()):
+        uid = p["carnet_id"]
+        lue = anniversaires.analyser((fiches.get(uid) or {}).get("mariage"))
+        autre = conjoints.get(uid)
+        if not lue or uid in morts or uid in divorces or autre in morts:
+            continue
+        idents = sorted([i] + ([ident_de[autre]] if autre in ident_de else []), key=lambda x: nom_de[x].casefold())
+        if tuple(idents) in vus:
+            continue
+        vus.add(tuple(idents))
+        res.append({"idents": idents, "jour": lue[0], "mois": lue[1], "annee": lue[2]})
+    return res
+
+
+def _sejours_a_venir(c: Carnet, aujourd_hui: date) -> list[dict]:
+    """Séjours de Registre en cours ou qui commencent dans les ACCUEIL_SEJOURS_JOURS jours ; ni annulés, ni terminés,
+    ni « test ». Une version mal formée est ignorée."""
+    debut, fin = aujourd_hui.isoformat(), (aujourd_hui + timedelta(days=ACCUEIL_SEJOURS_JOURS)).isoformat()
+    ids = personnes.ids(c)
+    groupes: dict[tuple, dict] = {}                 # un séjour Registre = un lit : regroupés par dates et chambre
+    for cle, v in (c.base.lire("registre_versions", {}) or {}).items():
+        if not isinstance(v, dict) or v.get("test") or v.get("etat") in ("annule", "termine"):
+            continue
+        arrivee, depart = str(v.get("arrivee") or ""), str(v.get("depart") or "")
+        if not (len(arrivee) == 10 and len(depart) == 10) or depart < debut or arrivee > fin:
+            continue
+        chambre = _sur_une_ligne(v.get("chambre_nom") or v.get("chambre") or "", 60)
+        groupe = groupes.setdefault((arrivee, depart, chambre), {"arrivee": arrivee, "depart": depart, "chambre": chambre,
+                                                                "invites": []})
+        for i in v.get("invites") or []:
+            if not isinstance(i, str):
+                continue
+            uid = personnes.uid_de(c, i)             # identifiant d'avant une fusion → identifiant actuel
+            actuel = ids.get(uid, i) if uid else i
+            if actuel not in groupe["invites"]:
+                groupe["invites"].append(actuel)
+    return sorted(groupes.values(), key=lambda x: (x["arrivee"], x["chambre"]))
+
+
+def _allergies_ligne(a: dict) -> str:
+    morceaux = [f"{alimentation.LIBELLES[k].lower()} : {_sur_une_ligne(', '.join(a[k]))}" for k in alimentation.SANTE if a.get(k)]
+    if a.get("note"):
+        morceaux.append(f"note : {_sur_une_ligne(a['note'])}")
+    return " ; ".join(morceaux)
+
+
+def accueil(c: Carnet, noms: dict[str, str], evts: dict[str, dict], stems_evts: dict[str, str],
+            aujourd_hui: date) -> str:
+    """Contenu du bloc carnet de la page Accueil (3.22). noms : identifiant → nom de la note Contact ;
+    evts : événements calculés par `evenements` ; stems_evts : identifiant d'événement → nom de sa note."""
+    from .sorties import contacts_ha
+    morts = attentes.decedes(c)
+    gens = {p["personne_id"]: p for p in contacts_ha(c) if p.get("personne_id")}
+    nom_de = {i: _sur_une_ligne(p["nom_carnet"] or p["nom"], 120) for i, p in gens.items()}
+    mariages = _mariages(c, gens, morts, nom_de)
+    out = ["# Accueil", ""]
+
+    # Anniversaires
+    out += ["## Anniversaires", ""]
+    for annee, mois in _mois_montres(aujourd_hui):
+        lignes = []
+        for p in sorted((p for p in gens.values() if p["mois"] == mois and p["jour"] and p["carnet_id"] not in morts),
+                        key=lambda p: (p["jour"], nom_de[p["personne_id"]].casefold())):
+            age = f" — {annee - p['annee']} ans" if p["annee"] and annee > p["annee"] else ""
+            lignes.append(f"- {p['jour']:02d} {MOIS_NOMS[mois - 1]} : {_nom_lie(p['personne_id'], nom_de[p['personne_id']], noms)}{age}")
+        for m in sorted((m for m in mariages if m["mois"] == mois), key=lambda m: (m["jour"], nom_de[m["idents"][0]].casefold())):
+            ans = f" — {annee - m['annee']} ans de mariage" if m["annee"] and annee > m["annee"] else ""
+            qui = " et ".join(_nom_lie(i, nom_de[i], noms) for i in m["idents"])
+            lignes.append(f"- {m['jour']:02d} {MOIS_NOMS[mois - 1]} : mariage de {qui}{ans}")
+        out += [f"### {MOIS_NOMS[mois - 1].capitalize()} {annee}", ""] + (lignes or ["Rien ce mois-ci."]) + [""]
+
+    # Prochains séjours (et allergies des invités)
+    sejours = _sejours_a_venir(c, aujourd_hui)
+    invites: list[str] = []
+    out += ["## Prochains séjours", ""]
+    if not sejours:
+        out += [f"Aucun séjour prévu dans les {ACCUEIL_SEJOURS_JOURS} prochains jours.", ""]
+    for sj in sejours:
+        qui = []
+        for i in sj["invites"]:
+            if i in nom_de:
+                qui.append(_nom_lie(i, nom_de[i], noms))
+                if i not in invites:
+                    invites.append(i)
+        en_cours = " (en cours)" if sj["arrivee"] <= aujourd_hui.isoformat() else ""
+        titre = f"Du {_date(sj['arrivee'])} au {_date(sj['depart'])}" + (f" — {sj['chambre']}" if sj["chambre"] else "") + en_cours
+        out += [f"- **{titre}** : " + (", ".join(qui) if qui else "invités pas encore reconnus dans carnet")]
+        for i in sj["invites"]:
+            a = alimentation.pour_ha(c, i) if i in nom_de else None
+            if a and a["statut"] == "a_connaitre":
+                out.append(f"  - ⚠ {nom_de[i]} : {_allergies_ligne(a)}")
+    if sejours:
+        out.append("")
+
+    # Allergies à connaître : seulement les invités des séjours à venir (choix de Julien, 13/12/2026)
+    out += ["## Allergies à connaître", "", "Invités des séjours à venir seulement.", ""]
+    lignes = []
+    for i in sorted(invites, key=lambda i: nom_de[i].casefold()):
+        a = alimentation.pour_ha(c, i)
+        if a["statut"] == "a_connaitre":
+            lignes.append(f"- {_nom_lie(i, nom_de[i], noms)} : {_allergies_ligne(a)}")
+        elif a["statut"] == "inconnu":
+            lignes.append(f"- {_nom_lie(i, nom_de[i], noms)} : à demander (rien de connu)")
+    out += (lignes or ["Rien à signaler pour les invités à venir."]) + [""]
+
+    # Derniers événements
+    out += ["## Derniers événements", ""]
+    tests = {f"evt-{a}-{k}" for a, k in evts_._cles_test(c)}
+    jour = aujourd_hui.isoformat()
+    recents = sorted(((eid, e) for eid, e in evts.items()
+                      if eid in stems_evts and eid not in tests and str(e["date"])[:10] <= jour),
+                     key=lambda x: (x[1]["date"], x[0]), reverse=True)[:ACCUEIL_EVENEMENTS]
+    for eid, e in recents:
+        qui = ", ".join(_nom_lie(i, nom_de.get(i, i), noms) for i in e["personnes"])
+        out.append(f"- {_date(e['date'])} : {_lien(stems_evts[eid], _sur_une_ligne(e['titre'], 120))}" + (f" — {qui}" if qui else ""))
+    if not recents:
+        out.append("Aucun événement.")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def _entete_accueil(le: str) -> list[str]:
+    return ["type: accueil", "tags:", f"  - {TAG_ACCUEIL}", "carnet: présente", f"maj_carnet: {le}"]
+
+
 def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
     """Écrit (ou, avec ecrire=False, compte seulement) les notes du coffre. Renvoie le bilan."""
     r = racine(c)
@@ -843,7 +1007,8 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
     gens = {uid: f for uid, f in fiches.items() if personne_a_note(f)}
     inv = _inventaire(r)
     bilan = {"le": iso(maintenant()), "crees": 0, "mises_a_jour": 0, "inchangees": 0, "sans_bloc": 0,
-             "retirees": 0, "rangees": 0, "renommees": 0, "index": 0, "evenements": 0, "erreurs": [], "ecrit": ecrire}
+             "retirees": 0, "rangees": 0, "renommees": 0, "index": 0, "evenements": 0, "erreurs": [], "ecrit": ecrire,
+             "accueil": ""}
 
     # 1. Chemin de la note Contact de chaque personne (existante, rangée, ou à créer) ; noms pour les liens
     chemins: dict[str, Path] = {}
@@ -872,6 +1037,7 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
 
     # 2. Notes d'événement (partagées)
     evts = evenements(c, ids)
+    stems_evts: dict[str, str] = {}
     par_personne: dict[tuple[str, str], list[str]] = {}
     frises: dict[str, list[tuple[str, str]]] = {}
     for eid, e in sorted(evts.items(), key=lambda x: (x[1]["date"], x[0]), reverse=True):
@@ -885,6 +1051,7 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
         chemin = existant or (r / EVENEMENTS / e["dossier"] / f"{_stem_evenement(e)}.md")
         if not existant and chemin.exists():
             chemin = chemin.with_name(f"{_stem_evenement(e)} ({eid}).md")
+        stems_evts[eid] = chemin.stem
         for i in e["personnes"]:
             par_personne.setdefault((i, e["nature"]), []).append(_ligne_index(e["nature"], chemin.stem, e, i))
             frises.setdefault(i, []).append((e["date"], e["titre"]))
@@ -981,6 +1148,16 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
             bilan["retirees"] += 1
         except OSError as exc:
             bilan["erreurs"].append(f"{chemin.name} : {exc.strerror or exc}")
+    # 6. 3.22 : page Accueil (réécrite seulement si son contenu change)
+    try:
+        chemin = r / ACCUEIL
+        compte = {k: 0 for k in ("cree", "mises_a_jour", "inchangees", "sans_bloc")}
+        _poser(chemin, chemin.exists(), _entete_accueil(le),
+               accueil(c, noms, evts, stems_evts, maintenant().date()), ecrire, compte, "cree")
+        bilan["accueil"] = ("cree" if compte["cree"] else "mis_a_jour" if compte["mises_a_jour"]
+                            else "sans_bloc" if compte["sans_bloc"] else "inchange")
+    except Exception as exc:          # l'Accueil ne doit jamais empêcher le reste de la synchronisation
+        bilan["erreurs"].append(f"{ACCUEIL} : {exc}")
     if ecrire:
         c.base.ecrire("coffre_contacts", bilan)
         c.base.noter("coffre", f"Coffre Contacts : {bilan['crees']} note(s) créée(s), {bilan['mises_a_jour']} mise(s) à jour"
@@ -988,6 +1165,8 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
                      + (f", {bilan['rangees']} rangée(s)" if bilan["rangees"] else "")
                      + (f", {bilan['renommees']} renommée(s)" if bilan["renommees"] else "")
                      + (f", {bilan['sans_bloc']} sans bloc carnet" if bilan["sans_bloc"] else "")
+                     + {"cree": ", Accueil créé", "mis_a_jour": ", Accueil mis à jour",
+                        "sans_bloc": ", Accueil laissé (sans bloc carnet)"}.get(bilan["accueil"], "")
                      + (f", {len(bilan['erreurs'])} erreur(s)" if bilan["erreurs"] else ""),
                      {k: bilan[k] for k in ("crees", "mises_a_jour", "inchangees", "sans_bloc", "retirees", "rangees",
                                             "renommees", "index", "evenements")})

@@ -314,7 +314,7 @@ def test_30_forme_rangement_des_notes_228(c):
     assert b["rangees"] == 1 and not ancienne.exists()
     paul = note(c, "Paul MARTIN")
     assert "A un chien." in paul and "type: contact" in paul and "allergies: inconnu" in paul and "vieux" not in paul
-    assert not (racine / "Accueil.md").exists() and not (racine / "CONFIG.md").exists()   # 3.0.1 : rien hors des notes
+    assert (racine / "Accueil.md").exists() and not (racine / "CONFIG.md").exists()   # 3.22 : seule la page Accueil, écrite par carnet
 
 
 def test_30_evenements_partages_et_index(c):

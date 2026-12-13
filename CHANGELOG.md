@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 3.22.0 — 13 décembre 2026 (page Accueil du coffre Contacts, pour Nexlore)
+- Nexlore n'exécute pas les requêtes de SilverBullet : carnet écrit lui-même `Accueil.md` à la racine du coffre Contacts, à chaque passage du coffre (nuit et bouton), **seulement si elle change** (aucune date du jour dans la page). Quatre sections, dans un bloc carnet (« ## Mes notes » libre en dessous ; page sans bloc laissée telle quelle, `accueil: sans_bloc`) :
+  - **Anniversaires** du mois en cours, plus le mois suivant à partir du 20 : naissances (âge atteint, jamais négatif, année suivante en décembre → janvier) et mariages (couple, conjoints non décédés ni divorcés), sans décédés ; noms de carnet, ordre par jour puis par nom.
+  - **Prochains séjours** de Registre sur 60 jours (ni annulés, ni terminés, ni `test`) ; un séjour Registre par lit regroupé par dates et chambre ; invités liés, identifiants d'avant une fusion ramenés à l'actuel ; allergies des invités en ⚠.
+  - **Allergies à connaître** : seulement les invités à venir (choix de Julien), statut « à connaître » ou « à demander ».
+  - **Derniers événements** : les 10 plus récents qui ont une note, sans événements datés dans le futur ni `test`.
+- Textes venus d'ailleurs (titres, chambre, notes d'allergie) mis sur une ligne, sans `<!--`, `-->`, `[[`, `]]` ni `|`, pour ne jamais casser le bloc ni créer de lien.
+- Bilan du coffre : clé `accueil` (cree, mis_a_jour, inchange, sans_bloc, erreur).
+- `tests/test_322.py` (personnes inventées).
+
 ## 3.21.0 — 13 décembre 2026 (contrat 4 : nombres « À traiter » lus par l'Anneau ; groupes pour Racines)
 - Contrat 4 : nombres « À traiter » lus par l'Anneau ; maison.py 0.12.0 (socle 0.14.0). `GET /api/maison/a-traiter` (clé de l'Anneau) rend une entrée par tuile qui attend une décision, avec le **même calcul** que l'écran (`traiter.tuiles`) : « Changé sur l'iPhone » (`icloud`), « Pas de groupe » (`sans-groupe`), « Immich non synchronisé » (`immich`), « Treemich non synchronisé » (`treemich`), « Doublons » (`doublons`), « Sociétés » (`societes`), « Mise en forme » (`forme`), « Liens à corriger » (`liens`), « Réseaux » (`reseaux`), « Imports » (`imports`), « Événements à rattacher » (`evenements`), « Propositions d'invités » (`propositions`). Pas publiées (informations, hors chiffre de l'onglet) : « Genre à préciser », « Contact incomplet », « Sans anniversaire ».
 - Écran : chaque tuile de la grille porte `id` (clé, « _ » devenu « - »), `AllerALaTuile` y défile depuis `#/a-traiter?tuile=<id>` ; le routeur ignore ce qui suit « ? ». Toute écriture sous `/api/` (POST/PUT/DELETE/PATCH) oublie le calcul gardé (`A_TRAITER.oublier()`, middleware).
