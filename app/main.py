@@ -831,7 +831,7 @@ SERVICES.ajouter(
     regle=lambda: bool(carnet().cfg.immich_cle), reglage="CARNET_IMMICH_CLE",
     essai=lambda: connexion.essai_immich(carnet()), geste=SYNCHRONISER,
 ).ajouter(
-    "arbre", "Racines",
+    "arbre", "Arbre (Racines)",
     lit="L'arbre dans Gramps Web (compte « carnet », en lecture) : le nom, la naissance, le mariage, le décès et les "
         "liens familiaux de chaque fiche reliée à l'arbre.",
     ecrit="Rien dans l'arbre : Racines est seul à l'écrire. Synchroniser écrit dans iCloud les mariages et décès de "

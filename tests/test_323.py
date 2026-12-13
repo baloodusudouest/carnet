@@ -223,7 +223,7 @@ def test_323_note_du_coffre_ouvrir_dans_racines(c, services, monkeypatch):  # no
 def test_323_fiche_connexion_racines(c):  # noqa: F811
     from app import connexion, main
     assert main.FICHE_DE_CLE["arbre"] == "arbre" and ANCIEN not in main.FICHE_DE_CLE
-    assert connexion.SERVICES["arbre"][0] == "Racines" and ANCIEN not in connexion.SERVICES
+    assert connexion.SERVICES["arbre"][0] == "Arbre (Racines)" and ANCIEN not in connexion.SERVICES
     assert connexion.SERVICES["contacts"][1] == "Écrire les notes du coffre Contacts (Nexlore)"
     fiche = next(f for f in main.SERVICES.ids() if f == "arbre")
-    assert main.SERVICES._def[fiche]["nom"] == "Racines" and "CARNET_GRAMPS_PASSWORD" in main.SERVICES._def[fiche]["reglage"]
+    assert main.SERVICES._def[fiche]["nom"] == "Arbre (Racines)" and "CARNET_GRAMPS_PASSWORD" in main.SERVICES._def[fiche]["reglage"]

@@ -17,7 +17,7 @@ from .modele import nom_affiche
 SERVICES = {
     "icloud": ("iCloud", "Écrire les fêtes sur les fiches"),
     "immich": ("Immich", "Relier les personnes sûres, compléter naissances et portraits"),
-    "arbre": ("Racines", "Écrire dans iCloud les mariages et décès de l'arbre"),
+    "arbre": ("Arbre (Racines)", "Écrire dans iCloud les mariages et décès de l'arbre"),
     "synology": ("Copies", "Copier vers Synology Contacts"),
     "sauvegardes": ("Sauvegardes", None),
     "import": ("Import", None),
