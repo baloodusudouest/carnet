@@ -210,7 +210,8 @@ def dates(c: Carnet, d: dict | None = None) -> list[dict]:
         valeurs = {"carnet": f.get("anniversaire", "")}
         if lien.get("immich") and lien["immich"] in im:
             valeurs["immich"] = (im[lien["immich"]].get("naissance") or "")[:10]
-        if lien.get("treemich") and lien["treemich"] in d["naissances_treemich"]:
+        # 3.20 (décision du 13/12/2026) : arbre Gramps → Racines seul juge les dates arbre ↔ carnet
+        if lien.get("treemich") and lien["treemich"] in d["naissances_treemich"] and getattr(c.cfg, "arbre", "") != "gramps":
             valeurs["treemich"] = d["naissances_treemich"][lien["treemich"]]
         connues = {v for v in valeurs.values() if v}
         if len(valeurs) < 2 or not connues:

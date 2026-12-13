@@ -7,6 +7,8 @@ Fichier à lire en premier dans une nouvelle session, et à mettre à jour à ch
 - **2.17.2 (13/11/2026)** : `synchro.empreinte_synology` / `ligne_comme_synology` (comparaison avec Synology seulement : TYPE réunis et triés, paramètres triés, « ; » de fin retirés sur N/ORG/ADR, X-AB* et X-ADDRESSBOOKSERVER-* ignorés). Cause du blocage de la copie de la nuit trouvée avec Vérifier (2.17.1). L'empreinte d'iCloud ne change pas.
 - **2.17.0 (13/11/2026)** : `sorties.apercu_synology` (Vérifier de Synology, lecture seule : créer / modifier / retirer et propriétés qui diffèrent). Vu sur la vraie installation le 13/11 : copie Synology bloquée la nuit (524/573) ; cause encore inconnue — le rapport de Vérifier la dira (piste : DSM mis à jour qui réécrit les cartes, ou photos posées sur les fiches). Immich et Treemich « injoignables » à 17:25, revenus à 17:40 (Immich était tombé).
 
+## État (13/12/2026) — 3.20.0 : portes `/racines/` (jeton dédié `RACINES_CARNET_JETON`), contacts, liaison et son retrait, date tranchée dans iCloud ; carnet ne juge plus les dates arbre ↔ carnet quand l'arbre est Gramps. Jamais essayé sur la vraie installation.
+
 ## État (13/12/2026) — 3.19.0 : motif `arbre_partage` (deux contacts reliés à la même personne de l'arbre, après une fusion dans Racines), tuile Doublons. Jamais essayé sur la vraie installation.
 
 ## État (13/12/2026) — 3.18.0 : liaisons à l'arbre traduites après une fusion dans Racines (attribut « id fusionné », `GrampsArbre.alias`, `Carnet._alias_arbre`, `liaison`, `liaisons`). Pas de réécriture de la base. Limites : `arbre_masques` et les propositions en attente gardent l'ancien identifiant ; deux contacts reliés aux deux fiches fusionnées pointent ensuite la même. Jamais essayé sur la vraie installation.

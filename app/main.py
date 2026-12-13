@@ -150,6 +150,12 @@ async def garde(request: Request, appel):
     if chemin.startswith("/ha/"):
         if not _jeton_ha(request):
             return JSONResponse({"detail": "Jeton Home Assistant manquant ou invalide."}, status_code=401)
+    elif chemin.startswith("/racines/"):
+        # 3.20 : Racines lit les contacts, relie un contact à l'arbre, écrit une date tranchée dans iCloud. Jeton
+        # DÉDIÉ RACINES_CARNET_JETON (vide : fermé) : le jeton commun n'ouvre pas l'écriture des dates dans iCloud.
+        jeton = carnet().cfg.racines_jeton
+        if not maison.jeton_valide(maison.jeton_propose(request.headers), (jeton,) if jeton else ()):
+            return JSONResponse({"detail": "Jeton de Racines manquant ou invalide."}, status_code=401)
     elif chemin.startswith("/sillage/"):
         # 2.15 : Sillage lit la liste des personnes liées à Immich (jeton commun)
         if not ouvert():
@@ -182,7 +188,7 @@ async def garde(request: Request, appel):
         if not ETAT["sessions"].connecte(request.cookies):
             return JSONResponse({"detail": "Connexion nécessaire."}, status_code=401)
     reponse = await appel(request)
-    if chemin.startswith(("/api/", "/ha/", "/sillage/", "/gazette/", "/douze-points/", "/bastide/", "/externe/", "/evenements/", "/compteurs/")):
+    if chemin.startswith(("/api/", "/ha/", "/sillage/", "/gazette/", "/douze-points/", "/bastide/", "/racines/", "/externe/", "/evenements/", "/compteurs/")):
         reponse.headers["Cache-Control"] = "no-store"
     return reponse
 
@@ -871,6 +877,13 @@ SERVICES.ajouter(
     ecrit="carnet n'y écrit rien.",
     regle=lambda: bool(carnet().cfg.bastide_jeton), reglage="BASTIDE_CARNET_JETON",
 ).ajouter(
+    "racines", "Racines", genre="maison", cible="racines",
+    lit="Racines vient lire les contacts qui ont un prénom (nom, date de naissance, décès écrit sur la carte ou coché "
+        "à la main, liens vers l'arbre et Immich, proche), pour son « À traiter » ; ni téléphone, ni adresse "
+        "(/racines/…, jeton dédié RACINES_CARNET_JETON).",
+    ecrit="Racines relie un contact à une fiche de l'arbre, et écrit dans iCloud la date tranchée par Julien.",
+    regle=lambda: bool(carnet().cfg.racines_jeton), reglage="RACINES_CARNET_JETON",
+).ajouter(
     "coffre-contacts", "Coffre Contacts",
     lit="Les notes déjà là : leur en-tête et ce que tu y as écrit hors du bloc de carnet, gardé tel quel.",
     ecrit="Écrire les notes du coffre Contacts (SilverBullet).",
@@ -1391,6 +1404,35 @@ def linkedin_rattacher(corps: dict = Body(...)):
     return {"ok": True}
 
 
+# ================================================================ Racines (Bearer, jeton commun) — 3.20
+
+@app.get("/racines/contacts")
+def racines_contacts():
+    from . import racines
+    return racines.contacts(carnet())
+
+
+@app.post("/racines/liaison")
+def racines_liaison(corps: dict = Body(...)):
+    from . import racines
+    return racines.lier(carnet(), str(corps.get("uid", "")), str(corps.get("treemich", "")))
+
+
+@app.post("/racines/deliaison")
+def racines_deliaison(corps: dict = Body(...)):
+    """Annuler d'un ajout dans Racines : retire la liaison posée vers cette fiche, sans la noter comme refusée."""
+    from . import racines
+    return racines.retirer(carnet(), str(corps.get("uid", "")), str(corps.get("treemich", "")))
+
+
+@app.post("/racines/date")
+def racines_date(corps: dict = Body(...)):
+    from . import racines
+    return racines.ecrire_date(carnet(), str(corps.get("uid", "")), str(corps.get("champ", "")),
+                               str(corps.get("date", "")), corps.get("attendu"))
+
+
+
 # ================================================================ Sillage (Bearer)
 
 @app.get("/sillage/personnes")
@@ -1743,7 +1785,7 @@ def ha_portrait(immich: str = "", cadre: str | None = None, asset: str | None = 
 # ================================================================ interface
 
 # socle 0.12.5 : adresses lues par des programmes, jamais la page d'accueil ; carnet ajoute ses portes à jeton propres
-PREFIXES_MACHINE = ("api", "ha", "externe", "registre", "gazette", "sillage", "douze-points", "bastide", "evenements",
+PREFIXES_MACHINE = ("api", "ha", "externe", "racines", "registre", "gazette", "sillage", "douze-points", "bastide", "evenements",
                     "compteurs", "status")
 
 

@@ -42,6 +42,7 @@ class Config:
     treemich_password: str = ""
     ha_token: str = ""            # jeton des appels de Home Assistant (/ha/…)
     bastide_jeton: str = ""       # 3.7 : jeton dédié de Bastide (/bastide/…) ; vide : porte fermée
+    racines_jeton: str = ""       # 3.20 : jeton dédié de Racines (/racines/…) ; vide : porte fermée
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""
     linkedin_redirect: str = "https://localhost/carnet-linkedin"
@@ -110,6 +111,7 @@ def charger() -> Config:
         treemich_password=_env("CARNET_TREEMICH_PASSWORD"),
         ha_token=_env("CARNET_HA_TOKEN"),
         bastide_jeton=_env("BASTIDE_CARNET_JETON") or _env("CARNET_JETON_BASTIDE"),   # 3.7 : nom d'usage, puis alias
+        racines_jeton=_env("RACINES_CARNET_JETON"),                                    # 3.20
         linkedin_client_id=_env("CARNET_LINKEDIN_CLIENT_ID"),
         linkedin_client_secret=_env("CARNET_LINKEDIN_CLIENT_SECRET"),
         linkedin_redirect=_env("CARNET_LINKEDIN_REDIRECT", "https://localhost/carnet-linkedin"),

@@ -206,6 +206,8 @@ def examiner(c: Carnet, d: dict | None) -> dict:
         carte = fiches[uid].get("deces") or ""
         nom = nom_affiche(fiches[uid])
         if _complete(arbre) and carte and carte != arbre:
+            if getattr(c.cfg, "arbre", "") == "gramps":        # 3.20 : Racines seul juge ce désaccord
+                continue
             points.append({"motif": "deces_different", "uid": uid, "cle": f"{uid}|{traiter.empreinte([arbre, carte])}",
                            "donnees": {"treemich": t, "valeurs": [{"source": "Treemich", "date": arbre},
                                                                  {"source": "iCloud", "date": carte}]}})

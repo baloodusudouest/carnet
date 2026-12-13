@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 3.20.0 — 13 décembre 2026 (Racines 0.7.0 : portes de Racines)
+- Routes `/racines/` pour Racines, avec un **jeton dédié** `RACINES_CARNET_JETON` (vide : fermé ; le jeton commun ne les ouvre pas) : `GET /racines/contacts` (contacts qui ont un prénom : nom, naissance, décès de la carte ou coché à la main — jamais celui recopié de l'arbre —, liens vers l'arbre et Immich, proche ; ni téléphone ni adresse), `POST /racines/liaison` (relier un contact à une fiche, refusé si la fiche est déjà tenue par un autre contact, alias « id fusionné » compris), `POST /racines/deliaison` (Annuler d'un ajout dans Racines, sans refus noté), `POST /racines/date` (date tranchée écrite dans iCloud ; refus si la date de carnet a changé depuis l'affichage, ou si iCloud perdrait l'année : 1900, 1604 et avant).
+- Choix de Julien : quand l'arbre est Gramps, **Racines seul** juge les dates arbre ↔ carnet ; carnet ne signale plus ces désaccords (naissance et décès) dans son À traiter.
+- Connexion : tuile **Racines**. `app/racines.py`, `tests/test_320.py`.
+
 ## 3.19.0 — 13 décembre 2026 (deux contacts sur la même personne de l'arbre)
 - Choix de Julien (revue d'Ultron de Racines 0.5.0) : une fusion de deux fiches dans Racines passe même si chacune était reliée à un contact différent ; carnet le **signale** dans À traiter › Doublons : « Deux contacts sur la même personne de l'arbre » (« Comparer et réunir », ou « Garder les deux »).
 - `traiter.calcules` (motif `arbre_partage`), `Point.svelte`. `tests/test_318.py`.

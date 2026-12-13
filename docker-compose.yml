@@ -23,6 +23,7 @@ services:
       - MAISON_PASSWORD=${MAISON_PASSWORD}         # mot de passe commun des applis (12 caractères au moins)
       - MAISON_JETON=${MAISON_JETON:-}             # jeton commun : Sillage, Gazette, Douze points, Millésime, kit, sauvegardes de l'Anneau
       - BASTIDE_CARNET_JETON=${BASTIDE_CARNET_JETON:-}     # jeton dédié de Bastide (/bastide/contacts) ; vide = porte fermée
+      - RACINES_CARNET_JETON=${RACINES_CARNET_JETON:-}     # 3.20 : jeton dédié de Racines (/racines/…) ; vide = porte fermée
       - ANNEAU_CLE=${ANNEAU_CLE:-}                         # contrat 3 : l'Anneau lit les fiches « Connexion » ; vide = porte fermée
       - MAISON_LECTURE_SEULE=${MAISON_LECTURE_SEULE:-}   # « oui » : aucune appli n'écrit ; CARNET_LECTURE_SEULE l'emporte si posée
       - CARNET_LECTURE_SEULE=${CARNET_LECTURE_SEULE:-}   # « oui » ou « non » : force carnet seul
