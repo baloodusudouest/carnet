@@ -583,6 +583,19 @@ class GrampsArbre:
                 for b in enfants:
                     if a != b:
                         lien(a, b, "SIBLING_OF")
+        # 3.17.0 (choix de Julien, 13/12/2026) : demi-frères et sœurs — enfants de deux familles différentes qui ont un
+        # parent en commun — transmis aussi comme SIBLING_OF (Racines les montre de la même façon, sans rien écrire).
+        enfants_de: dict[str, set[str]] = {}
+        for f in familles:
+            enfants = [ident[c["ref"]] for c in f.get("child_ref_list") or [] if c.get("ref") in ident]
+            for h in (f.get("father_handle"), f.get("mother_handle")):
+                if h and h in ident:
+                    enfants_de.setdefault(ident[h], set()).update(enfants)
+        for enfants in enfants_de.values():
+            for a in sorted(enfants):
+                for b in sorted(enfants):
+                    if a != b:
+                        lien(a, b, "SIBLING_OF")
         arbre = {"personnes": personnes, "relations": relations, "dates": dates}
         self._lu = (time.monotonic(), arbre)
         return arbre

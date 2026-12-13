@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 3.17.0 — 13 décembre 2026 (Racines 0.3.2 : demi-frères et sœurs)
+- `GrampsArbre` transmet aussi comme `SIBLING_OF` les **demi-frères et sœurs** : enfants de deux familles qui ont un parent en commun (choix de Julien : les montrer d'eux-mêmes, sans rien écrire dans Gramps). Sillage les voit comme frères et sœurs.
+- `tests/test_317.py`.
+
 ## 3.16.0 — 13 décembre 2026 (Racines : l'arbre lu dans Gramps Web)
 - `liens.GrampsArbre` : l'arbre lu dans Gramps Web (compte « carnet », lecture), sous la **même forme** que `Treemich` (`personnes`, `relations`, `naissance`, `evenements`) ; toutes les écritures refusées (`ArbreFerme`) : Racines est seul à écrire l'arbre.
 - **Aucune migration de la base** : la bascule de Racines pose sur chaque personne l'attribut « treemich » (ancien identifiant) ; `GrampsArbre` le rend comme identifiant. Liaisons, refus, masques de l'arbre, propositions des invités restent valables. Une personne créée ensuite dans Gramps a pour identifiant sa poignée.
