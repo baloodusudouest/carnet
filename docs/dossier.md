@@ -8,7 +8,7 @@ Ce dossier décrit ce qui existe. Le détail de conception de la 2.8 est dans `d
 
 ## 1. Besoin
 
-**À quoi sert carnet.** Garder des fiches de contacts propres et uniformes dans iCloud, qui reste la seule source : carnet relit iCloud, propose des corrections, relie chaque personne à Immich, Treemich et aux réseaux, puis écrit dans iCloud ce que Julien a validé.
+**À quoi sert carnet.** Garder des fiches de contacts propres et uniformes dans iCloud, qui reste la seule source : carnet relit iCloud, propose des corrections, relie chaque personne à Immich, à l'arbre (Gramps Web, géré par Racines, lu sans jamais y écrire) et aux réseaux, puis écrit dans iCloud ce que Julien a validé.
 
 **Pour qui.** Un seul utilisateur, sur iPhone et sur PC, par le réseau local ou Tailscale.
 
@@ -22,11 +22,11 @@ Ce dossier décrit ce qui existe. Le détail de conception de la 2.8 est dans `d
 | Fusion | Réunir deux fiches en une ; liaisons, photo, affiche et relation LinkedIn suivent |
 | Attentes et manques | Un tableau dit quelles informations chaque groupe doit avoir ; les manques s'affichent par ligne dans À traiter ; exception possible par fiche ; validation d'une fiche entière |
 | Champs de la carte | Tous ceux de la fiche de l'iPhone (2.24) : titre, prénom, second prénom, nom, suffixe, nom de naissance, surnom, phonétiques et prononciations, société, service, fonction, numéros, courriels, URL, adresses, anniversaire, fête, mariage, décès, dates libres à libellé, noms associés, profils sociaux, messageries instantanées, notes, listes ; sonnerie et son SMS en lecture seule. Pas les pronoms (chiffrés par Apple) |
-| Genre (2.22) | Femme, homme ou autre, gardé dans carnet ; accordé avec Treemich (remplir, jamais écraser) ; décide de frère / sœur / « frère ou sœur » et de père / mère / parent |
-| Fête et dates de famille | Fête d'après un calendrier embarqué ; mariage et décès accordés avec Treemich (remplir, jamais écraser) ; deux interrupteurs, journal et « Défaire » |
+| Genre (2.22) | Femme, homme ou autre, gardé dans carnet ; repris de l'arbre s'il n'est pas choisi dans carnet (3.23 : jamais écrit dans l'arbre) ; décide de frère / sœur / « frère ou sœur » et de père / mère / parent |
+| Fête et dates de famille | Fête d'après un calendrier embarqué ; mariage et décès de l'arbre écrits dans iCloud (remplir, jamais écraser ; 3.23 : jamais dans l'arbre) ; deux interrupteurs, journal et « Défaire » |
 | Sociétés | Logo choisi une fois par société ; noms de société écrits de plusieurs façons proposés à l'harmonisation |
 | Suppression | Une fiche se supprime depuis sa modification, toujours après confirmation, annulable 10 secondes |
-| Liaisons | Une personne Immich et une personne Treemich par contact ; liaisons sûres faites seules la nuit |
+| Liaisons | Une personne Immich et une personne de l'arbre par contact ; liaisons sûres faites seules la nuit |
 | Réseaux | LinkedIn (API ou fichier), Telegram (import ponctuel), Facebook et Instagram (archives), X et WhatsApp (saisie sur la fiche) |
 | Photos | Portrait recadré depuis les visages Immich, affiche plein écran pour l'iPhone, logo de société ; onglet Photos pour les traiter par lots, logo glissé ou collé |
 | Nuit | Chaque nuit : sauvegarde, relecture d'iCloud, écritures sûres, liaisons sûres, copie Synology Contacts |
@@ -54,7 +54,7 @@ Ce dossier décrit ce qui existe. Le détail de conception de la 2.8 est dans `d
 |---|---|---|---|
 | iCloud Contacts | CardDAV | lecture et écriture | `CARNET_ICLOUD_USER`, `CARNET_ICLOUD_PASSWORD` (mot de passe d'application) |
 | Immich | API REST | lecture, écriture des noms et dates de naissance, album d'affiches | `CARNET_IMMICH_CLE` |
-| Treemich | API REST, une seule session réutilisée | lecture ; écriture des noms, des naissances, des mariages (sur le couple) et des décès | `CARNET_TREEMICH_EMAIL`, `CARNET_TREEMICH_PASSWORD` |
+| Arbre (Gramps Web, Racines) | Gramps Web API, jeton (`/api/token/`), une lecture complète par passage | lecture seule (3.23 : aucune écriture) | `CARNET_GRAMPS_URL`, `CARNET_GRAMPS_UTILISATEUR`, `CARNET_GRAMPS_PASSWORD` |
 | Synology Contacts | CardDAV | écriture (copie) | `CARNET_SYNOLOGY_URL`, `CARNET_SYNOLOGY_PASSWORD` |
 | LinkedIn | API de portabilité (OAuth) ou fichier | lecture | `CARNET_LINKEDIN_CLIENT_ID`, `CARNET_LINKEDIN_CLIENT_SECRET` |
 | Telegram | Telethon, session en mémoire | lecture ponctuelle | `CARNET_TELEGRAM_API_ID`, `CARNET_TELEGRAM_API_HASH` |
@@ -63,7 +63,7 @@ Ce dossier décrit ce qui existe. Le détail de conception de la 2.8 est dans `d
 
 **Connexion.** Un mot de passe (`MAISON_PASSWORD` depuis la 2.26, commun aux applis, 12 caractères au moins), cookie de session signé valable 30 jours ; « Se déconnecter » invalide tous les cookies. Délai de 1 seconde par essai, 5 secondes après 5 échecs. Les routes `/ha/…` demandent un jeton distinct.
 
-**Garde-fous d'écriture.** Verrou tenu pendant toute une opération. Contrôle de version de la carte (ETag) avant et après écriture. Coupe-circuit si la lecture d'iCloud est partielle ou si plus de 5 % des fiches disparaissent. Pause de 15 minutes après un refus d'identifiants iCloud. Plafonds de créations et de modifications la nuit. Mode lecture seule (`MAISON_LECTURE_SEULE`, ou `CARNET_LECTURE_SEULE` pour carnet seul). Écritures automatiques de la 2.8 derrière deux interrupteurs, journalisées avec la valeur d'avant ; Treemich relu juste avant et juste après chaque écriture.
+**Garde-fous d'écriture.** Verrou tenu pendant toute une opération. Contrôle de version de la carte (ETag) avant et après écriture. Coupe-circuit si la lecture d'iCloud est partielle ou si plus de 5 % des fiches disparaissent. Pause de 15 minutes après un refus d'identifiants iCloud. Plafonds de créations et de modifications la nuit. Mode lecture seule (`MAISON_LECTURE_SEULE`, ou `CARNET_LECTURE_SEULE` pour carnet seul). Écritures automatiques de la 2.8 derrière deux interrupteurs, journalisées avec la valeur d'avant ; l'arbre relu juste avant (3.23 : seules les cartes iCloud sont écrites).
 
 ---
 
@@ -141,7 +141,7 @@ flowchart TD
 | Dates de mariage ou de décès différentes | Écrire partout (après choix) ; Ignorer |
 | Société écrite de plusieurs façons | Écrire sur N fiches (après choix de l'écriture) ; Pas la même société |
 
-**Tuiles (2.9.0).** Changé sur l'iPhone (modifiée, nouvelle, supprimée, conflit) ; Pas de groupe ; Immich non synchronisé (liaison à confirmer, nom ou naissance qui diffère d'Immich) ; Treemich non synchronisé (liens familiaux, mariage, décès, nom ou naissance qui diffère de l'arbre) ; Doublons ; Sociétés ; Mise en forme ; Liens à corriger (2.22 : lien à accorder au genre) ; Genre à préciser (2.22.3 : toute personne sans genre, hors compteur, genre proposé d'après le prénom et validé par lot) ; Réseaux ; Imports ; Contact incomplet.
+**Tuiles (2.9.0).** Changé sur l'iPhone (modifiée, nouvelle, supprimée, conflit) ; Pas de groupe ; Immich non synchronisé (liaison à confirmer, nom ou naissance qui diffère d'Immich) ; Racines non synchronisé (3.23, clé `arbre` : liens familiaux, mariage manquant, nom qui diffère de l'arbre) ; Doublons ; Sociétés ; Mise en forme ; Liens à corriger (2.22 : lien à accorder au genre) ; Genre à préciser (2.22.3 : toute personne sans genre, hors compteur, genre proposé d'après le prénom et validé par lot) ; Réseaux ; Imports ; Contact incomplet.
 
 **Contact incomplet.** La tuile montre une ligne par information manquante avec son nombre de fiches ; une ligne ouvre Contacts filtré. Elle ne compte pas dans le compteur de l'onglet ; « Pas de groupe » y compte.
 
@@ -176,7 +176,7 @@ Six blocs empilés : points à traiter de cette fiche, informations, complétude
 | En modification : Supprimer cette fiche…, puis Supprimer définitivement | Retire la carte d'iCloud ; « Annuler » 10 secondes | Contacts |
 | Ajouter un profil (choix du réseau, saisie, Ajouter) | Écrit le profil dans la carte iCloud | Fiche |
 | Délier un réseau, puis confirmer | Retire le profil de la carte | Fiche |
-| Chercher dans Immich et Treemich, puis Lier | Crée la liaison | Fiche |
+| Chercher dans Immich et l'arbre, puis Lier | Crée la liaison | Fiche |
 | Délier une liaison | Retire la liaison | Fiche |
 | Bloc Photo et affiche | Choisir un portrait, préparer l'affiche, chercher un logo, ou le glisser, le coller, le choisir comme fichier | Fiche |
 | Réunir : saisir un nom, choisir la fiche | Ouvre la fusion | Fusion |
@@ -228,7 +228,7 @@ Une tuile par service, avec son voyant, un résumé et le nombre de différences
 |---|---|---|---|
 | iCloud | Relit iCloud, dit ce qui a changé | Relecture, puis fêtes des fiches dont le groupe l'attend | Fêtes (interrupteur) |
 | Immich | Nom, naissance, photo de la fiche, personnes nommées sans fiche | Liaisons sûres, naissances d'un côté vers l'autre, portraits manquants | Interrupteur |
-| Treemich | Nom, naissance, mariage, décès, liens familiaux | Dates de famille et genre (2.22) : remplir le côté vide, jamais écraser | Interrupteur (éteint à la livraison) |
+| Racines (arbre) | Nom, naissance, mariage, décès, liens familiaux | Mariages et décès de l'arbre écrits dans iCloud (remplir, jamais écraser) ; rien dans l'arbre | Interrupteur (éteint à la livraison) |
 | Copies | — | Copier vers Synology (et Forcer la copie) | Interrupteur |
 | Kit d'urgence | — | Envoyer le groupe Urgence au kit | Interrupteur |
 | Sauvegardes | Choisir une sauvegarde, la télécharger, remettre des fiches ; Exporter tout le carnet | | |
@@ -284,7 +284,7 @@ Base SQLite `carnet2.db`, version de schéma 4 (ajouts seulement depuis la 2 : u
 | `groupes` | `uid` | Carte de groupe iCloud et ses membres |
 | `a_traiter` | `id` ; unique sur (motif, clé) | Points à trancher, avec leurs données |
 | `ignores` | (motif, clé) | Propositions écartées, à ne plus reproposer |
-| `liaisons` | (uid, service) ; unique sur (service, identifiant externe) | Lien contact vers Immich ou Treemich, statut `auto` ou `confirmee` |
+| `liaisons` | (uid, service) ; unique sur (service, identifiant externe) | Lien contact vers Immich ou l'arbre (service `immich` ou `arbre`, schéma 15), statut `auto` ou `confirmee` |
 | `refus` | (uid, service, identifiant externe) | Liaisons refusées |
 | `portraits` | `uid` | Candidats Immich et portrait choisi |
 | `affiches` | `uid` | Affiche dans l'album Immich et date de pose sur l'iPhone |
@@ -296,12 +296,12 @@ Base SQLite `carnet2.db`, version de schéma 4 (ajouts seulement depuis la 2 : u
 | `kv` | `cle` | Valeurs isolées : référence iCloud, dernière nuit, génération de session, interrupteurs de la 2.8 |
 | `attentes` | (groupe, information) | Une ligne par case cochée du tableau des attentes |
 | `exceptions` | (uid, information) | « Normal pour ce contact » |
-| `unions` | couple Treemich | Dernier état lu (mariage, divorce), réponse « pas de mariage ni PACS » |
-| `deces` | `uid` | Décès connus hors de la carte : lus dans Treemich, ou case cochée |
+| `unions` | couple de l'arbre | Dernier état lu (mariage, divorce), réponse « pas de mariage ni PACS » |
+| `deces` | `uid` | Décès connus hors de la carte : lus dans l'arbre (origine `arbre`), ou case cochée |
 | `automatiques` | `id` | Écritures faites par carnet tout seul, avec la valeur d'avant |
 | `logos_cherches` | `uid` | Dernière recherche de logo par fiche |
 | `logos_societes` | nom de société | Logo retenu pour une société |
-| `genres` | `uid` | Genre de la personne (femme, homme, autre), choisi dans carnet ou lu dans Treemich (2.22) |
+| `genres` | `uid` | Genre de la personne (femme, homme, autre), choisi dans carnet ou lu dans l'arbre (2.22) |
 
 **Relations.** Tout se rattache à `fiches.uid`. Aucune clé étrangère déclarée : la cohérence est tenue par le code (fusion, suppression).
 
@@ -322,7 +322,7 @@ Trois livraisons, décidées le 11/11/2026 après le passage au conseil. Chacune
 | 1 | Retirer les restes de la 1.3 : `sqlcipher3-wheels`, `app/reprise.py`, `CARNET_DB_KEY` | 80 tests du back verts ; l'appli démarre sur la base actuelle |
 | 2 | Versions exactes dans `frontend/package.json` | Interface compilée identique |
 | 3 | Annonce avant un traitement par lot : ce qui sera écrit, pour combien de fiches | Test d'interface ajouté (ajout, pas réécriture) |
-| 4 | Mode lecture seule (`CARNET_LECTURE_SEULE=oui`) : aucune écriture vers iCloud, Immich, Treemich ni Synology | Test du back : toute écriture est refusée et signalée |
+| 4 | Mode lecture seule (`CARNET_LECTURE_SEULE=oui`) : aucune écriture vers iCloud, Immich ni Synology (l'arbre n'est jamais écrit) | Test du back : toute écriture est refusée et signalée |
 | 5 | Mise en service, puis essai réel du retour à la 2.6.4 par `CARNET_VERSION` | L'appli revient et relit la même base |
 
 ### 2.7.0 — nouvel habillage seul
@@ -349,7 +349,7 @@ Faite le 11/11/2026, en cinq versions : 2.8.0 (le dossier `docs/2.8-dossier.md`)
 
 Faite le 11/11/2026 en une livraison, sans dossier ni conseil préalables (choix de Julien) : six onglets, À traiter en tuiles, Groupes, Connexion avec une icône par service (Vérifier, Synchroniser, interrupteur de nuit), Réglages allégés. Aucune table nouvelle ; les interrupteurs de nuit sont des clés de la table `kv`. Détail dans `CHANGELOG.md`.
 
-Reste à voir à l'usage : le calendrier des fêtes, l'écriture réelle dans Treemich, le logo glissé depuis un vrai navigateur.
+Reste à voir à l'usage : le calendrier des fêtes, le logo glissé depuis un vrai navigateur.
 
 **Retour arrière.** L'image de chaque version reste publiée : `CARNET_VERSION` dans Portainer suffit à revenir. Copie de `/state` avant chaque mise en service. Côté iCloud, carnet garde déjà une copie complète avant la première écriture de chaque jour et sait remettre une fiche comme dans la sauvegarde.
 

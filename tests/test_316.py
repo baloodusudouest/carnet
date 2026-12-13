@@ -1,7 +1,7 @@
-"""3.16 (Racines) : l'arbre lu dans Gramps Web, sous la même forme que Treemich, en lecture seule.
+"""3.16 (Racines) : l'arbre lu dans Gramps Web, en lecture seule (3.23 : seul lecteur de l'arbre).
 
 Faux Gramps écrit d'après les vraies formes (Racines app/bascule, gramps-web-api 3.27) : types en texte, dates en
-`dateval`, attribut « treemich » posé par la bascule. Arbre INVENTÉ (dépôt public).
+`dateval`, attribut « treemich » posé par la bascule (donnée de Gramps, gardée telle quelle). Arbre INVENTÉ (dépôt public).
 """
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import httpx
 import pytest
 
 from app import config
-from app.liens import ArbreFerme, GrampsArbre
+from app.liens import ErreurLien, GrampsArbre
 
 
-def personne(handle, prenom, nom, genre=2, treemich=None, immich=None, naissance=None, deces=None, autre=None):
+def personne(handle, prenom, nom, genre=2, ancien_id=None, immich=None, naissance=None, deces=None, autre=None):
     attributs = []
-    if treemich:
-        attributs.append({"_class": "Attribute", "type": "treemich", "value": treemich})
+    if ancien_id:                      # attribut de Gramps posé par la bascule de Racines (donnée, nom gardé)
+        attributs.append({"_class": "Attribute", "type": "treemich", "value": ancien_id})
     if immich:
         attributs.append({"_class": "Attribute", "type": "Immich", "value": immich})
     if autre:
@@ -38,15 +38,15 @@ def ev(handle, type_, dateval=(0, 0, 0)):
 
 
 PERSONNES = [
-    personne("h1", "Armand", "ORME", 1, treemich="t-armand", immich="im-1", naissance="n1"),
-    personne("h2", "Berthe", "ORME", 0, treemich="t-berthe", deces="d2"),
-    personne("h3", "Camille", "ORME", 0, treemich="t-camille", naissance="n3"),
-    personne("h4", "Denis", "ORME", 1, treemich="t-denis"),
-    personne("h10", "Sam", "IF", 2, treemich="t-sam"),
-    personne("h5", "Noé", "ORME", 3, treemich="t-noe", autre="OTHER"),
-    personne("h6", "Inès", "TILLEUL", 0, treemich="t-ines"),
-    personne("h7", "Jules", "CHARME", 1, treemich="t-jules"),
-    personne("h8", "Karim", "TILLEUL", 1, treemich="t-karim"),
+    personne("h1", "Armand", "ORME", 1, ancien_id="t-armand", immich="im-1", naissance="n1"),
+    personne("h2", "Berthe", "ORME", 0, ancien_id="t-berthe", deces="d2"),
+    personne("h3", "Camille", "ORME", 0, ancien_id="t-camille", naissance="n3"),
+    personne("h4", "Denis", "ORME", 1, ancien_id="t-denis"),
+    personne("h10", "Sam", "IF", 2, ancien_id="t-sam"),
+    personne("h5", "Noé", "ORME", 3, ancien_id="t-noe", autre="OTHER"),
+    personne("h6", "Inès", "TILLEUL", 0, ancien_id="t-ines"),
+    personne("h7", "Jules", "CHARME", 1, ancien_id="t-jules"),
+    personne("h8", "Karim", "TILLEUL", 1, ancien_id="t-karim"),
     personne("h9", "Lou", "ORME", 0),                       # ajoutée dans Gramps après la bascule : pas d'attribut
 ]
 EVENEMENTS = [ev("n1", "Birth", (2, 5, 1940)), ev("d2", "Death"), ev("n3", "Birth", (0, 9, 1966)),
@@ -89,7 +89,7 @@ def test_316_personnes_avec_les_anciens_identifiants(g):
     p = {x["id"]: x for x in arbre.personnes()}
     assert set(p) == {"t-armand", "t-berthe", "t-camille", "t-denis", "t-noe", "t-ines", "t-jules", "t-karim", "h9", "t-sam"}
     assert p["t-sam"]["genre"] == "UNKNOWN"
-    assert p["t-armand"] == {"id": "t-armand", "nom": "Armand ORME", "genre": "MALE", "immich": "im-1"}
+    assert p["t-armand"] == {"id": "t-armand", "nom": "Armand ORME", "genre": "MALE", "immich": "im-1", "poignee": "h1"}
     assert p["t-berthe"]["genre"] == "FEMALE" and p["t-noe"]["genre"] == "OTHER" and p["h9"]["genre"] == "FEMALE"
     assert p["t-denis"]["genre"] == "MALE" and p["t-ines"]["immich"] is None
 
@@ -129,33 +129,40 @@ def test_316_une_lecture_par_passage_et_jeton_renouvele(g):
 
 
 def test_316_jamais_d_ecriture(g):
+    """3.23 : le lecteur n'a plus aucune méthode d'écriture ; il ne fait que des GET (et la demande de jeton)."""
     arbre, faux = g
-    for geste in (lambda: arbre.maj_naissance("t-armand", "1940-01-01"), lambda: arbre.renommer("t-armand", "A", "B"),
-                  lambda: arbre.creer_couple("t-armand", "t-ines"), lambda: arbre.maj_genre("t-noe", "MALE"),
-                  lambda: arbre.maj_mariage("t-armand", "t-berthe", None), lambda: arbre.maj_deces("t-armand", None),
-                  lambda: arbre.importer_vignette("t-armand")):
-        with pytest.raises(ArbreFerme):
-            geste()
-    assert {m for m, _ in faux.appels} <= {"GET", "POST"}
-    assert [c for m, c in faux.appels if m == "POST"] == []
+    for geste in ("maj_naissance", "renommer", "creer_couple", "maj_genre", "maj_mariage", "maj_deces",
+                  "importer_vignette", "exporter_gedcom"):
+        assert not hasattr(arbre, geste)
+    arbre.personnes()
+    arbre.relations()
+    assert {m for m, c in faux.appels if c != "/api/token/"} == {"GET"}
 
 
 def test_316_configuration(monkeypatch):
+    """3.23 : CARNET_GRAMPS_URL (défaut http://grampsweb:5000), CARNET_GRAMPS_UTILISATEUR (défaut carnet),
+    CARNET_GRAMPS_PASSWORD ; sans mot de passe, l'arbre n'est pas configuré. Les anciennes variables ne sont plus lues."""
     monkeypatch.setenv("MAISON_PASSWORD", "mot-de-passe-assez-long")
-    monkeypatch.delenv("CARNET_ARBRE", raising=False)
-    assert config.charger().arbre == "treemich"
-    monkeypatch.setenv("CARNET_ARBRE", "gramps")
+    for nom in ("CARNET_GRAMPS_URL", "CARNET_GRAMPS_UTILISATEUR", "CARNET_GRAMPS_PASSWORD"):
+        monkeypatch.delenv(nom, raising=False)
+    cfg = config.charger()
+    assert (cfg.arbre_url, cfg.arbre_utilisateur, cfg.arbre_password) == ("http://grampsweb:5000", "", "")
     monkeypatch.setenv("CARNET_GRAMPS_PASSWORD", "secret")
     cfg = config.charger()
-    assert (cfg.arbre, cfg.treemich_url, cfg.treemich_email, cfg.treemich_password) == \
-        ("gramps", "http://grampsweb:5000", "carnet", "secret")
-    monkeypatch.delenv("CARNET_GRAMPS_PASSWORD")
-    assert config.charger().treemich_email == ""                       # pas de mot de passe : arbre non lu
+    assert (cfg.arbre_url, cfg.arbre_utilisateur, cfg.arbre_password) == ("http://grampsweb:5000", "carnet", "secret")
+    monkeypatch.setenv("CARNET_GRAMPS_URL", "http://gramps-essai:5000")
+    monkeypatch.setenv("CARNET_GRAMPS_UTILISATEUR", "lecteur")
+    cfg = config.charger()
+    assert (cfg.arbre_url, cfg.arbre_utilisateur) == ("http://gramps-essai:5000", "lecteur")
+    assert not {"arbre", "arbre_ecriture"} & set(config.Config.__dataclass_fields__)
 
 
-def test_316_carnet_choisit_le_lecteur(tmp_path):
+def test_316_carnet_lit_l_arbre_dans_gramps(tmp_path):
     from app.carnet import Carnet
     from .test_carnet import _config
-    c = Carnet(_config(tmp_path, arbre="gramps"), {"treemich": httpx.MockTransport(FauxGramps())})
-    assert isinstance(c.treemich(), GrampsArbre)
-    assert {p["id"] for p in c.treemich().personnes()} >= {"t-armand", "h9"}
+    c = Carnet(_config(tmp_path), {"arbre": httpx.MockTransport(FauxGramps())})
+    assert isinstance(c.arbre(), GrampsArbre)
+    assert {p["id"] for p in c.arbre().personnes()} >= {"t-armand", "h9"}
+    with pytest.raises(ErreurLien, match="CARNET_GRAMPS_PASSWORD"):
+        (tmp_path / "b").mkdir()
+        Carnet(_config(tmp_path / "b", arbre_utilisateur="", arbre_password=""), {}).arbre()

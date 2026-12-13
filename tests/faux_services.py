@@ -1,4 +1,4 @@
-"""Faux Immich, Treemich et Synology pour les tests (aucun accès réseau)."""
+"""Faux Immich, Gramps Web (l'arbre, en lecture) et Synology pour les tests (aucun accès réseau)."""
 from __future__ import annotations
 
 import io
@@ -81,93 +81,137 @@ class FauxImmich:
         return httpx.Response(404)
 
 
-class FauxTreemich:
+class FauxGramps:
+    """3.23 : l'arbre lu dans Gramps Web (gramps-web-api : /api/token/, /api/people/, /api/families/, /api/events/),
+    en LECTURE SEULE, avec le même petit monde que l'ancien faux arbre : Claire et Paul MARTIN (ancien identifiant
+    t-claire / t-paul en attribut de Gramps posé par la bascule de Racines, Immich im-claire / im-paul), leurs genres, naissances, leur
+    couple (mariage, divorce), les décès, et des personnes et liens en plus pour l'arbre de Sillage. Personnes inventées.
+
+    Les tests règlent l'arbre comme avant : `mariages`, `divorces` (clé = paire triée), `deces`, `genres`, `naissances`,
+    `type_lien` (SPOUSE_OF ou SIBLING_OF pour Claire et Paul), `couple`, `muet`, `autres` [{id, name, gender, immich}],
+    `autres_liens` [{fromPersonId, toPersonId, type, divorceDate?}]. Toute requête qui n'est pas une lecture (hors
+    demande de jeton) est notée dans `ecrits` : carnet ne doit jamais en faire."""
+
+    GENRES = {"FEMALE": 0, "MALE": 1, "UNKNOWN": 2}
+
     def __init__(self):
-        self.ecrits: list[tuple[str, object]] = []
+        self.ecrits: list[tuple[str, str]] = []
         self.mariages: dict[tuple[str, str], str] = {}     # (a, b) triés → date ; rangé sur le couple
         self.divorces: dict[tuple[str, str], str] = {}
         self.deces: dict[str, str] = {}
-        self.genres: dict[str, str] = {"t-claire": "FEMALE", "t-paul": "MALE"}     # 2.22
-        self.type_lien = "SPOUSE_OF"                       # 2.22 : SIBLING_OF pour des essais de fratrie
-        self.oublie = False                                # vrai : accepte l'écriture mais ne la garde pas
+        self.genres: dict[str, str] = {"t-claire": "FEMALE", "t-paul": "MALE"}
+        self.type_lien = "SPOUSE_OF"                       # SIBLING_OF pour des essais de fratrie
         self.muet = False                                  # vrai : ne répond plus (503)
-        self.couple = True                                 # 3.5 : faux = Claire et Paul ne sont pas en couple dans l'arbre
-        self.refuse_couple = False                         # 3.5 : vrai = la création du couple est refusée (400)
-        # 3.6 : personnes et liens en plus (arbre de Sillage), naissances et noms écrits
-        self.autres: list[dict] = []                       # [{id, name, gender, immich}]
-        self.autres_liens: list[dict] = []                 # [{fromPersonId, toPersonId, type}]
-        self.naissances: dict[str, str] = {}
-        self.noms: dict[str, dict] = {}
+        self.couple = True                                 # faux : Claire et Paul ne sont pas liés dans l'arbre
+        self.autres: list[dict] = []
+        self.autres_liens: list[dict] = []
+        self.naissances: dict[str, str] = {"t-claire": "1985-03-14", "t-paul": "1983-01-09"}
+        self.jetons = 0
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self)
 
+    # ------------------------------------------------------------ l'arbre, rangé comme Gramps
+
+    @staticmethod
+    def _dateval(date: str) -> list:
+        morceaux = [int(x) for x in (date or "").split("-") if x]
+        a, m, j = (morceaux + [0, 0, 0])[:3]
+        return [j, m, a, False]
+
+    def _monde(self) -> tuple[list, list, list]:
+        gens = [{"id": "t-claire", "name": "Claire MARTIN", "gender": self.genres.get("t-claire", "UNKNOWN"),
+                 "immich": "im-claire"},
+                {"id": "t-paul", "name": "Paul MARTIN", "gender": self.genres.get("t-paul", "UNKNOWN"), "immich": "im-paul"}]
+        gens += [{**a, "gender": self.genres.get(a["id"], a.get("gender", "UNKNOWN"))} for a in self.autres]
+        genre_de = {g["id"]: g["gender"] for g in gens}
+        evenements, personnes = [], []
+        for g in gens:
+            pid = g["id"]
+            prenom, _, nom = g["name"].partition(" ")
+            attributs = [{"_class": "Attribute", "type": "treemich", "value": pid}]
+            if g.get("immich"):
+                attributs.append({"_class": "Attribute", "type": "Immich", "value": g["immich"]})
+            code = self.GENRES.get(g["gender"], 3)
+            if code == 3:
+                attributs.append({"_class": "Attribute", "type": "genre treemich", "value": g["gender"]})
+            refs, p = [], {"handle": f"h-{pid}", "gender": code, "birth_ref_index": -1, "death_ref_index": -1,
+                           "primary_name": {"first_name": prenom, "surname_list": [{"surname": nom}]},
+                           "attribute_list": attributs}
+            if self.naissances.get(pid):
+                p["birth_ref_index"] = len(refs)
+                refs.append({"ref": f"n-{pid}"})
+                evenements.append({"handle": f"n-{pid}", "type": "Birth", "date": {"dateval": self._dateval(self.naissances[pid])}})
+            if pid in self.deces:
+                p["death_ref_index"] = len(refs)
+                refs.append({"ref": f"d-{pid}"})
+                evenements.append({"handle": f"d-{pid}", "type": "Death", "date": {"dateval": self._dateval(self.deces[pid])}})
+            p["event_ref_list"] = refs
+            personnes.append(p)
+        familles: dict = {}
+
+        def famille(parents: tuple, married: bool = False) -> dict:
+            cle = tuple(sorted(parents))
+            if cle not in familles:
+                peres = [x for x in cle if genre_de.get(x) != "FEMALE"]
+                meres = [x for x in cle if genre_de.get(x) == "FEMALE"]
+                ordre = (peres + meres) if len(cle) == 2 else list(cle)
+                pere = ordre[0] if ordre and (len(cle) == 2 or genre_de.get(ordre[0]) != "FEMALE") else None
+                mere = ordre[1] if len(cle) == 2 else (ordre[0] if ordre and pere is None else None)
+                familles[cle] = {"handle": f"f-{len(familles) + 1}", "father_handle": f"h-{pere}" if pere else None,
+                                 "mother_handle": f"h-{mere}" if mere else None, "type": "Unknown",
+                                 "child_ref_list": [], "event_ref_list": []}
+            if married:
+                familles[cle]["type"] = "Married"
+            return familles[cle]
+
+        def couple(a: str, b: str, divorce: str = "") -> None:
+            f = famille((a, b), married=True)
+            cle = tuple(sorted((a, b)))
+            if self.mariages.get(cle):
+                evenements.append({"handle": f"m-{f['handle']}", "type": "Marriage", "date": {"dateval": self._dateval(self.mariages[cle])}})
+                f["event_ref_list"].append({"ref": f"m-{f['handle']}"})
+            divorce = self.divorces.get(cle) or divorce
+            if divorce:
+                evenements.append({"handle": f"v-{f['handle']}", "type": "Divorce", "date": {"dateval": self._dateval(divorce)}})
+                f["event_ref_list"].append({"ref": f"v-{f['handle']}"})
+
+        if self.couple and self.type_lien == "SPOUSE_OF":
+            couple("t-claire", "t-paul")
+        elif self.couple:
+            f = {"handle": "f-fratrie", "father_handle": None, "mother_handle": None, "type": "Unknown",
+                 "child_ref_list": [{"ref": "h-t-claire"}, {"ref": "h-t-paul"}], "event_ref_list": []}
+            familles[("fratrie",)] = f
+        parents_de: dict[str, set] = {}
+        for l in self.autres_liens:
+            de, vers, t = l["fromPersonId"], l["toPersonId"], l["type"]
+            if t == "SPOUSE_OF":
+                couple(de, vers, (l.get("divorceDate") or "")[:10])
+            elif t in ("PARENT_OF", "CHILD_OF"):
+                parent, enfant = (de, vers) if t == "PARENT_OF" else (vers, de)
+                parents_de.setdefault(enfant, set()).add(parent)
+            elif t == "SIBLING_OF":
+                familles[("fratrie", de, vers)] = {"handle": f"f-s-{de}-{vers}", "father_handle": None, "mother_handle": None,
+                                                   "type": "Unknown", "child_ref_list": [{"ref": f"h-{de}"}, {"ref": f"h-{vers}"}],
+                                                   "event_ref_list": []}
+        for enfant, parents in parents_de.items():
+            famille(tuple(parents))["child_ref_list"].append({"ref": f"h-{enfant}"})
+        return personnes, list(familles.values()), evenements
+
     def __call__(self, r: httpx.Request) -> httpx.Response:
         chemin = r.url.path
-        if chemin == "/auth/login":
-            return httpx.Response(200, json={}, headers={"set-cookie": "s=1; Path=/"})
+        if chemin == "/api/token/" and r.method == "POST":
+            self.jetons += 1
+            return httpx.Response(200, json={"access_token": f"j{self.jetons}"})
+        if r.method != "GET":
+            self.ecrits.append((r.method, chemin))
+            return httpx.Response(405)
+        if r.headers.get("authorization") != f"Bearer j{self.jetons}":
+            return httpx.Response(401)
         if self.muet:
             return httpx.Response(503)
-        if r.method == "POST" and chemin.endswith("/thumbnail/import/immich"):
-            self.ecrits.append((chemin, None))
-            return httpx.Response(200, json={})
-        if r.method == "POST" and chemin.endswith("/relationships"):
-            corps = json.loads(r.content)
-            self.ecrits.append((chemin, corps))
-            if self.refuse_couple:
-                return httpx.Response(400, json={"message": "refusé"})
-            if corps.get("type") == "SPOUSE_OF" and not self.oublie:
-                self.couple = True
-            return httpx.Response(201, json={})
-        if r.method == "PATCH":
-            corps = json.loads(r.content)
-            self.ecrits.append((chemin, corps))
-            if not self.oublie:
-                if chemin.endswith("/relationships") and "marriageAnniversaryDate" in corps:
-                    cle = tuple(sorted((chemin.split("/")[2], corps["toPersonId"])))
-                    if corps["marriageAnniversaryDate"]:
-                        self.mariages[cle] = corps["marriageAnniversaryDate"]
-                    else:
-                        self.mariages.pop(cle, None)
-                elif "gender" in corps:
-                    self.genres[chemin.split("/")[2]] = corps["gender"]
-                elif "birthDate" in corps:
-                    self.naissances[chemin.split("/")[2]] = corps["birthDate"]
-                elif "givenName" in corps:
-                    self.noms[chemin.split("/")[2]] = corps
-                elif "deathDate" in corps:
-                    pid = chemin.split("/")[2]
-                    if corps["deathDate"]:
-                        self.deces[pid] = corps["deathDate"]
-                    else:
-                        self.deces.pop(pid, None)
-            return httpx.Response(200, json={})
-        if chemin == "/people":
-            return httpx.Response(200, json={"people": [
-                {"id": "t-claire", "name": "Claire MARTIN", "profile": {"gender": self.genres["t-claire"]},
-                 "externalIdentities": [{"provider": "IMMICH", "providerPersonId": "im-claire"}]},
-                {"id": "t-paul", "name": "Paul MARTIN", "profile": {"gender": self.genres["t-paul"]},
-                 "externalIdentities": [{"provider": "IMMICH", "providerPersonId": "im-paul"}]}] + [
-                {"id": a["id"], "name": a["name"], "profile": {"gender": a.get("gender", "UNKNOWN")},
-                 "externalIdentities": [{"provider": "IMMICH", "providerPersonId": a["immich"]}] if a.get("immich") else []}
-                for a in self.autres]})
-        if chemin == "/relationships":
-            cle = ("t-claire", "t-paul")
-            return httpx.Response(200, json={"relationships": ([
-                {"fromPersonId": "t-claire", "toPersonId": "t-paul", "type": self.type_lien,
-                 "marriageAnniversaryDate": self.mariages.get(cle), "divorceDate": self.divorces.get(cle)}]
-                if self.couple else []) + list(self.autres_liens), "nextCursor": None})
-        if chemin.endswith("/life-events"):
-            pid = chemin.split("/")[2]
-            naissance = {"eventType": "BIRTH", "year": 1985, "month": 3, "day": 14} if pid == "t-claire" \
-                else {"eventType": "BIRTH", "year": 1983, "month": 1, "day": 9}
-            if pid in self.naissances:
-                morceaux = [int(x) for x in self.naissances[pid].split("-")]
-                naissance = {"eventType": "BIRTH", "year": morceaux[0], "month": morceaux[1] if len(morceaux) > 1 else None,
-                             "day": morceaux[2] if len(morceaux) > 2 else None}
-            evenements = [naissance]
-            if pid in self.deces:
-                a, m, j = (int(x) for x in self.deces[pid].split("-"))
-                evenements.append({"eventType": "DEATH", "year": a, "month": m, "day": j})
-            return httpx.Response(200, json={"lifeEvents": evenements})
+        personnes, familles, evenements = self._monde()
+        donnees = {"/api/people/": personnes, "/api/families/": familles, "/api/events/": evenements}
+        if chemin in donnees:
+            return httpx.Response(200, json=donnees[chemin])
         return httpx.Response(404)

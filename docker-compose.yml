@@ -27,9 +27,10 @@ services:
       - ANNEAU_CLE=${ANNEAU_CLE:-}                         # contrat 3 : l'Anneau lit les fiches « Connexion » ; vide = porte fermée
       - MAISON_LECTURE_SEULE=${MAISON_LECTURE_SEULE:-}   # « oui » : aucune appli n'écrit ; CARNET_LECTURE_SEULE l'emporte si posée
       - CARNET_LECTURE_SEULE=${CARNET_LECTURE_SEULE:-}   # « oui » ou « non » : force carnet seul
-      - CARNET_ARBRE_ECRITURE=${CARNET_ARBRE_ECRITURE:-}   # 3.15 : vide = carnet ne fait que LIRE l'arbre (Racines l'écrit) ; « oui » = retour arrière
-      - CARNET_ARBRE=${CARNET_ARBRE:-}                     # 3.16 : vide = Treemich ; « gramps » = l'arbre lu dans Gramps Web (après la bascule)
-      - CARNET_GRAMPS_PASSWORD=${CARNET_GRAMPS_PASSWORD:-} # 3.16 : compte « carnet » (lecture) de Gramps Web
+      # 3.23 : l'arbre est lu dans Gramps Web (Racines), en lecture seule ; sans mot de passe, pas d'arbre
+      - CARNET_GRAMPS_URL=${CARNET_GRAMPS_URL:-http://grampsweb:5000}
+      - CARNET_GRAMPS_UTILISATEUR=${CARNET_GRAMPS_UTILISATEUR:-carnet}   # compte de lecture de Gramps Web
+      - CARNET_GRAMPS_PASSWORD=${CARNET_GRAMPS_PASSWORD:-}
       # 2.26 : heure de la nuit, émojis → groupes, carnet d'adresses Synology et vérification de son certificat
       # se règlent dans Réglages (fichier /state/reglages.json). Leurs anciennes variables (CARNET_VEILLE_HEURE,
       # CARNET_EMOJI_GROUPES, CARNET_SYNOLOGY_CARNET, CARNET_SYNOLOGY_VERIFIER_TLS) ne sont reprises qu'une fois,
@@ -39,8 +40,6 @@ services:
       - CARNET_SYNOLOGY_URL=${CARNET_SYNOLOGY_URL:-}
       - CARNET_SYNOLOGY_PASSWORD=${CARNET_SYNOLOGY_PASSWORD:-}
       - CARNET_IMMICH_CLE=${CARNET_IMMICH_CLE:-}
-      - CARNET_TREEMICH_EMAIL=${CARNET_TREEMICH_EMAIL:-}
-      - CARNET_TREEMICH_PASSWORD=${CARNET_TREEMICH_PASSWORD:-}
       - CARNET_HA_TOKEN=${CARNET_HA_TOKEN:-}       # jeton de Home Assistant (/ha/…), inchangé
       - CARNET_DB_KEY=${CARNET_DB_KEY:-}           # 2.28 : chiffrement de carnet2.db (vide : en clair)
       - CARNET_MILLESIME_URL=${CARNET_MILLESIME_URL:-http://millesime:8098}   # adresse de Millésime dans la stack

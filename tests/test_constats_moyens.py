@@ -1,5 +1,5 @@
-"""Constats moyens de l'audit du 17/11/2026 (M12 à M15) : écriture des dates vers Treemich une par une,
-routes async qui ne bloquent plus la boucle, /status réduit sans session, plafond de pixels des images reçues."""
+"""Constats moyens de l'audit du 17/11/2026 (M13 à M15 ; M12, écriture des dates dans l'arbre, retiré en 3.23 avec
+l'écriture elle-même) : routes async qui ne bloquent plus la boucle, /status réduit sans session, plafond de pixels des images reçues."""
 from __future__ import annotations
 
 import asyncio
@@ -8,41 +8,10 @@ import io
 import pytest
 from PIL import Image
 
-from app import famille, galerie
+from app import galerie
 from app.carnet import ErreurCarnet
 
-from .test_carnet import _relier_le_couple, c, services  # noqa: F401 — fixtures réutilisées
-
-
-# ================================================================ M12 : une date, une relecture
-
-def _deces(*cibles: str) -> list[dict]:
-    return [{"service": "treemich", "sujet": "deces", "cible": t, "uid": "", "avant": "", "apres": "2024-02-03",
-             "nom": f"Personne {t}", "texte": f"décès de {t}"} for t in cibles]
-
-
-def test_m12_treemich_qui_ne_garde_pas_arrete_a_la_premiere_date(c, services, monkeypatch):
-    tm = services["treemich"]
-    d = _relier_le_couple(c)
-    famille.regler(c, "famille", True)
-    monkeypatch.setattr(famille, "examiner", lambda c, d: {"actions": _deces("t-un", "t-deux", "t-trois")})
-    tm.oublie = True
-    bilan = {"ecrites": 0, "reportees": 0, "details": [], "treemich": 0}
-    famille.appliquer(c, d, bilan, 20, fetes_aussi=False)
-    envois = [e for e in tm.ecrits if "deathDate" in (e[1] or {})]
-    assert len(envois) == 1                                   # avant : les trois dates partaient avant la relecture
-    assert not famille.actif(c, "famille") and any("coupé" in x for x in bilan["details"])
-
-
-def test_m12_plafond_par_passage(c, services, monkeypatch):
-    tm = services["treemich"]
-    d = _relier_le_couple(c)
-    famille.regler(c, "famille", True)
-    monkeypatch.setattr(famille, "examiner", lambda c, d: {"actions": _deces("t-un", "t-deux", "t-trois")})
-    bilan = {"ecrites": 0, "reportees": 0, "details": [], "treemich": 0}
-    famille.appliquer(c, d, bilan, 2, fetes_aussi=False)
-    assert bilan["treemich"] == 2 and bilan["reportees"] == 1
-    assert set(tm.deces) == {"t-un", "t-deux"} and famille.actif(c, "famille")
+from .test_carnet import c, services  # noqa: F401 — fixtures réutilisées
 
 
 # ================================================================ M13 : rien de bloquant dans la boucle

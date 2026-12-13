@@ -13,12 +13,12 @@ from .test_carnet import _config, c, services  # noqa: F401 — fixtures réutil
 
 RACINE = Path(__file__).resolve().parent.parent
 CLE = "cle-anneau-de-test-1234567890"
-IDS = ['icloud', 'immich', 'treemich', 'synology-contacts', 'home-assistant', 'kit-urgence', 'millesime', 'bastide', 'racines', 'coffre-contacts', 'registre', 'nominatim']
+IDS = ['icloud', 'immich', 'arbre', 'synology-contacts', 'home-assistant', 'kit-urgence', 'millesime', 'bastide', 'racines', 'coffre-contacts', 'registre', 'nominatim']
 
 
 @pytest.fixture
 def client(c):
-    """carnet de test (faux iCloud, Immich, Treemich, Synology) servi par l'appli, sans session."""
+    """carnet de test (faux iCloud, Immich, Gramps, Synology) servi par l'appli, sans session."""
     main.ETAT["carnet"] = c
     try:
         with TestClient(main.app) as cl:
@@ -90,7 +90,7 @@ def test_propre_a_carnet_gestes_et_essais_legers(client, services):
     assert fiches["coffre-contacts"]["etat"] == "pas_relie"
     assert fiches["icloud"]["etat"] == "relie" and fiches["icloud"]["verifie_le"] is None
     avant = (list(services["icloud"].ecritures), list(services["synology"].ecritures))
-    for sid in ("icloud", "synology-contacts", "immich", "treemich"):
+    for sid in ("icloud", "synology-contacts", "immich", "arbre"):
         apres = client.post(f"/api/maison/services/{sid}/verifier").json()
         assert apres["verifie_le"] and apres["etat"] in ("repond", "ne_repond_pas"), apres
     assert client.post("/api/maison/services/icloud/verifier").json()["etat"] == "repond"

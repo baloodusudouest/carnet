@@ -34,8 +34,8 @@
   async function defaire(x) {
     attente = true
     try {
-      await api.post(`/api/automatique/defaire/${x.id}`)
-      dire('Défait.')
+      const r = await api.post(`/api/automatique/defaire/${x.id}`)
+      dire(r?.message || 'Défait.')
       auto = await api.get('/api/automatique'); rafraichirContacts()
     } catch (err) { erreur(err) } finally { attente = false }
   }
@@ -49,7 +49,7 @@
   const NOMS = {
     veille_heure: 'Heure de la nuit', emoji_groupes: 'Émojis → groupes', synology_carnet: 'Carnet d\'adresses Synology',
     synology_verifier_tls: 'Vérifier le certificat de Synology', auto_fetes: 'Nuit : écrire les fêtes (iCloud)',
-    auto_famille: 'Nuit : mariages et décès (Treemich)', nuit_immich: 'Nuit : Immich', nuit_synology: 'Nuit : copie Synology',
+    auto_famille: 'Nuit : mariages et décès de l\'arbre (Racines)', nuit_immich: 'Nuit : Immich', nuit_synology: 'Nuit : copie Synology',
     nuit_kit: 'Nuit : kit d\'urgence',
     nuit_contacts: 'Nuit : coffre Contacts',
     ma_fiche: 'Ma fiche',
@@ -111,7 +111,7 @@
   }
 
   async function deconnecter() { await api.post('/api/deconnexion'); etat.connecte = false }
-  const SERVICES_ECRITS = { icloud: 'iCloud', treemich: 'Treemich', immich: 'Immich' }
+  const SERVICES_ECRITS = { icloud: 'iCloud', arbre: 'arbre (avant la 3.15)', immich: 'Immich' }
   onMount(() => { charger(); chargerReglages(); if (!etat.contacts) rafraichirContacts().catch(() => {}) })
 </script>
 
@@ -213,7 +213,7 @@
 
     <div class="feuille bloc">
       <h2 class="titre">Analyse globale</h2>
-      <p class="discret">Relit Immich et Treemich, recalcule doublons, manques et rapprochements des réseaux. Elle n'écrit rien dans iCloud.
+      <p class="discret">Relit Immich et l'arbre, recalcule doublons, manques et rapprochements des réseaux. Elle n'écrit rien dans iCloud.
         {e.statut.completude.validees} fiche(s) validée(s), {e.statut.completude.a_revoir} à revoir.</p>
       <div class="boutons">
         <BoutonAnneau icone="analyse" libelle="Relancer l'analyse globale" enCours="Analyse en cours…" {...de('analyse')}
@@ -242,7 +242,8 @@
           {#each auto.journal as x (x.id)}
             <li class:defaite={x.defaite}>
               <span><span class="discret">{jour(x.le)} · {SERVICES_ECRITS[x.service] || x.service}</span> {x.nom} — {x.texte}{x.defaite ? ' (défait)' : ''}</span>
-              {#if !x.defaite}<button class="bouton petit" disabled={attente} onclick={() => defaire(x)}>Défaire</button>{/if}
+              {#if x.defaisable}<button class="bouton petit" disabled={attente} onclick={() => defaire(x)}>Défaire</button>
+              {:else if !x.defaite}<span class="discret petit">Se corrige dans Racines.</span>{/if}
             </li>
           {/each}
         </ul>

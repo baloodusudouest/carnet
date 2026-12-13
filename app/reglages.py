@@ -37,7 +37,7 @@ APPLI = {
 # Interrupteurs de la nuit déjà réglables dans l'appli (Connexion), gardés dans la table kv
 INTERRUPTEURS = {
     "auto_fetes": ("famille", "fetes"),         # iCloud : écrire les fêtes
-    "auto_famille": ("famille", "famille"),     # Treemich : accorder mariages et décès
+    "auto_famille": ("famille", "famille"),     # Racines : mariages et décès de l'arbre écrits dans iCloud
     "nuit_immich": ("connexion", "immich"),
     "nuit_synology": ("connexion", "synology"),
     "nuit_kit": ("connexion", "kit"),
@@ -46,7 +46,7 @@ INTERRUPTEURS = {
 
 # Clés qui ne sortent jamais de carnet, même si un jour elles entraient dans les réglages :
 # adresses de la stack et forçage de lecture seule (ce sont des variables, pas des réglages d'usage).
-EXCLUS = ("icloud_url", "synology_url", "immich_url", "treemich_url", "kit_url", "millesime_url",
+EXCLUS = ("icloud_url", "synology_url", "immich_url", "arbre_url", "kit_url", "millesime_url",
           "linkedin_redirect", "lecture_seule")
 
 HEURE = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")

@@ -1,11 +1,11 @@
-"""3.5 : conjoint et couple dans Treemich, raison d'un blocage sur la fiche, point « Conjoint manquant dans Treemich » ;
+"""3.5 : conjoint nommé sur la fiche (3.23 : le couple de l'arbre se crée dans Racines, plus de raisons ni de point) ;
 alimentation vers et depuis Home Assistant (listes, note d'hôte, ajouts et retraits, renvoi sans doublon) ; séjours
 envoyés par Home Assistant ; suppression d'un mot du livre d'or. Fiches d'essai inventées (Claire et Paul MARTIN)."""
 from __future__ import annotations
 
 import pytest
 
-from app import actions, alimentation, coffre, famille, journaux, liaisons, personnes, traiter
+from app import alimentation, coffre, famille, journaux, liaisons, personnes, traiter
 from app.carnet import ErreurCarnet
 
 from .test_228 import c  # noqa: F401 — fixture réutilisée (coffre Contacts compris)
@@ -22,100 +22,52 @@ def _client(c):
     return TestClient(main.app)
 
 
-# ================================================================ conjoint, couple, raisons
+# ================================================================ conjoint (3.23 : le couple de l'arbre, dans Racines)
 
-def test_conjoint_nomme_et_raison_sans_conjoint(c, services):  # noqa: F811
-    tm = services["treemich"]
+def test_conjoint_nomme_sans_point_vers_l_arbre(c, services):  # noqa: F811
+    tm = services["arbre"]
     tm.couple = False
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010", noms_associes=[])     # la fiche d'essai nomme Paul : retiré
     liaisons.donnees(c, rafraichir=True)
     assert famille.conjoint_nomme(c, "AAAA-1111") is None
-    raisons = famille.raisons_de(c, "AAAA-1111")
-    assert any("aucun conjoint n'est choisi" in r for r in raisons)
-    # Le point « Conjoint manquant dans Treemich » existe, sans création possible
-    p = [x for x in traiter.liste(c) if x["motif"] == "conjoint_treemich"]
-    assert len(p) == 1 and p[0]["tuile"] == "treemich" and p[0]["donnees"]["possible"] is False
-    # Conjoint nommé sur la fiche, mais pas relié à l'arbre
     _ecrire_champ(c, "AAAA-1111", noms_associes=[{"valeur": "Paul MARTIN", "type": "conjoint"}])
     assert famille.conjoint_nomme(c, "AAAA-1111") == "DDDD-4444"
-    assert any("n'est pas relié" in r for r in famille.raisons_de(c, "AAAA-1111"))
-    # Relié : le point propose de créer le couple
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
     liaisons.donnees(c, rafraichir=True)
-    p = [x for x in traiter.liste(c) if x["motif"] == "conjoint_treemich"]
-    assert len(p) == 1 and p[0]["donnees"]["possible"] is True and p[0]["donnees"]["conjoint_uid"] == "DDDD-4444"
-    assert any("Créer le couple" in r for r in famille.raisons_de(c, "AAAA-1111"))
-
-
-def test_creer_couple_depuis_a_traiter_puis_date_accordee(c, services):  # noqa: F811
-    tm = services["treemich"]
-    tm.couple = False
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    f = c.fiche("AAAA-1111")
-    _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010",
-                  noms_associes=(f.get("noms_associes") or []) + [{"valeur": "Paul MARTIN", "type": "conjoint"}])
-    liaisons.donnees(c, rafraichir=True)
-    p = next(x for x in traiter.liste(c) if x["motif"] == "conjoint_treemich")
-    res = actions.repondre(c, p["id"], "creer", None)
-    assert res["cree"] is True and "créé dans Treemich" in res["message"]
-    assert tm.couple is True and tm.mariages == {("t-claire", "t-paul"): "2010-06-12"}
-    assert any(chemin.endswith("/relationships") and corps.get("type") == "SPOUSE_OF" for chemin, corps in tm.ecrits)
-    # La carte de Paul reçoit la date (iCloud) ; le point a disparu
-    assert c.fiche("DDDD-4444")["mariage"] == "2010-06-12"
-    assert not [x for x in traiter.liste(c) if x["motif"] == "conjoint_treemich"]
-    # Deuxième fois : le couple existe déjà, rien n'est recréé
-    assert famille.creer_couple(c, "AAAA-1111", "DDDD-4444")["cree"] is False
-
-
-def test_creer_couple_refuse_ou_oublie_par_treemich(c, services):  # noqa: F811
-    tm = services["treemich"]
-    tm.couple = False
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    tm.refuse_couple = True
-    with pytest.raises(ErreurCarnet, match="refusé de créer le couple"):
-        famille.creer_couple(c, "AAAA-1111", "DDDD-4444")
-    tm.refuse_couple, tm.oublie = False, True
-    with pytest.raises(ErreurCarnet, match="n'a pas gardé le couple"):
-        famille.creer_couple(c, "AAAA-1111", "DDDD-4444")
-    # Une fiche non reliée : jamais de personne créée dans Treemich
-    tm.oublie = False
-    liaisons.delier(c, "DDDD-4444", "treemich")
-    nb = len(tm.ecrits)
-    with pytest.raises(ErreurCarnet, match="carnet n'y crée jamais de personne"):
-        famille.creer_couple(c, "AAAA-1111", "DDDD-4444")
-    assert len(tm.ecrits) == nb
+    # 3.23 : plus de point « Conjoint manquant » (le couple se crée dans Racines), rien d'écrit dans l'arbre
+    assert not [x for x in traiter.liste(c) if x["motif"].startswith("conjoint")]
+    assert not hasattr(famille, "creer_couple") and not hasattr(famille, "raisons_de")
+    assert tm.ecrits == []
 
 
 def test_lier_conjoint_ecrit_les_deux_cartes(c, services):  # noqa: F811
-    tm = services["treemich"]
+    tm = services["arbre"]
     tm.couple = False
     _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010", noms_associes=[])
     res = famille.lier_conjoint(c, "AAAA-1111", "DDDD-4444")
     noms = lambda u: [(n["valeur"].casefold(), n["type"]) for n in c.fiche(u).get("noms_associes") or []]  # noqa: E731
     assert ("paul martin", "conjoint") in noms("AAAA-1111") and ("claire martin", "conjoint") in noms("DDDD-4444")
-    assert "Rien dans Treemich" in res["message"] and not tm.ecrits
+    assert "se corrige dans Racines" in res["message"] and not tm.ecrits
     # Une deuxième fois : rien n'est réécrit
     assert "carte(s) iCloud" not in famille.lier_conjoint(c, "AAAA-1111", "DDDD-4444")["message"]
 
 
-def test_api_fiche_dit_la_raison_et_le_conjoint(c, services):  # noqa: F811
-    services["treemich"].couple = False
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+def test_api_fiche_donne_le_conjoint_et_dit_racines(c, services):  # noqa: F811
+    services["arbre"].couple = False
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     _ecrire_champ(c, "AAAA-1111", noms_associes=[])
     liaisons.donnees(c, rafraichir=True)
     with _client(c) as client:
         from app import main
         main.ETAT["sessions"].connecte = lambda cookies: True
         f = client.get("/api/contacts/AAAA-1111").json()
-        assert f["famille"] == {"raisons": [], "conjoint": None}
+        assert f["famille"] == {"conjoint": None}
         f["fiche"]["mariage"] = "12/06/2010"
         apercu = client.post("/api/contacts/AAAA-1111/apercu", json={"fiche": f["fiche"]}).json()
         r = client.put("/api/contacts/AAAA-1111", json={"fiche": apercu["fiche"], "etag": f["etag"]}).json()
-        assert any("aucun conjoint" in x for x in r["raisons"])
-        assert any("aucun conjoint" in x for x in client.get("/api/contacts/AAAA-1111").json()["famille"]["raisons"])
+        assert "Racines" in r["famille"] and "raisons" not in r
+    assert services["arbre"].ecrits == []
 
 
 # ================================================================ alimentation et Home Assistant

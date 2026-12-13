@@ -1,7 +1,7 @@
 """Erreurs communes, et garde du mode lecture seule.
 
 Mode lecture seule (MAISON_LECTURE_SEULE=oui, ou CARNET_LECTURE_SEULE=oui qui l'emporte, dans la stack) : carnet lit tout, calcule tout,
-mais n'écrit dans aucun service extérieur (iCloud, Immich, Treemich, Synology Contacts, kit
+mais n'écrit dans aucun service extérieur (iCloud, Immich, Synology Contacts, kit
 d'urgence). Sert à essayer une nouvelle version sans risque. La garde est posée deux fois :
 à l'entrée des opérations (message clair avant tout travail) et dans les accès réseau
 eux-mêmes (rien ne passe, même par un chemin oublié).
@@ -22,15 +22,9 @@ class Occupe(ErreurCarnet):
     """Une autre écriture est en cours."""
 
 
-ARBRE_EN_LECTURE = ("carnet ne modifie plus l'arbre (3.15) : la correction se fera dans Racines. "
-                    "Retour arrière seulement : CARNET_ARBRE_ECRITURE=oui dans la stack.")
-
-
-class ArbreEnLecture(ErreurCarnet):
-    """3.15 : carnet ne fait plus que lire l'arbre."""
-
-    def __init__(self):
-        super().__init__(ARBRE_EN_LECTURE)
+# 3.23 : carnet ne fait que lire l'arbre (Gramps Web) ; un geste resté d'avant (ancien point, ancienne écriture
+# automatique) répond ce texte au lieu d'une erreur.
+DANS_RACINES = "Se corrige dans Racines."
 
 
 class LectureSeule(ErreurCarnet):

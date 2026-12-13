@@ -1,7 +1,7 @@
 """La nuit (heure réglée dans Réglages, 03:00 par défaut), sous un seul verrou :
 
 1. lecture complète d'iCloud (arrêt si elle est incomplète ou si trop de fiches disparaissent) ;
-2. relecture d'Immich et de Treemich, liaisons sûres ;
+2. relecture d'Immich et de l'arbre (Gramps Web), liaisons sûres ;
 3. sauvegarde, puis au plus 20 écritures sûres : photo d'une fiche liée qui n'en a pas, date
    de naissance manquante connue sans conflit, nouveau poste ou société LinkedIn quand la fiche
    portait l'ancien ; jamais de suppression ; une carte changée sur l'iPhone n'est pas écrasée ;
@@ -69,7 +69,7 @@ def _suite_de_nuit(c: Carnet, lecture: dict, bilan: dict) -> None:
     if lecture.get("reference"):
         bilan["details"].append("Première lecture : référence enregistrée, rien n'est écrit cette fois.")
     else:
-        c.tache.update(message="Immich et Treemich…", progression=0.4)
+        c.tache.update(message="Immich et l'arbre…", progression=0.4)
         d = liaisons.donnees(c, rafraichir=True)
         for e in d["erreurs"]:
             bilan["details"].append(e)
@@ -77,9 +77,9 @@ def _suite_de_nuit(c: Carnet, lecture: dict, bilan: dict) -> None:
         if connexion.nuit_active(c, "immich"):
             for s in liaisons.sures(c, d):
                 liaisons.lier(c, s["uid"], "immich", s["immich"], statut="auto")
-                if s.get("treemich"):
+                if s.get("arbre"):
                     try:
-                        liaisons.lier(c, s["uid"], "treemich", s["treemich"], statut="auto")
+                        liaisons.lier(c, s["uid"], "arbre", s["arbre"], statut="auto")
                     except ErreurCarnet:
                         pass
                 bilan["liaisons"] += 1
@@ -90,9 +90,6 @@ def _suite_de_nuit(c: Carnet, lecture: dict, bilan: dict) -> None:
         # 2.8 : fêtes et dates de famille, seulement si leur interrupteur est allumé (Réglages)
         from . import famille
         famille.appliquer(c, d, bilan, PLAFOND)
-        if famille.actif(c, "famille"):
-            from . import genres
-            genres.synchroniser(c, d, bilan)   # 2.22 : genres choisis dans carnet, inconnus de l'arbre
     from . import connexion
     if connexion.nuit_active(c, "synology"):
         c.tache.update(message="Synology Contacts…", progression=0.85)

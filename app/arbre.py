@@ -1,12 +1,11 @@
 """3.6 : l'arbre de famille pour Sillage (vue 3D), et les propositions des invités.
 
-- `graphe` : toutes les personnes de Treemich et leurs liens (parent, conjoint, fratrie), tels que carnet les garde
-  déjà en mémoire (`liaisons.donnees`). Les dates ne sont connues que des personnes reliées à une fiche (Treemich
-  limite les appels : rien de plus n'est lu). La case « jamais aux invités » est gardée ici (table `arbre_masques`).
-  Lecture seule.
+- `graphe` : toutes les personnes de l'arbre (Gramps Web, Racines) et leurs liens (parent, conjoint, fratrie), tels que
+  carnet les garde déjà en mémoire (`liaisons.donnees`). Les dates ne sont données que pour les personnes reliées à une
+  fiche. La case « jamais aux invités » est gardée ici (table `arbre_masques`). Lecture seule.
 - `recevoir` : une proposition d'un invité de Sillage devient un point « Proposition d'invité » d'« À traiter ».
-- `accepter` : après validation de Julien, seules les dates (naissance, décès, mariage) et les noms s'écrivent dans
-  Treemich, une à la fois, relues. Une personne ou un lien proposé ne s'écrit jamais : c'est à faire dans Treemich.
+- `accepter` : 3.23, carnet n'écrit plus rien dans l'arbre : la proposition reste en file et se corrige dans Racines
+  (« C'est fait » la retire une fois corrigée).
 """
 from __future__ import annotations
 
@@ -37,18 +36,18 @@ class PropositionRefusee(ErreurCarnet):
 # ================================================================ l'arbre
 
 def masques(c: Carnet) -> set[str]:
-    return {l["treemich"] for l in c.base.tous("SELECT treemich FROM arbre_masques")}
+    return {l["arbre"] for l in c.base.tous("SELECT arbre FROM arbre_masques")}
 
 
 def masquer(c: Carnet, tid: str, masque: bool) -> dict:
-    """Case « jamais aux invités » d'une personne de l'arbre (identifiant Treemich)."""
+    """Case « jamais aux invités » d'une personne de l'arbre (identifiant dans l'arbre)."""
     if not tid or len(tid) > 100:
         raise ErreurCarnet("Personne de l'arbre inconnue.")
     if masque:
-        c.base.executer("INSERT OR REPLACE INTO arbre_masques(treemich, le) VALUES (?, ?)", (tid, iso(maintenant())))
+        c.base.executer("INSERT OR REPLACE INTO arbre_masques(arbre, le) VALUES (?, ?)", (tid, iso(maintenant())))
     else:
-        c.base.executer("DELETE FROM arbre_masques WHERE treemich = ?", (tid,))
-    return {"treemich": tid, "masque": masque}
+        c.base.executer("DELETE FROM arbre_masques WHERE arbre = ?", (tid,))
+    return {"arbre": tid, "masque": masque}
 
 
 def _date_fiche(texte: str) -> str:
@@ -84,33 +83,33 @@ def _liens(relations: list[dict], ids: set[str], couples: dict[tuple[str, str], 
 
 
 def graphe(c: Carnet) -> dict:
-    """{contrat, ok, genere_le, personnes, liens}. `ok` faux : Treemich n'a pas encore été lu (ou n'a pas répondu
+    """{contrat, ok, genere_le, personnes, liens}. `ok` faux : l'arbre n'a pas encore été lu (ou n'a pas répondu
     en entier) ; les listes sont alors celles de la dernière lecture, éventuellement vides."""
     from . import attentes, famille, genres, liaisons, personnes as P
     d = liaisons.donnees(c)
     fiches = c.fiches()
-    reliees = {v["treemich"]: u for u, v in c.liaisons().items() if v.get("treemich")}
+    reliees = {v["arbre"]: u for u, v in c.liaisons().items() if v.get("arbre")}
     ids_maison = P.ids(c)
     morts = attentes.decedes(c)
-    g = genres.par_treemich(c, d)
+    g = genres.par_arbre(c, d)
     caches = masques(c)
     couples = {(x["a"], x["b"]): x for x in famille.couples(d)}
     gens = []
-    for p in d.get("treemich") or []:
+    for p in d.get("arbre") or []:
         tid = p["id"]
         uid = reliees.get(tid) if reliees.get(tid) in fiches else None
         naissance = _date_fiche(fiches[uid].get("anniversaire")) if uid else ""
-        naissance = naissance or (d.get("naissances_treemich") or {}).get(tid, "")
+        naissance = naissance or (d.get("naissances_arbre") or {}).get(tid, "")
         deces = ""
         if uid and uid in morts:
             deces = morts[uid] or "inconnue"
-        deces = deces or (d.get("deces_treemich") or {}).get(tid, "")
+        deces = deces or (d.get("deces_arbre") or {}).get(tid, "")
         gens.append({"id": tid, "nom": p.get("nom") or "", "genre": g.get(tid) or _GENRES.get(p.get("genre"), ""),
                      "immich": p.get("immich") or None, "naissance": naissance, "deces": deces,
                      "decede": bool(deces), "fiche": bool(uid), "carnet_uid": uid,
                      "personne_id": ids_maison.get(uid) if uid else None, "masque_invites": tid in caches})
     ids = {x["id"] for x in gens}
-    return {"contrat": CONTRAT, "ok": bool(famille._treemich_parle(d)), "genere_le": d.get("le") or iso(maintenant()),
+    return {"contrat": CONTRAT, "ok": bool(famille._arbre_parle(d)), "genere_le": d.get("le") or iso(maintenant()),
             "personnes": gens, "liens": _liens(d.get("relations") or [], ids, couples)}
 
 
@@ -121,7 +120,7 @@ def _texte(v, longueur: int = 120) -> str:
 
 
 def recevoir(c: Carnet, corps: dict) -> dict:
-    """Une proposition venue de Sillage (jeton commun). Corps : {id, personne (id Treemich), nom (de la personne,
+    """Une proposition venue de Sillage (jeton commun). Corps : {id, personne (id dans l'arbre), nom (de la personne,
     pour l'affichage), type, champ, valeur, autre, autre_nom, lien, mot, invites: [prénoms], sejour: {du, au}}.
     Idempotent sur `id`. Rien n'est écrit hors de carnet."""
     from . import traiter
@@ -156,7 +155,7 @@ def recevoir(c: Carnet, corps: dict) -> dict:
     attente = c.base.un("SELECT COUNT(*) AS n FROM a_traiter WHERE motif = ?", (MOTIF,))
     if attente and attente["n"] >= EN_ATTENTE_MAX:
         raise PropositionRefusee("Trop de propositions en attente : réessayez plus tard.")
-    reliees = {v["treemich"]: u for u, v in c.liaisons().items() if v.get("treemich")}
+    reliees = {v["arbre"]: u for u, v in c.liaisons().items() if v.get("arbre")}
     sejour = corps.get("sejour") if isinstance(corps.get("sejour"), dict) else {}
     donnees = {"personne": tid, "nom": _texte(corps.get("nom"), 120), "type": type_, "champ": champ,
                "valeur": valeur, "autre": _texte(corps.get("autre"), 100) or None,
@@ -171,52 +170,8 @@ def recevoir(c: Carnet, corps: dict) -> dict:
     return {"ok": True, "deja": False}
 
 
-def _relire(c: Carnet, tid: str) -> dict:
-    return c.treemich().evenements(tid)
-
-
 def accepter(c: Carnet, p: dict, valeur=None) -> dict:
-    """Écrit une date ou un nom proposé dans Treemich, après validation de Julien (valeur éventuellement corrigée
-    par lui). Une date est relue juste après ; un écart arrête tout et le point reste."""
-    from . import liaisons, traiter
-    d = p["donnees"]
-    if d["type"] not in ("date", "nom"):
-        raise ErreurCarnet("Un lien ou une personne se crée dans Treemich : fais-le, puis « C'est fait ».")
-    c.exiger_arbre()             # 3.15 : la proposition reste en file ; Racines la reprendra
-    c.exiger_ecriture("Treemich")
-    tm = c.treemich()
-    tid = d["personne"]
-    if d["type"] == "date":
-        date = (valeur if isinstance(valeur, str) else d["valeur"]).strip()
-        if not _DATE.match(date):
-            raise ErreurCarnet("Date attendue : AAAA, AAAA-MM ou AAAA-MM-JJ.")
-        if d["champ"] == "naissance":
-            tm.maj_naissance(tid, date)
-            lu = _relire(c, tid)["naissance"]
-        elif d["champ"] == "deces":
-            tm.maj_deces(tid, date)
-            lu = _relire(c, tid)["deces"]
-        else:
-            if not d.get("autre"):
-                raise ErreurCarnet("Le conjoint n'est pas indiqué : écris la date dans Treemich.")
-            couple = {tuple(sorted((r["de"], r["vers"]))): r for r in tm.relations() if r["type"] == "SPOUSE_OF"}
-            cle = tuple(sorted((tid, d["autre"])))
-            if cle not in couple:
-                raise ErreurCarnet("Ce couple n'existe pas dans Treemich : crée-le d'abord.")
-            tm.maj_mariage(tid, d["autre"], date)
-            lu = {tuple(sorted((r["de"], r["vers"]))): r for r in tm.relations()
-                  if r["type"] == "SPOUSE_OF"}.get(cle, {}).get("mariage", "")
-        if lu[:len(date)] != date:
-            raise ErreurCarnet("Treemich n'a pas gardé la date : rien n'est changé, le point reste.")
-        message = "Date écrite dans Treemich."
-    else:
-        v = valeur if isinstance(valeur, dict) else {}
-        prenom, nom = _texte(v.get("prenom"), 80), _texte(v.get("nom"), 80)
-        if not (prenom or nom):
-            raise ErreurCarnet("Donne le prénom et le nom tels qu'ils doivent être écrits.")
-        tm.renommer(tid, prenom, nom)
-        message = "Nom écrit dans Treemich."
-    traiter.retirer(c, MOTIF, p["cle"])
-    liaisons.donnees(c, rafraichir=True)
-    log.info("Proposition d'invité acceptée (%s)", d["type"])
-    return {"ok": True, "message": message}
+    """3.23 : carnet n'écrit plus rien dans l'arbre. La proposition reste en file (Racines la reprend) ; « C'est fait »
+    la retire une fois corrigée dans Racines. Répond sans erreur pour un écran resté d'avant."""
+    from .garde import DANS_RACINES
+    return {"ok": True, "message": DANS_RACINES}

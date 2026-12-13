@@ -8,11 +8,10 @@ Répond à ce dont la conception de la 2.8.0 dépend :
      conjoint), combien de contacts par groupe.
   B. La taille de la future famille « Manques », avec le tableau de départ des attentes par groupe.
   C. Les prénoms : combien sont composés ou multiples (pour le calcul des fêtes).
-  D. Treemich : quels types d'évènements de vie et de relations existent, un mariage porte-t-il
-     une date, et l'interface de Treemich annonce-t-elle de quoi en écrire un.
+  (3.23 : la partie D, qui sondait l'ancienne appli d'arbre, est retirée avec elle.)
 
-Rien n'est écrit : ni dans la base (lue sur une copie), ni dans iCloud (jamais contacté), ni dans Treemich (lectures
-seulement, client verrouillé en lecture seule). Le rapport ne contient que des nombres, des noms
+Rien n'est écrit : ni dans la base (lue sur une copie), ni dans iCloud (jamais contacté). Le rapport ne contient que
+des nombres, des noms
 de propriétés techniques et des noms de groupes.
 """
 from __future__ import annotations
@@ -31,13 +30,12 @@ from pathlib import Path
 
 from .base import connecter
 from .config import charger
-from .liens import ErreurLien, Treemich
 
 __version__ = "1"
 
 # Tableau de départ décidé au grill du 11/11/2026 (version allégée)
 ATTENTES = {
-    "Famille": ["telephone", "jour", "annee", "photo", "immich", "treemich", "liens"],
+    "Famille": ["telephone", "jour", "annee", "photo", "immich", "arbre", "liens"],
     "Amis": ["telephone", "jour", "photo", "immich"],
     "Jardin secret": ["telephone", "photo"],
     "Collègues": ["telephone", "photo", "societe"],
@@ -46,7 +44,7 @@ ATTENTES = {
     "Urgence": ["telephone"],
 }
 LIBELLES = {"telephone": "Sans téléphone", "jour": "Sans jour de naissance", "annee": "Sans année de naissance",
-            "photo": "Sans photo ni logo", "immich": "Sans Immich", "treemich": "Sans Treemich",
+            "photo": "Sans photo ni logo", "immich": "Sans Immich", "arbre": "Pas dans l'arbre",
             "liens": "Sans liens familiaux", "societe": "Sans société ni fonction"}
 FAMILIAUX = {"conjoint", "partenaire", "mère", "père", "parent", "enfant", "frère", "sœur", "frère ou sœur"}
 LIBELLES_APPLE = re.compile(r"^_\$!<(.+)>!\$_$")
@@ -105,7 +103,7 @@ def manques_de(fiche: dict, photo: bool, liens: set) -> dict[str, bool]:
         "annee": len(a) != 10 or a.startswith("1900"),
         "photo": not photo,
         "immich": "immich" not in liens,
-        "treemich": "treemich" not in liens,
+        "arbre": "arbre" not in liens,
         "liens": not any((n.get("type") or "") in FAMILIAUX for n in fiche.get("noms_associes") or []),
         "societe": not (fiche.get("societe") or fiche.get("fonction")),
     }
@@ -180,62 +178,13 @@ def sonder_base(chemin) -> dict:
             "liees": Counter(s for x in liens.values() for s in x)}
 
 
-# ----------------------------------------------------------------- D : Treemich (lectures seulement)
-
-def sonder_treemich(tm: Treemich, limite: int = 600) -> dict:
-    tm.lecture_seule = True
-    personnes = tm.personnes()
-    relations = tm._get("/relationships", limit=2000).get("relationships", [])
-    types_relations = Counter(r.get("type") for r in relations)
-    cles_relations = Counter(k for r in relations for k, v in r.items() if v not in (None, "", [], {}))
-    couples = {frozenset((r.get("fromPersonId"), r.get("toPersonId"))) for r in relations
-               if "SPOUSE" in (r.get("type") or "") or "PARTNER" in (r.get("type") or "")}
-    types_evenements, cles_evenements = Counter(), {}
-    avec_date = Counter()
-    personnes_mariage = set()
-    lues = 0
-    for i, p in enumerate(personnes[:limite], 1):
-        for e in tm._get(f"/people/{p['id']}/life-events").get("lifeEvents", []):
-            t = e.get("eventType") or "(sans type)"
-            types_evenements[t] += 1
-            cles_evenements.setdefault(t, Counter()).update(k for k, v in e.items() if v not in (None, "", [], {}))
-            avec_date[t] += bool(e.get("year"))
-            if "MARR" in t or "WEDD" in t or "UNION" in t or "PACS" in t:
-                personnes_mariage.add(p["id"])
-        lues = i
-        if i % 100 == 0:
-            log(f"  {i}/{min(len(personnes), limite)} personnes lues dans Treemich")
-    couples_avec = sum(1 for c in couples if c & personnes_mariage)
-    # L'interface de Treemich décrit-elle comment écrire un évènement ? (simple lecture de sa description)
-    api = []
-    for chemin in ("/openapi.json", "/docs-json", "/api-json", "/swagger.json"):
-        try:
-            r = tm._appel("GET", chemin)
-        except ErreurLien:
-            continue
-        if r.status_code == 200 and "json" in (r.headers.get("content-type") or ""):
-            try:
-                chemins = r.json().get("paths", {})
-            except ValueError:
-                continue
-            for c, methodes in sorted(chemins.items()):
-                if re.search(r"life-event|relationship|marriage|union", c, re.I):
-                    api.append((c, ", ".join(sorted(m.upper() for m in methodes if m.lower() in
-                                                    ("get", "post", "put", "patch", "delete")))))
-            break
-    return {"personnes": len(personnes), "personnes_lues": lues, "relations": len(relations),
-            "types_relations": types_relations, "cles_relations": cles_relations, "couples": len(couples),
-            "couples_avec_evenement": couples_avec, "types_evenements": types_evenements,
-            "cles_evenements": cles_evenements, "avec_date": avec_date, "api": api}
-
-
 # ----------------------------------------------------------------- rapport
 
-def rapport(b: dict, t: dict | None, erreur_treemich: str | None) -> str:
+def rapport(b: dict) -> str:
     md = [f"# Sonde carnet 2.8 — {datetime.now():%Y-%m-%d %H:%M}", "",
           f"Sonde {__version__}, lecture seule. Aucun nom de personne : des nombres, des noms de propriétés et de groupes.", ""]
     md += ["## A. Cartes iCloud (d'après la base de carnet)", "", f"- {b['cartes']} cartes, {b['validees']} validées.",
-           f"- Liées : Immich {b['liees'].get('immich', 0)}, Treemich {b['liees'].get('treemich', 0)}.",
+           f"- Liées : Immich {b['liees'].get('immich', 0)}, arbre {b['liees'].get('arbre', 0)}.",
            f"- Avec un conjoint ou partenaire parmi les noms associés : {b['conjoints']}.",
            f"- Avec un service en plus de la société (ORG à deux parties) : {b['avec_service']}.", "",
            "### Propriétés présentes (nombre de cartes)", "",
@@ -256,20 +205,6 @@ def rapport(b: dict, t: dict | None, erreur_treemich: str | None) -> str:
         md += ["### Groupes sans attentes dans le tableau de départ", "",
                tableau(["Groupe", "Contacts"], b["hors_tableau"].most_common()), ""]
     md += ["## C. Prénoms (pour les fêtes)", "", tableau(["Forme", "Contacts"], b["prenoms"].most_common()), ""]
-    md += ["## D. Treemich", ""]
-    if erreur_treemich:
-        md += [f"Non sondé : {erreur_treemich}", ""]
-    elif t:
-        md += [f"- {t['personnes']} personnes ({t['personnes_lues']} lues), {t['relations']} relations.",
-               f"- Couples (relation de conjoint ou partenaire) : {t['couples']}, dont {t['couples_avec_evenement']} avec un évènement de mariage ou d'union.", "",
-               "### Types de relations", "", tableau(["Type", "Nombre"], t["types_relations"].most_common()), "",
-               "Champs remplis dans une relation : " + (", ".join(f"{k} ({n})" for k, n in t["cles_relations"].most_common()) or "aucun") + ".", "",
-               "### Types d'évènements de vie", "",
-               tableau(["Type", "Nombre", "Avec une année", "Champs remplis"],
-                       [[ty, n, t["avec_date"].get(ty, 0), ", ".join(sorted(t["cles_evenements"].get(ty, {})))]
-                        for ty, n in t["types_evenements"].most_common()]) if t["types_evenements"] else "Aucun évènement de vie.", "",
-               "### Ce que l'interface de Treemich annonce pour les évènements et les relations", "",
-               tableau(["Chemin", "Méthodes"], t["api"]) if t["api"] else "Aucune description d'interface trouvée (openapi.json et variantes).", ""]
     return "\n".join(md) + "\n"
 
 
@@ -282,17 +217,7 @@ def main() -> int:
     t0 = time.monotonic()
     b = sonder_base(cfg.db_path)
     log(f"Base lue : {b['cartes']} cartes en {time.monotonic() - t0:.1f} s")
-    t, erreur = None, None
-    if cfg.treemich_email:
-        try:
-            log("Treemich (lectures seulement)…")
-            t = sonder_treemich(Treemich(cfg.treemich_url, cfg.treemich_email, cfg.treemich_password))
-        except Exception as exc:  # noqa: BLE001 — la sonde va au bout
-            erreur = f"{type(exc).__name__}: {exc}"
-            log(f"  Treemich non sondé : {erreur}")
-    else:
-        erreur = "Treemich n'est pas configuré."
-    md = rapport(b, t, erreur)
+    md = rapport(b)
     print("\n" + md)
     try:
         (cfg.data / "rapport-sonde-2.8.md").write_text(md, encoding="utf-8")

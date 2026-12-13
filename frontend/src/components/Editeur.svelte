@@ -4,7 +4,8 @@
   // 2.11.2 : un nom associé se choisit parmi les contacts du carnet, ou s'écrit à la main.
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
-  // 3.5 : `conjoint` = uid de la fiche du conjoint, choisi sous la date de mariage (couple et date partent vers Treemich)
+  // 3.5 : `conjoint` = uid de la fiche du conjoint, choisi sous la date de mariage (« conjoint » écrit sur les deux fiches ;
+  // 3.23 : le couple de l'arbre se corrige dans Racines)
   // 3.12.0 (socle 0.13.0) : `erreurs` = { champ: message } rendu par le serveur (« anniversaire », « dates_autres.2 ») ;
   // le message s'écrit sous le champ, qui reçoit aria-invalid ; il part dès qu'on retape dans ce champ.
   let { fiche = $bindable(), conjoint = $bindable(''), erreurs = $bindable({}), groupesConnus = [], uid = '' } = $props()
@@ -96,17 +97,17 @@
         {#if erreurs[champ]}<span id={`erreur-${champ}`} class="erreur-champ">{erreurs[champ]}</span>{/if}
       </label>
       {#if champ === 'mariage' && (fiche.mariage || '').trim()}
-        <!-- 3.5 : le mariage se range sur le couple dans Treemich : choisir le conjoint -->
+        <!-- 3.5 : choisir le conjoint (« conjoint » sur les deux fiches) ; 3.23 : le couple de l'arbre, dans Racines -->
         <label class="conjoint">
           <span class="discret">Conjoint (fiche du carnet)</span>
           <input bind:value={nomConjoint} list="noms-du-carnet" placeholder="Choisir dans le carnet" autocomplete="off"
                  autocapitalize="words" onchange={choisirConjoint} onblur={choisirConjoint} aria-describedby="aide-conjoint" />
           <span id="aide-conjoint" class="discret petit">
-            {#if conjoint}« conjoint » sera écrit sur les deux fiches, puis le couple et la date partiront vers Treemich.
+            {#if conjoint}« conjoint » sera écrit sur les deux fiches. Dans l'arbre, le couple se corrige dans Racines.
             {:else if nomConjoint.trim() && trouves.length > 1}Plusieurs fiches portent ce nom : choisis-en une dans la liste.
             {:else if nomConjoint.trim()}Aucune fiche de ce nom : la date reste sur cette fiche seulement.
-            {:else if aConjointNomme}Un conjoint est déjà noté plus bas (noms associés) ; choisis-le ici pour créer le couple dans Treemich.
-            {:else}Sans conjoint, Treemich ne peut pas recevoir la date (elle s'y range sur le couple).{/if}
+            {:else if aConjointNomme}Un conjoint est déjà noté plus bas (noms associés) ; choisis-le ici pour l'écrire sur les deux fiches.
+            {:else}Sans conjoint, la date reste sur cette fiche seulement.{/if}
           </span>
         </label>
       {/if}

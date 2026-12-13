@@ -1,11 +1,11 @@
-"""Liaisons entre les fiches et les personnes d'Immich (visages) et de Treemich (arbre).
+"""Liaisons entre les fiches et les personnes d'Immich (visages) et de l'arbre (Gramps Web, géré par Racines).
 
 - liaison sûre (faite seule la nuit) : même nom, unique des deux côtés, même date de naissance
-  complète ; la personne Treemich suit si elle est reliée à ce visage dans Treemich ;
+  complète ; la personne de l'arbre suit si elle porte ce visage Immich dans l'arbre ;
 - liaison approchante (nom proche ≥ 80 %) : proposée dans « À traiter » ;
-- une personne Immich ou Treemich n'est liée qu'à une seule fiche ; « Pas lui » et « Délier »
+- une personne d'Immich ou de l'arbre n'est liée qu'à une seule fiche ; « Pas lui » et « Délier »
   la refusent pour cette fiche, définitivement.
-Les données d'Immich et de Treemich sont gardées 26 h (Treemich limite le nombre d'appels).
+Les données d'Immich et de l'arbre sont gardées 26 h. carnet n'écrit jamais dans l'arbre (3.23).
 """
 from __future__ import annotations
 
@@ -26,12 +26,13 @@ SEUIL_PROCHE = 80
 
 
 def donnees(c: Carnet, rafraichir: bool = False) -> dict:
-    """{immich: [...], treemich: [...], relations: [...], naissances_treemich: {id: date}, erreurs: [...]}."""
+    """{immich: [...], arbre: [...], relations: [...], naissances_arbre: {id: date}, deces_arbre: {id: date},
+    arbre_ok, erreur_arbre, erreurs: [...], le}."""
     if rafraichir:
         c.oublier("liens")
 
     def calcul():
-        res = {"immich": [], "treemich": [], "relations": [], "naissances_treemich": {}, "deces_treemich": {}, "erreurs": [],
+        res = {"immich": [], "arbre": [], "relations": [], "naissances_arbre": {}, "deces_arbre": {}, "erreurs": [],
                "le": iso(maintenant())}
         if c.cfg.immich_cle:
             im = c.immich()
@@ -41,27 +42,27 @@ def donnees(c: Carnet, rafraichir: bool = False) -> dict:
                 res["erreurs"].append(str(exc))
             finally:
                 im.fermer()
-        if c.cfg.treemich_email:
-            res["treemich_ok"] = True
+        if c.cfg.arbre_utilisateur:
+            res["arbre_ok"] = True
             try:
-                tm = c.treemich()
-                res["treemich"] = tm.personnes()
+                tm = c.arbre()
+                res["arbre"] = tm.personnes()
                 res["relations"] = tm.relations()
-                lies = {l["ext_id"] for l in c.base.tous("SELECT ext_id FROM liaisons WHERE service = 'treemich'")}
-                for p in res["treemich"]:
-                    if p["id"] in lies:   # dates lues seulement pour les personnes liées (Treemich limite les appels)
+                lies = {l["ext_id"] for l in c.base.tous("SELECT ext_id FROM liaisons WHERE service = 'arbre'")}
+                for p in res["arbre"]:
+                    if p["id"] in lies:   # dates gardées seulement pour les personnes liées
                         try:
                             ev = tm.evenements(p["id"])
-                            res["naissances_treemich"][p["id"]] = ev["naissance"]
+                            res["naissances_arbre"][p["id"]] = ev["naissance"]
                             if ev["deces"]:
-                                res["deces_treemich"][p["id"]] = ev["deces"]
+                                res["deces_arbre"][p["id"]] = ev["deces"]
                         except ErreurLien as exc:
                             res["erreurs"].append(str(exc))
-                            res["treemich_ok"], res["erreur_treemich"] = False, str(exc)
+                            res["arbre_ok"], res["erreur_arbre"] = False, str(exc)
                             break
             except ErreurLien as exc:
                 res["erreurs"].append(str(exc))
-                res["treemich_ok"], res["erreur_treemich"] = False, str(exc)
+                res["arbre_ok"], res["erreur_arbre"] = False, str(exc)
             from . import famille
             famille.memoriser(c, res)   # dernier état connu des couples et des décès (2.8)
             from . import genres
@@ -80,7 +81,7 @@ def _date_complete(texte: str) -> str:
 
 
 def sures(c: Carnet, d: dict | None = None) -> list[dict]:
-    """Liaisons Immich exactes, pas encore faites : [{uid, immich, treemich|None}]."""
+    """Liaisons Immich exactes, pas encore faites : [{uid, immich, arbre|None}]."""
     d = d or donnees(c)
     fiches = c.fiches()
     liees = c.liaisons()
@@ -92,8 +93,8 @@ def sures(c: Carnet, d: dict | None = None) -> list[dict]:
     par_nom_immich: dict[str, list[dict]] = defaultdict(list)
     for p in d["immich"]:
         par_nom_immich[cle_texte(p["nom"])].append(p)
-    tree_par_immich = {p["immich"]: p for p in d["treemich"] if p.get("immich")}
-    pris_tree = {v["treemich"] for v in liees.values() if v.get("treemich")}
+    tree_par_immich = {p["immich"]: p for p in d["arbre"] if p.get("immich")}
+    pris_tree = {v["arbre"] for v in liees.values() if v.get("arbre")}
     res = []
     for cle, personnes in par_nom_immich.items():
         uids = par_nom_fiche.get(cle, [])
@@ -106,14 +107,14 @@ def sures(c: Carnet, d: dict | None = None) -> list[dict]:
         if not date_fiche or date_fiche != date_immich:
             continue
         t = tree_par_immich.get(p["id"])
-        treemich = t["id"] if t and t["id"] not in pris_tree and (uid, "treemich", t["id"]) not in refus \
-            and not liees.get(uid, {}).get("treemich") else None
-        res.append({"uid": uid, "immich": p["id"], "treemich": treemich})
+        dans_arbre = t["id"] if t and t["id"] not in pris_tree and (uid, "arbre", t["id"]) not in refus \
+            and not liees.get(uid, {}).get("arbre") else None
+        res.append({"uid": uid, "immich": p["id"], "arbre": dans_arbre})
     return res
 
 
 def lier(c: Carnet, uid: str, service: str, ext_id: str, statut: str = "confirmee") -> None:
-    if service not in ("immich", "treemich"):
+    if service not in ("immich", "arbre"):
         raise ErreurCarnet("Service inconnu.")
     deja = c.base.un("SELECT uid FROM liaisons WHERE service = ? AND ext_id = ?", (service, ext_id))
     if deja and deja["uid"] != uid:
@@ -144,23 +145,23 @@ def refuser(c: Carnet, uid: str, service: str, ext_id: str) -> None:
 
 
 def proches(c: Carnet, uid: str, d: dict | None = None) -> list[dict]:
-    """Personnes Immich et Treemich au nom proche d'une fiche (pour « Lier » dans la fiche)."""
+    """Personnes d'Immich et de l'arbre au nom proche d'une fiche (pour « Lier » dans la fiche)."""
     d = d or donnees(c)
     f = c.fiches().get(uid)
     if not f:
         return []
     nom = cle_texte(nom_affiche(f))
     liees = c.liaisons()
-    pris = {(s, v[s]) for v in liees.values() for s in ("immich", "treemich") if v.get(s)}
+    pris = {(s, v[s]) for v in liees.values() for s in ("immich", "arbre") if v.get(s)}
     refus = _refus(c)
     res = []
-    for service in ("immich", "treemich"):
+    for service in ("immich", "arbre"):
         for p in d[service]:
             score = fuzz.token_sort_ratio(nom, cle_texte(p["nom"]))
             if score < SEUIL_PROCHE or (service, p["id"]) in pris or (uid, service, p["id"]) in refus:
                 continue
             res.append({"service": service, "id": p["id"], "nom": p["nom"], "score": round(score),
-                        "naissance": p.get("naissance") or d["naissances_treemich"].get(p["id"], "")})
+                        "naissance": p.get("naissance") or d["naissances_arbre"].get(p["id"], "")})
     return sorted(res, key=lambda x: -x["score"])[:6]
 
 
@@ -199,7 +200,8 @@ def propositions(c: Carnet, d: dict | None = None) -> list[dict]:
 
 
 def dates(c: Carnet, d: dict | None = None) -> list[dict]:
-    """Dates de naissance qui diffèrent entre la fiche, Immich et Treemich (fiches liées)."""
+    """Dates de naissance qui diffèrent entre la fiche et Immich (fiches liées). 3.20 : celles de l'arbre, Racines
+    seul les juge."""
     d = d or donnees(c)
     im = {p["id"]: p for p in d["immich"]}
     res = []
@@ -210,13 +212,10 @@ def dates(c: Carnet, d: dict | None = None) -> list[dict]:
         valeurs = {"carnet": f.get("anniversaire", "")}
         if lien.get("immich") and lien["immich"] in im:
             valeurs["immich"] = (im[lien["immich"]].get("naissance") or "")[:10]
-        # 3.20 (décision du 13/12/2026) : arbre Gramps → Racines seul juge les dates arbre ↔ carnet
-        if lien.get("treemich") and lien["treemich"] in d["naissances_treemich"] and getattr(c.cfg, "arbre", "") != "gramps":
-            valeurs["treemich"] = d["naissances_treemich"][lien["treemich"]]
         connues = {v for v in valeurs.values() if v}
         if len(valeurs) < 2 or not connues:
             continue
-        # Immich et Treemich n'acceptent qu'une date complète : sans aucune date complète (fiche
+        # Immich n'accepte qu'une date complète : sans aucune date complète (fiche
         # « --01-01 » et rien ailleurs), il n'y a rien à trancher ni à écrire ailleurs
         completes = {_date_complete(v) for v in connues} - {""}
         if not completes:
@@ -241,8 +240,8 @@ def dates_manquantes(c: Carnet, d: dict | None = None) -> list[dict]:
         connues = set()
         if lien.get("immich") and lien["immich"] in im:
             connues.add(_date_complete(im[lien["immich"]].get("naissance", "")))
-        if lien.get("treemich"):
-            connues.add(_date_complete(d["naissances_treemich"].get(lien["treemich"], "")))
+        if lien.get("arbre"):
+            connues.add(_date_complete(d["naissances_arbre"].get(lien["arbre"], "")))
         connues.discard("")
         if len(connues) == 1:
             res.append({"uid": uid, "date": connues.pop()})
@@ -250,17 +249,18 @@ def dates_manquantes(c: Carnet, d: dict | None = None) -> list[dict]:
 
 
 def renommages(c: Carnet, d: dict | None = None) -> list[dict]:
-    """Personnes liées dont le nom, dans Immich ou Treemich, n'est pas « Prénom NOM » de la fiche."""
+    """Personnes liées dont le nom, dans Immich ou dans l'arbre, n'est pas « Prénom NOM » de la fiche. Celui d'Immich
+    s'y écrit ; celui de l'arbre se corrige dans Racines (3.23)."""
     d = d or donnees(c)
     noms = {("immich", p["id"]): p["nom"] for p in d["immich"]}
-    noms.update({("treemich", p["id"]): p["nom"] for p in d["treemich"]})
+    noms.update({("arbre", p["id"]): p["nom"] for p in d["arbre"]})
     res = []
     for uid, lien in c.liaisons().items():
         f = c.fiches().get(uid)
         if not f or not (f.get("prenom") or f.get("nom")):
             continue
         voulu = nom_affiche(f)
-        for service in ("immich", "treemich"):
+        for service in ("immich", "arbre"):
             actuel = noms.get((service, lien.get(service)))
             if lien.get(service) and actuel is not None and actuel != voulu:
                 res.append({"uid": uid, "service": service, "id": lien[service], "actuel": actuel, "voulu": voulu})
@@ -268,17 +268,17 @@ def renommages(c: Carnet, d: dict | None = None) -> list[dict]:
 
 
 def relations(c: Carnet, d: dict | None = None) -> list[dict]:
-    """Liens familiaux de Treemich absents des noms associés de la fiche."""
+    """Liens familiaux de l'arbre absents des noms associés de la fiche."""
     d = d or donnees(c)
     if not d["relations"]:
         return []
     from . import genres as G
-    genres = G.par_treemich(c, d)      # 2.22 : le genre choisi dans carnet passe avant celui de l'arbre
-    uid_par_tree = {v["treemich"]: u for u, v in c.liaisons().items() if v.get("treemich")}
+    genres = G.par_arbre(c, d)      # 2.22 : le genre choisi dans carnet passe avant celui de l'arbre
+    uid_par_tree = {v["arbre"]: u for u, v in c.liaisons().items() if v.get("arbre")}
     fiches = c.fiches()
     res = []
     for uid, lien in c.liaisons().items():
-        tid = lien.get("treemich")
+        tid = lien.get("arbre")
         f = fiches.get(uid)
         if not tid or not f:
             continue
@@ -296,25 +296,22 @@ def relations(c: Carnet, d: dict | None = None) -> list[dict]:
 
 
 def _maj_cache(c: Carnet, service: str, ext_id: str, **champs) -> None:
-    """Après une écriture dans Immich ou Treemich : les données gardées en mémoire sont mises à
-    jour sur place (les relire entièrement coûterait des centaines d'appels à Treemich)."""
+    """Après une écriture dans Immich : les données gardées en mémoire sont mises à jour sur place."""
     d = c.memo_present("liens", DUREE_CACHE)
     if not d:
         return
-    if service == "treemich" and "naissance" in champs:
-        d["naissances_treemich"][ext_id] = champs.pop("naissance") or ""
     for p in d[service]:
         if p["id"] == ext_id:
             p.update(champs)
 
 
 def ecrire_partout(c: Carnet, uid: str, date: str) -> list[str]:
-    """Date de naissance tranchée : écrite dans Immich et Treemich (la fiche est écrite à part).
-    Une date sans année n'y est pas écrite : ces deux services demandent une date complète."""
+    """Date de naissance tranchée : écrite dans Immich (la fiche est écrite à part ; l'arbre, Racines l'écrit).
+    Une date sans année n'y est pas écrite : Immich demande une date complète."""
     lien = c.liaison(uid)
     faits = []
     if date and not _date_complete(date):
-        c.base.noter("liens", "Date sans année : gardée sur la fiche seulement (Immich et Treemich demandent l'année)",
+        c.base.noter("liens", "Date sans année : gardée sur la fiche seulement (Immich demande l'année)",
                      {"uid": uid})
         return faits
     if lien.get("immich"):
@@ -325,29 +322,24 @@ def ecrire_partout(c: Carnet, uid: str, date: str) -> list[str]:
             _maj_cache(c, "immich", lien["immich"], naissance=date)
         finally:
             im.fermer()
-    if lien.get("treemich") and c.arbre_ecrit():     # 3.15 : l'arbre n'est plus écrit par carnet
-        c.treemich().maj_naissance(lien["treemich"], date or None)
-        faits.append("Treemich")
-        _maj_cache(c, "treemich", lien["treemich"], naissance=date)
     c.base.noter("liens", f"Date de naissance écrite dans {', '.join(faits) or 'aucun service'}", {"uid": uid})
     return faits
 
 
 def renommer(c: Carnet, uid: str, service: str) -> str:
+    """Le nom de la fiche écrit dans Immich (3.23 : seulement Immich ; celui de l'arbre se corrige dans Racines)."""
+    if service != "immich":
+        raise ErreurCarnet("Seul le nom dans Immich s'écrit depuis carnet : celui de l'arbre se corrige dans Racines.")
     f = c.fiche(uid)
     lien = c.liaison(uid)
     if not lien.get(service):
         raise ErreurCarnet("Ce contact n'est pas lié à ce service.")
     voulu = nom_affiche(f)
-    if service == "immich":
-        im = c.immich()
-        try:
-            im.renommer(lien["immich"], voulu)
-        finally:
-            im.fermer()
-    else:
-        c.exiger_arbre()                                  # 3.15
-        c.treemich().renommer(lien["treemich"], f.get("prenom", ""), f.get("nom", ""))
+    im = c.immich()
+    try:
+        im.renommer(lien["immich"], voulu)
+    finally:
+        im.fermer()
     _maj_cache(c, service, lien[service], nom=voulu)
     c.base.noter("liens", f"Nom écrit dans {service.capitalize()}", {"uid": uid})
     return voulu

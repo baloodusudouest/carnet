@@ -1,6 +1,6 @@
 # carnet
 
-Gardien de tes contacts iCloud, auto-hébergé sur le NAS. iCloud reste la **source maître** (l'iPhone est l'usage réel) ; carnet relit, signale, propose, relie les fiches à **Immich** (visages), **Treemich** (arbre) et **LinkedIn**, puis écrit dans iCloud — quand tu valides, ou la nuit pour ce qui est sûr. Il copie le résultat dans **Synology Contacts**, alimente le **kit d'urgence** et **Home Assistant**.
+Gardien de tes contacts iCloud, auto-hébergé sur le NAS. iCloud reste la **source maître** (l'iPhone est l'usage réel) ; carnet relit, signale, propose, relie les fiches à **Immich** (visages), à l'**arbre** (Gramps Web, géré par l'appli **Racines**, lu sans jamais y écrire) et à **LinkedIn**, puis écrit dans iCloud — quand tu valides, ou la nuit pour ce qui est sûr. Il copie le résultat dans **Synology Contacts**, alimente le **kit d'urgence** et **Home Assistant**.
 
 Accès en réseau local et par Tailscale uniquement, jamais exposé sur Internet.
 
@@ -8,7 +8,7 @@ Accès en réseau local et par Tailscale uniquement, jamais exposé sur Internet
 
 | Onglet | Rôle |
 |---|---|
-| **À traiter** | Tout ce qui attend une décision : fiche modifiée, créée ou supprimée sur l'iPhone, conflit d'écriture, doublon, mise en forme (« Prénom NOM », numéros), émoji sans son groupe, liaison à confirmer, date de naissance à trancher, nom à reporter dans Immich ou Treemich, liens familiaux, genre à préciser et liens à accorder au genre (frère, sœur, « frère ou sœur »), changement LinkedIn, réseau à rattacher, fiche importée. Un point écarté n'est plus reproposé. Sur une famille filtrée, actions groupées (Tout lier, Tout appliquer, Tout ignorer) plafonnées à 5 % des fiches écrites par lot. |
+| **À traiter** | Tout ce qui attend une décision : fiche modifiée, créée ou supprimée sur l'iPhone, conflit d'écriture, doublon, mise en forme (« Prénom NOM », numéros), émoji sans son groupe, liaison à confirmer, date de naissance à trancher, nom à reporter dans Immich (celui de l'arbre se corrige dans Racines), liens familiaux, genre à préciser et liens à accorder au genre (frère, sœur, « frère ou sœur »), changement LinkedIn, réseau à rattacher, fiche importée. Un point écarté n'est plus reproposé. Sur une famille filtrée, actions groupées (Tout lier, Tout appliquer, Tout ignorer) plafonnées à 5 % des fiches écrites par lot. |
 | **Contacts** | Liste avec recherche (nom, société, numéro), tri par prénom ou par nom (gardé sur l'appareil), menu des groupes et index des lettres (fin sur iPhone, à parcourir du pouce ; tranche de carnet sur PC, où la fiche s'ouvre à côté de la liste). La fiche : appeler, écrire, modifier (aperçu des changements avant d'écrire, « Annuler » 10 s), liaisons, photo et affiche depuis Immich, logo de la société, réunion avec une autre fiche. Import d'un .vcf, du Connections.csv de LinkedIn ou de l'export Instagram. Filtres de complétude, anneau de complétude autour de chaque avatar, pastilles des plateformes ; dans la fiche : Valider la fiche, profils réseaux à ajouter ou délier. |
 | **État** | Lecture d'iCloud et nuit, sauvegardes (restauration, téléchargement) et export de tout le carnet en .vcf, Synology Contacts, kit d'urgence, LinkedIn (API), réseaux (Telegram, Instagram), complétude et analyse globale, services configurés, journal. |
 
@@ -50,7 +50,7 @@ Une date saisie en **1900** (par exemple 14/03/1900) veut dire « année inconnu
 ## La nuit (03:00 par défaut, heure dans Réglages)
 
 1. Lecture complète d'iCloud (veille).
-2. Relecture d'Immich et Treemich, liaisons sûres.
+2. Relecture d'Immich et de l'arbre (Gramps Web), liaisons sûres.
 3. Sauvegarde, puis les écritures sûres.
 4. Copie dans Synology Contacts, kit d'urgence, notes du coffre Obsidian « Contacts » (2.28), purge des sauvegardes.
 
@@ -80,7 +80,7 @@ Toutes les adresses `/ha/…` demandent `Authorization: Bearer <CARNET_HA_TOKEN>
 
 | Adresse | Contenu |
 |---|---|
-| `/ha/contacts` | Toutes les fiches : `carnet_id` (UID iCloud), `personne_id` (identifiant maison, 2.28), `nom` (celui d'Immich si liée), `prenom`, `immich_id`, `treemich_id`, `groupes`, `proche`, `naissance`, `jour`, `mois`, `annee` (null si inconnue) |
+| `/ha/contacts` | Toutes les fiches : `carnet_id` (UID iCloud), `personne_id` (identifiant maison, 2.28), `nom` (celui d'Immich si liée), `prenom`, `immich_id`, `arbre_id` (3.23), `groupes`, `proche`, `naissance`, `jour`, `mois`, `annee` (null si inconnue) |
 | `/ha/personnes` | Fiches liées à Immich et proches (carte de réservation) — identique à la 1.3 |
 | `/ha/anniversaires` | Calendrier des anniversaires — identique à la 1.3 |
 | `/ha/invite?nom=` | Fiche d'un invité (« Nom (dates) » accepté) ; 404 inconnu, 409 plusieurs. 2.28 : aussi `personne_id`, `allergies` (statut) et `allergies_verifiees_le` |
@@ -100,10 +100,23 @@ Jeton commun (`Authorization: Bearer <MAISON_JETON>`), contrat 1.
 
 | Adresse | Contenu |
 |---|---|
-| `GET /sillage/arbre` | `{contrat, ok, genere_le, personnes, liens}`. Personne : `id` (Treemich), `nom`, `genre` (femme, homme, autre, vide), `immich`, `naissance` et `deces` (« AAAA », « AAAA-MM-JJ », `inconnue` pour un décès sans date, vide si inconnus : seules les personnes reliées à une fiche sont datées), `decede`, `fiche`, `carnet_uid`, `personne_id`, `masque_invites` (case « jamais aux invités » de la fiche). Lien : `{de, vers, type}` avec `parent` (de = parent, vers = enfant), `conjoint` (+ `divorce`) ou `fratrie`. Lecture seule. |
+| `GET /sillage/arbre` | `{contrat, ok, genere_le, personnes, liens}`. Personne : `id` (identifiant dans l'arbre), `nom`, `genre` (femme, homme, autre, vide), `immich`, `naissance` et `deces` (« AAAA », « AAAA-MM-JJ », `inconnue` pour un décès sans date, vide si inconnus : seules les personnes reliées à une fiche sont datées), `decede`, `fiche`, `carnet_uid`, `personne_id`, `masque_invites` (case « jamais aux invités » de la fiche). Lien : `{de, vers, type}` avec `parent` (de = parent, vers = enfant), `conjoint` (+ `divorce`) ou `fratrie`. Lecture seule. |
 | `POST /sillage/propositions` | Proposition d'un invité : `{id, personne, nom, type (date, nom, lien, personne), champ (naissance, deces, mariage, prenom, nom), valeur, autre, autre_nom, lien, mot, invites, sejour: {du, au}}`. Devient un point « Proposition d'un invité » (tuile « Propositions d'invités ») ; même `id` reçu deux fois : `deja: true`. Au-delà de 300 propositions en attente : refus. |
 
-Après l'accord de Julien, seules les **dates** (naissance, décès, mariage sur un couple existant) et les **noms** s'écrivent dans Treemich, relus juste après. Une personne ou un lien proposé ne s'écrit jamais (« C'est fait » une fois créé à la main dans Treemich).
+3.23 : carnet n'écrit jamais dans l'arbre. Une proposition reste en file et se corrige dans Racines ; « C'est fait » la retire ensuite, « Rejeter » l'écarte.
+
+## Racines : l'arbre (3.20, 3.23)
+
+L'arbre est lu dans **Gramps Web** avec un compte en lecture (`CARNET_GRAMPS_URL`, défaut `http://grampsweb:5000` ; `CARNET_GRAMPS_UTILISATEUR`, défaut `carnet` ; `CARNET_GRAMPS_PASSWORD` : sans lui, l'arbre n'est pas lu). carnet n'y écrit jamais : Racines est seul à écrire l'arbre. Les mariages et décès de l'arbre absents d'une fiche reliée sont écrits dans iCloud (interrupteur « la nuit » de Connexion › Racines, ou « Synchroniser ») ; un désaccord se corrige dans Racines. La fiche et la note du coffre Contacts donnent « Ouvrir dans Racines » (adresse de la tuile « Racines » de l'annuaire de l'Anneau, puis `#/personne/<poignée Gramps>`).
+
+Jeton dédié (`Authorization: Bearer <RACINES_CARNET_JETON>`) :
+
+| Adresse | Contenu |
+|---|---|
+| `GET /racines/contacts` | `{contacts}` : `uid`, `nom`, `prenom`, `nom_famille`, `naissance`, `decede`, `deces`, `arbre` (3.23), `immich_id`, `proche`, `groupes` |
+| `GET /racines/groupes` | `{groupes: [{nom, nombre}]}` |
+| `POST /racines/liaison` et `/racines/deliaison` | `{uid, arbre}` (3.23) |
+| `POST /racines/date` | `{uid, champ, date, attendu}` : la date tranchée, écrite dans iCloud |
 
 ## Bastide : contacts des intervenants (3.7)
 
@@ -128,7 +141,7 @@ Le service est décrit dans `docker-compose.yml` ; les variables sont dans `.env
 
 ### Mode lecture seule
 
-`MAISON_LECTURE_SEULE=oui` (toutes les applis) ou `CARNET_LECTURE_SEULE=oui` (carnet seul, l'emporte sur la variable commune) dans les variables de la stack, puis Recreate : carnet lit iCloud, Immich et Treemich, calcule les points à traiter et affiche tout, mais **n'écrit nulle part** hors de sa propre base (ni iCloud, ni Immich, Treemich, Synology Contacts ou le kit d'urgence). Un bandeau le rappelle en haut de chaque écran, et la nuit relit sans rien lier ni écrire. À utiliser pour essayer une nouvelle version ; retirer la variable pour écrire de nouveau.
+`MAISON_LECTURE_SEULE=oui` (toutes les applis) ou `CARNET_LECTURE_SEULE=oui` (carnet seul, l'emporte sur la variable commune) dans les variables de la stack, puis Recreate : carnet lit iCloud, Immich et l'arbre, calcule les points à traiter et affiche tout, mais **n'écrit nulle part** hors de sa propre base (ni iCloud, ni Immich, Synology Contacts ou le kit d'urgence ; l'arbre, carnet ne l'écrit jamais). Un bandeau le rappelle en haut de chaque écran, et la nuit relit sans rien lier ni écrire. À utiliser pour essayer une nouvelle version ; retirer la variable pour écrire de nouveau.
 
 ### Revenir à une version précédente
 
@@ -148,7 +161,7 @@ La reprise des choix de la 1.3 a été retirée en 2.6.5. Depuis la 2.28, `CARNE
 
 - Back-end : FastAPI (Python 3.12), un module par sujet dans `app/` : `icloud.py` (lecture, écriture, sauvegardes), `traiter.py` (boîte À traiter), `actions.py` (décisions), `nuit.py`, `liaisons.py`, `photos.py`, `linkedin.py`, `sorties.py` (kit, Synology, HA), `reprise.py`, `base.py` (SQLite, schéma versionné).
 - Interface : Svelte 5 et Tailwind 4 dans `frontend/`, compilée dans `app/static`.
-- Tests : `python -m pytest -q tests` (faux iCloud, Immich, Treemich et Synology ; tests d'interface Playwright sur PC et iPhone si l'interface est compilée).
+- Tests : `python -m pytest -q tests` (faux iCloud, Immich, Gramps Web et Synology ; tests d'interface Playwright sur PC et iPhone si l'interface est compilée).
 - Démo locale : `cd frontend && npm ci && npx vite build --outDir ../app/static --emptyOutDir`, puis `python -m tests.interface.serveur /tmp/demo 8097` (mot de passe `essai`).
 
 Aucune donnée personnelle dans ce dépôt : les secrets vont dans les variables de la stack.

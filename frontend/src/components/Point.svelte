@@ -6,10 +6,8 @@
   import Changements from './Changements.svelte'
   let { point, ontraite } = $props()
   let attente = $state(false)
-  const FAMILLE = ['mariage', 'mariage_different', 'deces_different']
-  // Dates de famille : valeurs = [{ source, date }] ; date de naissance : valeurs = { service: date }
-  let date = $state(FAMILLE.includes(point.motif) ? (point.donnees.valeurs?.[0]?.date || '')
-    : Object.values(point.donnees.valeurs || {}).find((v) => v) || '')
+  // Date de naissance : valeurs = { service: date } (3.23 : plus de dates de famille différentes, Racines les tranche)
+  let date = $state(Object.values(point.donnees.valeurs || {}).find((v) => v) || '')
   let saisie = $state('')   // date de mariage tapée (JJ/MM/AAAA)
   // Société écrite de plusieurs façons : l'écriture la plus fréquente est proposée, on peut en taper une autre
   let ecriture = $state(point.donnees.variantes?.[0]?.nom || '')
@@ -20,15 +18,9 @@
   const aChanger = $derived(point.motif === 'societe'
     ? d.fiches - (d.variantes.find((v) => v.nom === retenue)?.nombre || 0) : 0)
   const d = point.donnees
-  // 3.6 : proposition d'un invité (arbre de Sillage) : date ou nom repris tel quel, modifiable avant d'écrire
+  // 3.6 : proposition d'un invité (arbre de Sillage). 3.23 : carnet n'écrit plus l'arbre : elle se corrige dans Racines
   const CHAMP_PROP = { naissance: 'Date de naissance', deces: 'Date de décès', mariage: 'Date de mariage', prenom: 'Prénom', nom: 'Nom' }
   const LIEN_PROP = { parent: 'un parent', enfant: 'un enfant', conjoint: 'un conjoint', frere_soeur: 'un frère ou une sœur', autre: 'un autre lien' }
-  const morceaux = (d.nom || '').trim().split(/\s+/)
-  let propDate = $state(point.motif === 'proposition_invite' && d.type === 'date' ? d.valeur || '' : '')
-  let propPrenom = $state(point.motif === 'proposition_invite' && d.type === 'nom'
-    ? (d.champ === 'prenom' ? d.valeur : morceaux[0] || '') : '')
-  let propNom = $state(point.motif === 'proposition_invite' && d.type === 'nom'
-    ? (d.champ === 'nom' ? d.valeur : morceaux.slice(1).join(' ')) : '')
 
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
   // « 1985-03-14 » → « 14 mars 1985 » ; « --03-14 » (année inconnue) → « 14 mars »
@@ -38,7 +30,7 @@
     const j = Number(m[3])
     return `${j === 1 ? '1er' : j} ${MOIS[Number(m[2]) - 1]}${m[1] !== '-' ? ' ' + m[1] : ''}`
   }
-  const SERVICE = { immich: 'Immich', treemich: 'Treemich', telegram: 'Telegram', instagram: 'Instagram',
+  const SERVICE = { immich: 'Immich', arbre: 'Racines', telegram: 'Telegram', instagram: 'Instagram',
                     whatsapp: 'WhatsApp', facebook: 'Facebook' }
   const CHAMPS = { societe: 'Société', fonction: 'Fonction', courriel: 'Courriel' }
 
@@ -144,6 +136,7 @@
       </fieldset>
     {:else if point.motif === 'nom'}
       <p>Dans {SERVICE[d.service]} : <span class="avant">{d.actuel}</span> <span class="apres">{d.voulu}</span></p>
+      {#if d.service !== 'immich'}<p class="discret">Se corrige dans Racines.</p>{/if}
     {:else if point.motif === 'reseau'}
       <p>Dans {SERVICE[d.service]} : <strong>{d.nom || d.pseudo}</strong>{#if d.pseudo && d.nom}{' '}<span class="discret">@{d.pseudo}</span>{/if}</p>
       <p class="discret">Raison : {d.raison}.{#if d.telephone} Numéro absent de la fiche : {d.telephone}.{/if}</p>
@@ -164,57 +157,26 @@
         <p>Noté « {[...new Set(d.notes.map((n) => n.type))].join(' », « ')} » sur {d.notes.length > 1 ? 'les fiches' : 'la fiche'} de
           {d.notes.map((n) => n.fiche).join(', ')}.</p>
       {/if}
-    {:else if point.motif === 'genre_treemich'}
-      <p>carnet dit <span class={'propose genre-' + d.carnet}>{d.carnet}</span>, Treemich dit
-        <span class={'propose genre-' + d.treemich}>{d.treemich}</span>. Lequel garder ?</p>
     {:else if point.motif === 'lien_genre'}
       <p>{d.valeur} : <span class="avant">{d.de}</span> <span class="apres">{d.vers}</span>
         <span class="discret">({d.genre === 'autre' ? 'genre : autre' : d.genre})</span></p>
-    {:else if point.motif === 'conjoint_treemich'}
-      <!-- 3.5 : date de mariage sur la fiche, mais pas de couple dans l'arbre (le mariage s'y range sur le couple) -->
-      <p>{d.nom} a une date de mariage ({dateLisible(d.mariage)}), mais n'a pas de conjoint dans Treemich.</p>
-      {#if d.possible}
-        <p>Conjoint choisi sur la fiche : <strong>{d.conjoint}</strong>, relié(e) à Treemich. carnet peut créer le couple
-          dans l'arbre, puis y écrire la date.</p>
-      {:else if d.conjoint}
-        <p class="discret">Conjoint choisi sur la fiche : {d.conjoint}, mais sa fiche n'est pas reliée à Treemich. Ajoute
-          cette personne dans Treemich (carnet n'y crée jamais de personne), relie sa fiche (bloc Liaisons), et le couple
-          pourra être créé d'ici.</p>
-      {:else}
-        <p class="discret">Aucun conjoint n'est choisi sur la fiche : modifie-la et choisis le conjoint sous la date de mariage.</p>
-      {/if}
     {:else if point.motif === 'proposition_invite'}
       <p class="discret">Proposé par {d.invites?.length ? d.invites.join(', ') : 'un invité'}{d.sejour?.du ? ` (séjour du ${dateLisible(d.sejour.du)})` : ''}, depuis l'arbre de Sillage.</p>
       {#if d.type === 'date'}
         <p>{CHAMP_PROP[d.champ]}{d.champ === 'mariage' && d.autre_nom ? ` avec ${d.autre_nom}` : ''} :
           <span class="apres">{d.valeur ? dateLisible(d.valeur) : '(à retirer : date fausse)'}</span></p>
-        <label class="saisie-date"><span class="discret">Date à écrire dans Treemich (AAAA, AAAA-MM ou AAAA-MM-JJ)</span>
-          <input bind:value={propDate} placeholder="1952-04-18" inputmode="numeric" autocomplete="off" /></label>
       {:else if d.type === 'nom'}
         <p>{CHAMP_PROP[d.champ]} : <span class="apres">{d.valeur}</span></p>
-        <div class="saisie-nom">
-          <label><span class="discret">Prénom</span><input bind:value={propPrenom} autocomplete="off" /></label>
-          <label><span class="discret">Nom</span><input bind:value={propNom} autocomplete="off" /></label>
-        </div>
       {:else}
         <p>Il manque {d.type === 'personne' ? 'une personne' : LIEN_PROP[d.lien] || 'un lien'}{d.autre_nom ? ` : ${d.autre_nom}` : ''}{d.valeur ? ` (${d.valeur})` : ''}.</p>
-        <p class="discret">carnet ne crée jamais de personne ni de lien : fais-le dans Treemich, puis « C'est fait ».</p>
       {/if}
+      <p class="discret">Se corrige dans Racines, puis « C'est fait ».</p>
       {#if d.mot}<blockquote class="mot">« {d.mot} »</blockquote>{/if}
     {:else if point.motif === 'mariage'}
-      <p>{d.couple} forment un couple dans Treemich, sans date de mariage.</p>
+      <p>{d.couple} forment un couple dans l'arbre, sans date de mariage.</p>
       <label class="saisie-date"><span class="discret">Date du mariage ou du PACS</span>
         <input bind:value={saisie} placeholder="12/06/2010" inputmode="numeric" autocomplete="off" /></label>
-      <p class="discret">Elle sera écrite dans Treemich et sur la fiche iCloud de chaque conjoint relié.</p>
-    {:else if point.motif === 'mariage_different' || point.motif === 'deces_different'}
-      {#if d.couple}<p>{d.couple}</p>{/if}
-      <fieldset class="choix">
-        <legend class="discret">Date à garder partout</legend>
-        {#each [...new Set(d.valeurs.map((v) => v.date))] as v}
-          <label><input type="radio" name={'date-' + point.id} value={v} bind:group={date} />
-            {dateLisible(v)} <span class="discret">({d.valeurs.filter((x) => x.date === v).map((x) => x.source).join(', ')})</span></label>
-        {/each}
-      </fieldset>
+      <p class="discret">Elle sera écrite sur la fiche iCloud de chaque conjoint relié ; dans l'arbre, elle se corrige dans Racines.</p>
     {/if}
   </div>
 
@@ -247,7 +209,9 @@
       <button class="bouton bouton-principal" disabled={attente || !date} onclick={() => faire('choisir', date, 'Date écrite partout.')}>Écrire partout</button>
       <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
     {:else if point.motif === 'nom'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('renommer', null, `Nom écrit dans ${SERVICE[d.service]}.`)}>Renommer dans {SERVICE[d.service]}</button>
+      {#if d.service === 'immich'}
+        <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('renommer', null, `Nom écrit dans ${SERVICE[d.service]}.`)}>Renommer dans {SERVICE[d.service]}</button>
+      {/if}
       <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
     {:else if point.motif === 'reseau'}
       <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('lier', null, `Lié à ${SERVICE[d.service]}.`)}>Lier</button>
@@ -270,35 +234,15 @@
       <button class="bouton genre-homme" disabled={attente} onclick={() => faire('choisir', 'homme', 'Genre enregistré.')}>Homme</button>
       <button class="bouton genre-autre" disabled={attente} onclick={() => faire('choisir', 'autre', 'Genre enregistré.')}>Autre</button>
       <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
-    {:else if point.motif === 'genre_treemich'}
-      <button class={'bouton genre-' + d.carnet} disabled={attente} onclick={() => faire('garder_carnet', null, 'Genre de carnet écrit dans Treemich.')}>Garder {d.carnet} (carnet, écrit dans Treemich)</button>
-      <button class={'bouton genre-' + d.treemich} disabled={attente} onclick={() => faire('prendre_treemich', null, 'La fiche reprend le genre de Treemich.')}>Prendre {d.treemich} (Treemich)</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</button>
     {:else if point.motif === 'lien_genre'}
       <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('appliquer', null, 'Lien corrigé dans iCloud.')}>Corriger</button>
       <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</button>
-    {:else if point.motif === 'conjoint_treemich'}
-      {#if d.possible}
-        <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('creer', null, 'Couple créé dans Treemich.')}>Créer le couple dans Treemich</button>
-      {:else}
-        <button class="bouton" onclick={() => aller('contacts', point.uid)}>Ouvrir la fiche</button>
-      {/if}
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
     {:else if point.motif === 'proposition_invite'}
-      {#if d.type === 'date'}
-        <button class="bouton bouton-principal" disabled={attente || !propDate.trim()} onclick={() => faire('accepter', propDate.trim(), 'Date écrite dans Treemich.')}>Écrire dans Treemich</button>
-      {:else if d.type === 'nom'}
-        <button class="bouton bouton-principal" disabled={attente || !(propPrenom.trim() || propNom.trim())} onclick={() => faire('accepter', { prenom: propPrenom.trim(), nom: propNom.trim() }, 'Nom écrit dans Treemich.')}>Écrire dans Treemich</button>
-      {:else}
-        <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('fait', null, 'Noté.')}>C'est fait</button>
-      {/if}
+      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('fait', null, 'Noté.')}>C'est fait</button>
       <button class="bouton" disabled={attente} onclick={() => faire('ignorer', null, 'Proposition rejetée.')}>Rejeter</button>
     {:else if point.motif === 'mariage'}
-      <button class="bouton bouton-principal" disabled={attente || !saisie.trim()} onclick={() => faire('ecrire', saisie, 'Date de mariage écrite partout.')}>Écrire la date</button>
+      <button class="bouton bouton-principal" disabled={attente || !saisie.trim()} onclick={() => faire('ecrire', saisie, 'Date de mariage écrite dans iCloud.')}>Écrire la date</button>
       <button class="bouton" disabled={attente} onclick={() => faire('sans', null, 'Noté : la question ne sera plus posée pour ce couple.')}>Pas de mariage ni PACS</button>
-    {:else if point.motif === 'mariage_different' || point.motif === 'deces_different'}
-      <button class="bouton bouton-principal" disabled={attente || !date} onclick={() => faire('ecrire', date, 'Date écrite partout.')}>Écrire partout</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
     {:else}
       <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('appliquer', null, 'Écrit dans iCloud.')}>
         {point.motif === 'emoji' ? `Ajouter à ${d.groupe}` : 'Appliquer'}</button>
@@ -311,8 +255,6 @@
   .propose { color: var(--genre); font-weight: 600; }
   .autre { display: inline-block; width: 14rem; max-width: 100%; margin-left: 0.5rem; }
   .saisie-date { display: grid; gap: 0.25rem; max-width: 16rem; }
-  .saisie-nom { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .saisie-nom label { display: grid; gap: 0.25rem; flex: 1 1 10rem; }
   .mot { margin: 0.5rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--color-tranche, rgba(255,255,255,.2)); font-style: italic; }
   .point { padding: 1rem 1rem; display: grid; gap: 0.75rem; }
   header { display: flex; gap: 0.75rem; align-items: center; }

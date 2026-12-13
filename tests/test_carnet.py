@@ -12,7 +12,7 @@ from app import actions, icloud, liaisons, linkedin, nuit, photos, sorties, trai
 from app.carnet import Carnet, ErreurCarnet, Occupe
 from app.config import Config
 from tests.faux_icloud import CARNET, FauxICloud
-from tests.faux_services import FauxImmich, FauxTreemich
+from tests.faux_services import FauxImmich, FauxGramps
 
 DONNEES = Path(__file__).parent / "donnees"
 
@@ -30,7 +30,7 @@ def carte_simple(uid: str, nom: str, extra: str = "") -> str:
 @pytest.fixture
 def services():
     vcf = (DONNEES / "icloud.vcf").read_text(encoding="utf-8") + PAUL
-    return {"icloud": FauxICloud(vcf), "immich": FauxImmich(), "treemich": FauxTreemich(),
+    return {"icloud": FauxICloud(vcf), "immich": FauxImmich(), "arbre": FauxGramps(),
             "synology": FauxICloud("", utilisateur="carnet", mot_de_passe="syno")}
 
 
@@ -38,11 +38,10 @@ def _config(tmp_path: Path, **kw) -> Config:
     (tmp_path / "kit").mkdir(exist_ok=True)
     base = dict(data=tmp_path / "data", state=tmp_path / "state", password="secret", static=tmp_path / "static",
                 icloud_user="moi@icloud.com", icloud_password="abcd-efgh-ijkl-mnop", immich_cle="cle",
-                immich_url="http://immich:2283", treemich_email="moi@x.fr", treemich_password="tm",
-                treemich_url="http://treemich:4000", synology_url="https://nas:4001/carddav/carnet/",
+                immich_url="http://immich:2283", arbre_utilisateur="carnet", arbre_password="gw",
+                arbre_url="http://gramps:5000", synology_url="https://nas:4001/carddav/carnet/",
                 synology_password="syno", ha_token="jeton-ha", kit_config=tmp_path / "kit",
-                emoji_groupes="🔧:Artisans et services",
-                arbre_ecriture=True)   # 3.15 : ces tests gardent l'ancienne écriture de l'arbre (retour arrière)
+                emoji_groupes="🔧:Artisans et services")
     base.update(kw)
     return Config(**base)
 
@@ -51,7 +50,6 @@ def _config(tmp_path: Path, **kw) -> Config:
 def c(tmp_path, services) -> Carnet:
     transports = {k: v.transport() for k, v in services.items()}
     cn = Carnet(_config(tmp_path), transports)
-    cn.treemich().facteur_attente = 0
     with cn.ecriture():
         icloud.relire(cn, "test")   # première lecture : la référence
     return cn
@@ -265,7 +263,7 @@ def test_nuit_liaisons_sures_et_ecritures_sures(c, services):
     assert bilan["erreur"] is None, bilan
     lies = c.liaisons()
     assert lies["DDDD-4444"]["immich"] == "im-paul" and lies["DDDD-4444"]["immich_statut"] == "auto"
-    assert lies["AAAA-1111"]["immich"] == "im-claire" and lies["AAAA-1111"]["treemich"] == "t-claire"
+    assert lies["AAAA-1111"]["immich"] == "im-claire" and lies["AAAA-1111"]["arbre"] == "t-claire"
     assert "BBBB-2222" not in lies                          # nom approchant : seulement proposé
     assert "PHOTO" in ic.texte("DDDD-4444")                  # photo posée (Paul n'en avait pas)
     assert bilan["ecrites"] == 1
@@ -377,20 +375,21 @@ def test_une_personne_un_seul_contact(c):
 def test_date_tranchee_ecrite_partout(c, services):
     services["immich"].personnes[2]["birthDate"] = "1983-01-10"
     liaisons.lier(c, "DDDD-4444", "immich", "im-paul")
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
     liaisons.donnees(c, rafraichir=True)
     [p] = [p for p in points(c, "date") if p["uid"] == "DDDD-4444"]
-    assert p["donnees"]["valeurs"] == {"carnet": "1983-01-09", "immich": "1983-01-10", "treemich": "1983-01-09"}
+    # 3.20 / 3.23 : la date de l'arbre n'entre pas dans le point (Racines la juge) ; rien n'est écrit dans l'arbre
+    assert p["donnees"]["valeurs"] == {"carnet": "1983-01-09", "immich": "1983-01-10"} and p["tuile"] == "immich"
     actions.repondre(c, p["id"], "choisir", "1983-01-09")
     assert ("PUT", "/api/people/im-paul", {"birthDate": "1983-01-09"}) in services["immich"].ecrits
-    assert services["treemich"].ecrits[-1] == ("/people/t-paul", {"birthDate": "1983-01-09"})
+    assert services["arbre"].ecrits == []
 
 
 def test_renommage_et_relations(c, services):
     services["immich"].personnes[2]["name"] = "Paul Martin"
     liaisons.lier(c, "DDDD-4444", "immich", "im-paul")
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     liaisons.donnees(c, rafraichir=True)
     [n] = [p for p in points(c, "nom") if p["uid"] == "DDDD-4444" and p["donnees"]["service"] == "immich"]
     actions.repondre(c, n["id"], "renommer")
@@ -1414,8 +1413,8 @@ def test_date_sans_annee_jamais_envoyee_a_immich(c, services):
     f = c.fiche("DDDD-4444")
     f["anniversaire"] = "--01-01"
     actions.valider(c, "DDDD-4444", f, etag_vu=actions._etag(c, "DDDD-4444"), regler_revue=True)
-    d = {"immich": [{"id": "im-paul", "nom": "Paul MARTIN", "naissance": ""}], "treemich": [], "relations": [],
-         "naissances_treemich": {}, "erreurs": []}
+    d = {"immich": [{"id": "im-paul", "nom": "Paul MARTIN", "naissance": ""}], "arbre": [], "relations": [],
+         "naissances_arbre": {}, "erreurs": []}
     assert not [x for x in liaisons.dates(c, d) if x["uid"] == "DDDD-4444"]      # rien à trancher
     d["immich"][0]["naissance"] = "1983-01-01"
     assert [x for x in liaisons.dates(c, d) if x["uid"] == "DDDD-4444"]          # l'année est connue dans Immich
@@ -1487,7 +1486,7 @@ def test_pause_apres_un_refus_d_identifiants():
 
 def _en_lecture_seule(c, tmp_path):
     object.__setattr__(c, "cfg", _config(tmp_path, lecture_seule=True))
-    c._treemich = None
+    c._arbre = None
     return c
 
 
@@ -1519,13 +1518,12 @@ def test_lecture_seule_garde_aussi_les_acces_reseau(c, tmp_path):
                   lambda: c.immich().maj_naissance("im-paul", "1980-01-01"),
                   lambda: c.immich().definir_couverture("im-paul", "asset"),
                   lambda: c.immich().envoyer_image(b"x", "a.jpg", "2026-01-01T00:00:00Z"),
-                  lambda: c.treemich().renommer("t-claire", "Claire", "MARTIN"),
-                  lambda: c.treemich().maj_naissance("t-claire", "1980-01-01"),
                   lambda: sorties.envoyer_kit(c),
                   lambda: sorties.copier_synology(c)):
         with pytest.raises(LectureSeule):
             appel()
-    assert c.immich().personnes() and c.treemich().personnes()          # les lectures passent
+    assert c.immich().personnes() and c.arbre().personnes()          # les lectures passent
+    assert not hasattr(c.arbre(), "maj_naissance")                       # 3.23 : l'arbre n'a plus d'écriture du tout
 
 
 def test_lecture_seule_la_nuit_relit_sans_rien_ecrire(c, services, tmp_path):
@@ -1575,17 +1573,14 @@ def test_lot_qui_ecrit_refuse_en_lecture_seule(c, tmp_path):
 def test_sonde_28_lecture_seule_et_sans_nom(c, services, tmp_path):
     from app import sonde28
     nuit.passer(c, "test")                                   # quelques liaisons, comme en service
-    avant_icloud, avant_treemich = list(services["icloud"].ecritures), list(services["treemich"].ecrits)
+    avant_icloud = list(services["icloud"].ecritures)
     base_avant = c.cfg.db_path.read_bytes()
     b = sonde28.sonder_base(c.cfg.db_path)
-    t = sonde28.sonder_treemich(c.treemich())
-    md = sonde28.rapport(b, t, None)
+    md = sonde28.rapport(b)                          # 3.23 : la partie D (ancienne appli d'arbre) est retirée
     assert b["cartes"] == len(c.fiches()) and b["par_groupe"]["Urgence"] >= 1
     assert b["cartes_avec"]["FN"] == b["cartes"]
-    assert t["types_relations"]["SPOUSE_OF"] == 1 and t["couples"] == 1 and t["couples_avec_evenement"] == 0
-    assert t["types_evenements"]["BIRTH"] == 2 and t["avec_date"]["BIRTH"] == 2
     # Rien n'a été écrit nulle part, et la base n'a pas bougé
-    assert services["icloud"].ecritures == avant_icloud and services["treemich"].ecrits == avant_treemich
+    assert services["icloud"].ecritures == avant_icloud and services["arbre"].ecrits == []
     assert c.cfg.db_path.read_bytes() == base_avant
     # Aucun nom, numéro ou courriel de contact dans le rapport
     for f in c.fiches().values():
@@ -1729,27 +1724,27 @@ def test_28_attentes_et_manques(c, services):
     urgence = next(g for g in t["groupes"] if g["nom"] == "Urgence")
     assert urgence["attentes"] == ["telephone"] and urgence["nombre"] == 1
     assert next(g for g in t["groupes"] if g["nom"] == "Famille")["attentes"] == \
-        ["telephone", "jour", "annee", "photo", "immich", "treemich", "liens", "fete"]
+        ["telephone", "jour", "annee", "photo", "immich", "arbre", "liens", "fete"]
     assert not next(g for g in t["groupes"] if g["nom"] == "Moi")["attentes"]
     attentes.regler(c, "Urgence", "telephone", False)
     assert not attentes.semer(c) and not attentes.par_groupe(c).get("Urgence")
     # Les attentes des groupes s'additionnent ; l'aperçu ne modifie rien
     assert attentes.tout(c)["AAAA-1111"]["attendues"] == []
-    vu = attentes.apercu(c, "Urgence", "treemich", True)
+    vu = attentes.apercu(c, "Urgence", "arbre", True)
     assert (vu["avant"], vu["apres"]) == (0, 1) and attentes.tout(c)["AAAA-1111"]["attendues"] == []
-    attentes.regler(c, "Urgence", "treemich", True)
+    attentes.regler(c, "Urgence", "arbre", True)
     attentes.regler(c, "Urgence", "immich", True)
     b = attentes.tout(c)["AAAA-1111"]
-    assert b["manques"] == ["immich", "treemich"] and (b["score"], b["total"]) == (0, 2)
-    assert [(l["cle"], l["nombre"]) for l in attentes.lignes(c)][:2] == [("immich", 1), ("treemich", 1)]
+    assert b["manques"] == ["immich", "arbre"] and (b["score"], b["total"]) == (0, 2)
+    assert [(l["cle"], l["nombre"]) for l in attentes.lignes(c)][:2] == [("immich", 1), ("arbre", 1)]
     assert any(l["cle"] == "sans_groupe" and l["nombre"] >= 2 for l in attentes.lignes(c))
     # « Normal pour ce contact » : le manque se tait, la jauge monte, et on peut revenir en arrière
     attentes.excepter(c, "AAAA-1111", "immich")
     b = attentes.tout(c)["AAAA-1111"]
-    assert b["manques"] == ["treemich"] and b["exceptees"] == ["immich"] and b["score"] == 1
+    assert b["manques"] == ["arbre"] and b["exceptees"] == ["immich"] and b["score"] == 1
     assert [(e["uid"], e["info"]) for e in attentes.liste_exceptions(c)] == [("AAAA-1111", "immich")]
     attentes.excepter(c, "AAAA-1111", "immich", False)
-    assert attentes.tout(c)["AAAA-1111"]["manques"] == ["immich", "treemich"]
+    assert attentes.tout(c)["AAAA-1111"]["manques"] == ["immich", "arbre"]
     # Une fiche validée ne manque de rien
     completude.valider(c, "AAAA-1111")
     assert attentes.tout(c)["AAAA-1111"]["manques"] == [] and attentes.total(c)["incompletes"] == 0
@@ -1789,8 +1784,8 @@ def test_28_memes_nombres_que_la_sonde(c, services):
 # ================================================================ 2.8 : fêtes et dates de famille
 
 def _relier_le_couple(c):
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
     return liaisons.donnees(c, rafraichir=True)
 
 
@@ -1836,8 +1831,10 @@ def test_28_fetes_eteintes_puis_ecrites(c, services):
 
 
 def test_28_mariage_rempli_jamais_ecrase(c, services):
+    """3.23 : le mariage de l'arbre remplit les cartes iCloud des conjoints reliés ; une date seulement sur la carte,
+    ou différente, se corrige dans Racines (aucune écriture dans l'arbre, aucun point « dates différentes »)."""
     from app import famille
-    tm = services["treemich"]
+    tm = services["arbre"]
     d = _relier_le_couple(c)
     # Aucune date nulle part : un point « date manquante », aucune écriture prévue
     assert famille.examiner(c, d)["actions"] == []
@@ -1846,22 +1843,29 @@ def test_28_mariage_rempli_jamais_ecrase(c, services):
     actions.repondre(c, points(c, "mariage")[0]["id"], "sans")
     assert not points(c, "mariage") and famille.sans_union_declaree(c) == {"AAAA-1111", "DDDD-4444"}
     famille.sans_union(c, "t-claire", "t-paul", False)
-    # Date saisie sur une seule carte : carnet prévoit de remplir l'autre carte et Treemich
+    # Date saisie sur une seule carte : rien ne part (ni vers l'arbre, ni vers l'autre carte : Racines tranche)
     _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010")
-    prevues = famille.examiner(c, d)["actions"]
-    assert sorted((a["service"], a["sujet"], a["apres"]) for a in prevues) == \
-        [("icloud", "mariage", "2010-06-12"), ("treemich", "mariage", "2010-06-12")]
-    assert not points(c, "mariage")
-    # Interrupteur éteint : rien ne part
-    nuit.passer(c, "test")
-    assert not tm.mariages and not c.fiche("DDDD-4444").get("mariage")
-    # Allumé : l'autre carte et Treemich sont remplis, avec le libellé « Mariage »
+    assert famille.examiner(c, d)["actions"] == [] and not points(c, "mariage")
     famille.regler(c, "famille", True)
     nuit.passer(c, "test")
-    assert tm.mariages == {("t-claire", "t-paul"): "2010-06-12"}
-    assert c.fiche("DDDD-4444")["mariage"] == "2010-06-12"
+    assert not c.fiche("DDDD-4444").get("mariage") and tm.ecrits == []
+    famille.regler(c, "famille", False)
+    # Date dans l'arbre, absente des cartes : carnet prévoit de remplir les deux cartes
+    _ecrire_champ(c, "AAAA-1111", mariage="")
+    tm.mariages[("t-claire", "t-paul")] = "2010-06-12"
+    d = liaisons.donnees(c, rafraichir=True)
+    prevues = famille.examiner(c, d)["actions"]
+    assert sorted((a["service"], a["uid"], a["apres"]) for a in prevues) == \
+        [("icloud", "AAAA-1111", "2010-06-12"), ("icloud", "DDDD-4444", "2010-06-12")]
+    # Interrupteur éteint : rien ne part
+    nuit.passer(c, "test")
+    assert not c.fiche("DDDD-4444").get("mariage")
+    # Allumé : les deux cartes sont remplies, avec le libellé « Mariage »
+    famille.regler(c, "famille", True)
+    nuit.passer(c, "test")
+    assert c.fiche("DDDD-4444")["mariage"] == c.fiche("AAAA-1111")["mariage"] == "2010-06-12"
     assert "X-ABLabel:Mariage" in services["icloud"].texte("DDDD-4444") and "X-PERSO:garder" in services["icloud"].texte("DDDD-4444")
-    assert {(x["service"], x["sujet"]) for x in famille.journal(c)} == {("icloud", "mariage"), ("treemich", "mariage")}
+    assert {(x["service"], x["sujet"]) for x in famille.journal(c)} == {("icloud", "mariage")}
     # 2.9.2 : une seule entrée pour le couple, aux deux noms
     m = sorties.ha_anniversaires(c)["mariages"]
     assert len(m) == 1 and m[0]["couple"] and len(m[0]["noms"]) == 2 and m[0]["nom"] == " et ".join(m[0]["noms"])
@@ -1870,44 +1874,33 @@ def test_28_mariage_rempli_jamais_ecrase(c, services):
     _ecrire_champ(c, "DDDD-4444", mariage="")
     d = liaisons.donnees(c, rafraichir=True)
     assert [(a["service"], a["uid"]) for a in famille.examiner(c, d)["actions"]] == [("icloud", "DDDD-4444")]
-    # Deux dates différentes : un point, aucune écriture ; « Ignorer » ne repose pas la question
+    # Deux dates différentes : aucune écriture, aucun point (Racines tranche) ; la carte n'est pas écrasée
     _ecrire_champ(c, "DDDD-4444", mariage="13/06/2010")
-    assert famille.examiner(c, d)["actions"] == []
-    p = points(c, "mariage_different")
-    assert len(p) == 1 and len(p[0]["donnees"]["valeurs"]) == 3
-    actions.repondre(c, p[0]["id"], "ignorer")
+    assert famille.examiner(c, d) == {"actions": [], "points": []}
     assert not points(c, "mariage_different")
     nuit.passer(c, "test")
-    assert c.fiche("DDDD-4444")["mariage"] == "2010-06-13" and tm.mariages[("t-claire", "t-paul")] == "2010-06-12"
-    # Une date change : la question revient ; la réponse écrit la date choisie partout
-    _ecrire_champ(c, "DDDD-4444", mariage="14/06/2010")
-    p = points(c, "mariage_different")
-    actions.repondre(c, p[0]["id"], "ecrire", "12/06/2010")
-    assert c.fiche("DDDD-4444")["mariage"] == c.fiche("AAAA-1111")["mariage"] == "2010-06-12"
-    assert not points(c, "mariage_different")
-    # Divorce lu dans Treemich : l'anniversaire de mariage n'est plus annoncé
+    assert c.fiche("DDDD-4444")["mariage"] == "2010-06-13" and tm.ecrits == []
+    # Divorce lu dans l'arbre : l'anniversaire de mariage n'est plus annoncé
     tm.divorces[("t-claire", "t-paul")] = "2020-01-01"
     liaisons.donnees(c, rafraichir=True)
     assert famille.divorces(c) == {"AAAA-1111", "DDDD-4444"} and sorties.ha_anniversaires(c)["mariages"] == []
 
 
-def test_28_treemich_qui_ne_garde_pas_coupe_l_interrupteur(c, services):
-    from app import famille
-    d = _relier_le_couple(c)
-    _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010")
-    _ecrire_champ(c, "DDDD-4444", mariage="12/06/2010")
-    famille.regler(c, "famille", True)
-    services["treemich"].oublie = True
-    nuit.passer(c, "test")
-    assert not famille.actif(c, "famille")
-    assert any("coupé" in x["message"] for x in c.base.journal("automatique"))
+def test_28_point_mariage_ecrit_les_cartes_seulement(c, services):
+    """Point « Date de mariage manquante » : la date choisie est écrite sur les cartes iCloud des deux conjoints
+    reliés, jamais dans l'arbre."""
+    _relier_le_couple(c)
+    [p] = points(c, "mariage")
+    actions.repondre(c, p["id"], "ecrire", "12/06/2010")
+    assert c.fiche("DDDD-4444")["mariage"] == c.fiche("AAAA-1111")["mariage"] == "2010-06-12"
+    assert services["arbre"].ecrits == [] and not services["arbre"].mariages
 
 
 def test_28_deces_croix_et_silence(c, services):
     from app import attentes, famille
-    tm = services["treemich"]
+    tm = services["arbre"]
     d = _relier_le_couple(c)
-    attentes.regler(c, "Urgence", "treemich", True)
+    attentes.regler(c, "Urgence", "arbre", True)
     attentes.regler(c, "Urgence", "courriel", True)
     # Date de décès saisie sur l'iPhone (libellé « Décès ») : la fiche est décédée dès la lecture
     ic = services["icloud"]
@@ -1918,20 +1911,18 @@ def test_28_deces_croix_et_silence(c, services):
     assert c.fiche("DDDD-4444")["deces"] == "2024-02-03" and "DDDD-4444" in attentes.decedes(c)
     assert completude.resume(c)["DDDD-4444"]["decede"] is True
     assert "Paul MARTIN" not in [a["nom"] for a in sorties.ha_anniversaires(c)["anniversaires"]]
-    # Prévu vers Treemich ; écrit seulement interrupteur allumé, et une fiche en relecture n'est pas touchée
-    assert [(a["service"], a["sujet"], a["apres"]) for a in famille.examiner(c, d)["actions"]
-            if a["sujet"] == "deces"] == [("treemich", "deces", "2024-02-03")]
+    # 3.23 : rien ne part vers l'arbre (le décès s'y écrit dans Racines)
+    assert [a for a in famille.examiner(c, d)["actions"] if a["sujet"] == "deces"] == []
     famille.regler(c, "famille", True)
     nuit.passer(c, "test")
-    assert tm.deces == {"t-paul": "2024-02-03"}
+    assert tm.deces == {} and tm.ecrits == []
     # Dans l'autre sens : un décès de l'arbre rejoint la carte iCloud
     tm.deces["t-claire"] = "2025-05-06"
     nuit.passer(c, "test")
     assert c.fiche("AAAA-1111")["deces"] == "2025-05-06" and "X-ABLabel:Décès" in ic.texte("AAAA-1111")
     assert attentes.tout(c)["AAAA-1111"]["manques"] == []
-    # Treemich muet : le dernier état connu est gardé
+    # Arbre muet : le dernier état connu est gardé
     tm.muet = True
-    c.treemich().connecte = True
     liaisons.donnees(c, rafraichir=True)
     assert "AAAA-1111" in attentes.decedes(c)
     tm.muet = False
@@ -2014,7 +2005,7 @@ def test_28_passage_de_version_relit_les_cartes_en_base(c, services):
 
 def test_28_supprimer_une_fiche_toujours_confirmee(c, services):
     ic = services["icloud"]
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
     etag = actions._etag(c, "DDDD-4444")
     texte = ic.texte("DDDD-4444")
     # Sans confirmation, ou avec une version dépassée : rien n'est supprimé
@@ -2026,11 +2017,11 @@ def test_28_supprimer_une_fiche_toujours_confirmee(c, services):
     res = actions.supprimer(c, "DDDD-4444", etag, True)
     assert res["nom"] == "Paul MARTIN" and ic.texte("DDDD-4444") is None and "DDDD-4444" not in c.fiches()
     assert not c.base.un("SELECT 1 FROM liaisons WHERE uid = 'DDDD-4444'")
-    assert not services["treemich"].ecrits                                   # rien n'est supprimé dans Treemich
+    assert not services["arbre"].ecrits                                   # rien n'est supprimé dans l'arbre
     # « Annuler » dans les 10 secondes : la carte revient à l'identique, avec sa liaison
     actions.annuler(c, res["jeton"])
     assert "X-PERSO:garder" in ic.texte("DDDD-4444") and c.fiche("DDDD-4444")["nom"] == "MARTIN"
-    assert c.liaisons()["DDDD-4444"]["treemich"] == "t-paul"
+    assert c.liaisons()["DDDD-4444"]["arbre"] == "t-paul"
     # En lecture seule, la suppression est refusée
     import dataclasses
     from app.garde import LectureSeule
@@ -2113,50 +2104,44 @@ def test_282_societes_ecrites_de_plusieurs_facons(c, services):
     assert not points(c, "societe") and c.fiche("B-9")["societe"] == "Aquitaineénergie"
 
 
-def test_283_date_de_famille_accordee_tout_de_suite_et_raisons_dites(c, services):
+def test_283_dates_de_l_arbre_ecrites_tout_de_suite_et_raisons_dites(c, services):
+    """3.23 : « accorder maintenant » relit l'arbre et écrit ses mariages et décès dans iCloud ; jamais l'inverse."""
     from app import famille
-    tm = services["treemich"]
-    # Fiche non reliée à l'arbre : rien ne peut partir, et carnet dit pourquoi
-    d = liaisons.donnees(c, rafraichir=True)
-    _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010")
-    assert any("n'est pas reliée" in x for x in famille.pourquoi_rien(c, d))
-    assert "éteint" in famille.accorder_maintenant(c)["message"] and not tm.mariages     # interrupteur éteint
+    tm = services["arbre"]
+    tm.mariages[("t-claire", "t-paul")] = "2010-06-12"
+    liaisons.donnees(c, rafraichir=True)
+    assert "éteint" in famille.accorder_maintenant(c)["message"]                      # interrupteur éteint
+    assert not c.fiche("AAAA-1111").get("mariage")
     famille.regler(c, "famille", True)
-    assert famille.accorder_maintenant(c)["treemich"] == 0 and not tm.mariages
-    # Reliée : la date part tout de suite, sans attendre la nuit
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+    assert famille.accorder_maintenant(c)["ecrites"] == 0                              # fiche pas encore reliée
+    # Reliée : la date de l'arbre rejoint la carte tout de suite, sans attendre la nuit
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     bilan = famille.accorder_maintenant(c)
-    assert bilan["treemich"] == 1 and tm.mariages == {("t-claire", "t-paul"): "2010-06-12"}
+    assert bilan["ecrites"] == 1 and c.fiche("AAAA-1111")["mariage"] == "2010-06-12"
+    assert "arbre" not in bilan and tm.ecrits == []
     assert not famille.apercu(c)["famille"]["raisons"]
-    # Une panne d'Immich ne rend pas Treemich muet
+    # Une panne d'Immich ne rend pas l'arbre muet
     d = liaisons.donnees(c, rafraichir=True)
     d["erreurs"].append("Immich injoignable")
-    assert famille._treemich_parle(d)
-    # Jamais écraser : Treemich a reçu entre-temps une autre date, carnet (qui a une vieille lecture) renonce
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    vieux = liaisons.donnees(c, rafraichir=True)
-    for r in vieux["relations"]:
-        r["mariage"] = ""                                        # ce que carnet croit savoir
-    tm.mariages[("t-claire", "t-paul")] = "2011-01-01"           # ce que Treemich porte vraiment
-    bilan = {"ecrites": 0, "reportees": 0, "details": [], "treemich": 0}
-    with c.ecriture():
-        famille.appliquer(c, vieux, bilan, 20, fetes_aussi=False)
-    assert tm.mariages[("t-claire", "t-paul")] == "2011-01-01" and bilan["treemich"] == 0
-    assert any("rien n'a été écrasé" in x for x in bilan["details"])
+    assert famille._arbre_parle(d)
+    # Arbre muet : dit en clair
+    tm.muet = True
+    d = liaisons.donnees(c, rafraichir=True)
+    assert any("pas répondu" in x for x in famille.pourquoi_rien(c, d))
+    tm.muet = False
     # Lecture seule : dit en premier
     import dataclasses
     c.cfg = dataclasses.replace(c.cfg, lecture_seule=True)
     assert "lecture seule" in famille.pourquoi_rien(c, liaisons.donnees(c))[0]
 
 
-def test_285_verification_de_l_accord_avec_treemich(c, services):
+def test_285_verification_de_l_accord_avec_l_arbre(c, services):
     from app import famille
-    tm = services["treemich"]
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")     # née le 14/03/1985 des deux côtés
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")       # née le 09/01/1983 des deux côtés
-    avant = (len(services["icloud"].ecritures), len(tm.ecrits))
+    tm = services["arbre"]
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")     # née le 14/03/1985 des deux côtés
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")       # née le 09/01/1983 des deux côtés
     v = famille.verifier(c)
-    assert v["treemich"] and v["personnes"] == 2 and v["couples"] == 1
+    assert v["arbre"] and v["personnes"] == 2 and v["couples"] == 1
     par = {l["sujet"]: l for l in v["bilan"]}
     assert (par["naissance"]["identiques"], par["naissance"]["ecarts"]) == (2, 0)
     assert par["deces"]["vides"] == 2 and par["mariage"]["vides"] == 1 and v["ecarts"] == []
@@ -2164,28 +2149,29 @@ def test_285_verification_de_l_accord_avec_treemich(c, services):
     _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010")
     tm.deces["t-paul"] = "2024-02-03"
     _ecrire_champ(c, "DDDD-4444", anniversaire="10/01/1983")
-    ecritures = (len(services["icloud"].ecritures), len(tm.ecrits))
+    ecritures = len(services["icloud"].ecritures)
     v = famille.verifier(c)
     e = {(x["sujet"], x["etat"]): x for x in v["ecarts"]}
-    assert set(e) == {("naissance", "different"), ("mariage", "carnet_seul"), ("deces", "treemich_seul")}
-    assert "À traiter" in e[("naissance", "different")]["suite"]
-    assert "éteint" in e[("mariage", "carnet_seul")]["suite"] and e[("mariage", "carnet_seul")]["carnet"] == "12/06/2010"
-    assert e[("deces", "treemich_seul")]["treemich"] == "03/02/2024"
+    assert set(e) == {("naissance", "different"), ("mariage", "carnet_seul"), ("deces", "arbre_seul")}
+    # 3.23 : ce qui manque dans l'arbre ou en diffère se corrige dans Racines
+    assert e[("naissance", "different")]["suite"] == "Se corrige dans Racines."
+    assert e[("mariage", "carnet_seul")]["suite"] == "Se corrige dans Racines." and e[("mariage", "carnet_seul")]["carnet"] == "12/06/2010"
+    assert e[("deces", "arbre_seul")]["arbre"] == "03/02/2024" and "éteinte" in e[("deces", "arbre_seul")]["suite"]
     # La vérification n'écrit rien, nulle part
-    assert (len(services["icloud"].ecritures), len(tm.ecrits)) == ecritures
-    # Interrupteur allumé : la suite annonce l'écriture ; après l'accord, plus d'écart sur mariage et décès
+    assert len(services["icloud"].ecritures) == ecritures and tm.ecrits == []
+    # Interrupteur allumé : la suite annonce l'écriture dans iCloud ; après l'accord, plus d'écart sur le décès
     famille.regler(c, "famille", True)
-    assert "Sera écrit dans Treemich" in {(x["sujet"]): x["suite"] for x in famille.verifier(c)["ecarts"]}["mariage"]
+    assert {(x["sujet"]): x["suite"] for x in famille.verifier(c)["ecarts"]}["deces"] == "Sera écrit dans iCloud."
     famille.accorder_maintenant(c)
     v = famille.verifier(c)
-    assert {x["sujet"] for x in v["ecarts"]} == {"naissance"}
+    assert {x["sujet"] for x in v["ecarts"]} == {"naissance", "mariage"} and tm.ecrits == []
     # Date incomplète d'un côté : signalée, sans rien promettre
     assert famille._comparer("--03-14", "1985-03-14") == "incomplet" and famille._comparer("1985-03-14", "1985") == "incomplet"
     assert famille._comparer("1985-03-14", "1986") == "different"
-    # Treemich muet : dit, sans faux « tout est accordé »
+    # Arbre muet : dit, sans faux « tout est accordé »
     tm.muet = True
     v = famille.verifier(c)
-    assert v["treemich"] is False and v["raison"]
+    assert v["arbre"] is False and v["raison"]
 
 
 # ================================================================ 2.9 : groupes
@@ -2242,52 +2228,55 @@ def test_29_tuiles_d_a_traiter(c, services):
     assert t["incomplet"]["compte"] is False
     # « Pas de groupe » compte dans le chiffre de l'onglet ; « Contact incomplet » non
     attentes.regler(c, "Urgence", "courriel", True)
-    attentes.regler(c, "Urgence", "treemich", True)
+    attentes.regler(c, "Urgence", "arbre", True)
     compte = traiter.compte(c)
     assert compte["total"] == compte["points"] + compte["sans_groupe"] and compte["sans_groupe"] == t["sans_groupe"]["nombre"]
     assert {x["cle"]: x for x in traiter.tuiles(c)}["incomplet"]["nombre"] == 1
     # Chaque point a sa tuile ; un nom ou une date à trancher va au service concerné
     assert all(p["tuile"] in dict((k, 1) for k, _, _ in traiter.TUILES) for p in traiter.liste(c))
-    assert traiter.tuile_de({"motif": "nom", "donnees": {"service": "treemich"}}) == "treemich"
+    assert traiter.tuile_de({"motif": "nom", "donnees": {"service": "arbre"}}) == "arbre"
     assert traiter.tuile_de({"motif": "date", "donnees": {"valeurs": {"carnet": "", "immich": "1990-01-01"}}}) == "immich"
-    assert traiter.tuile_de({"motif": "mariage_different", "donnees": {}}) == "treemich"
+    assert traiter.tuile_de({"motif": "mariage", "donnees": {}}) == "arbre"
+    assert {k for k, _, _ in traiter.TUILES} >= {"arbre"}
 
 
 def test_29_connexion_verifier_n_ecrit_rien_synchroniser_ecrit_le_sur(c, services):
     from app import connexion, famille
     from app.main import sante
     from app import reseaux
-    tm, im = services["treemich"], services["immich"]
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+    tm, im = services["arbre"], services["immich"]
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     liaisons.lier(c, "AAAA-1111", "immich", "im-claire")
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
     _ecrire_champ(c, "AAAA-1111", mariage="12/06/2010")
     etat = {s["cle"]: s for s in connexion.etat(c, sante(c), reseaux.bilan(c))}
-    assert list(etat) == list(connexion.SERVICES) and etat["treemich"]["nuit"]["actif"] is False
+    assert list(etat) == list(connexion.SERVICES) and etat["arbre"]["nuit"]["actif"] is False
     assert etat["immich"]["nuit"]["actif"] is True and etat["sauvegardes"]["nuit"] is None
     # Vérifier : un rapport par service, aucune écriture
     avant = (len(services["icloud"].ecritures), len(tm.ecrits), len(im.ecrits))
-    r = connexion.verifier(c, "treemich")
+    r = connexion.verifier(c, "arbre")
     assert r["ok"] and [l["libelle"] for l in r["lignes"]] == ["Nom", "Naissance", "Mariage", "Décès", "Liens familiaux"]
     assert any(e["libelle"] == "Mariage" and e["carnet"] == "12/06/2010" for e in r["ecarts"])
-    # 2.9.1 : chaque couple avec la date des deux côtés, et où la trouver dans Treemich
-    assert [(x["carnet"], x["treemich"], x["etat"]) for x in r["couples"]] == [("12/06/2010", "", "Dans carnet seulement")]
-    assert any("Marriage anniversary" in n for n in r["notes"])
+    # 2.9.1 : chaque couple avec la date des deux côtés
+    assert [(x["carnet"], x["arbre"], x["etat"]) for x in r["couples"]] == [("12/06/2010", "", "Dans carnet seulement")]
     r = connexion.verifier(c, "immich")
     assert r["ok"] and [l["libelle"] for l in r["lignes"]] == ["Nom", "Naissance", "Photo"]
     assert connexion.verifier(c, "icloud")["ok"]
     assert (len(services["icloud"].ecritures), len(tm.ecrits), len(im.ecrits)) == avant
-    # Synchroniser Treemich : la date de mariage part, même interrupteur de nuit éteint
-    b = connexion.synchroniser(c, "treemich")
-    assert tm.mariages == {("t-claire", "t-paul"): "2010-06-12"} and "Treemich" in b["message"]
-    assert c.fiche("DDDD-4444")["mariage"] == "2010-06-12"
-    r = connexion.verifier(c, "treemich")
+    # Synchroniser Racines (3.23) : la date de l'arbre rejoint les cartes, même interrupteur de nuit éteint ; rien
+    # n'est écrit dans l'arbre (la date seulement sur la carte de Claire n'y part pas)
+    b = connexion.synchroniser(c, "arbre")
+    assert tm.ecrits == [] and b["message"].startswith("Racines :") and not c.fiche("DDDD-4444").get("mariage")
+    tm.mariages[("t-claire", "t-paul")] = "2010-06-12"
+    b = connexion.synchroniser(c, "arbre")
+    assert c.fiche("DDDD-4444")["mariage"] == "2010-06-12" and b["ecrites"] == 1 and tm.ecrits == []
+    r = connexion.verifier(c, "arbre")
     assert not any(e["libelle"] == "Mariage" for e in r["ecarts"])
-    assert [(x["carnet"], x["treemich"], x["etat"]) for x in r["couples"]] == [("12/06/2010", "12/06/2010", "Identiques")]
+    assert [(x["carnet"], x["arbre"], x["etat"]) for x in r["couples"]] == [("12/06/2010", "12/06/2010", "Identiques")]
     # Interrupteur de nuit par service ; Immich éteint : la nuit ne lie plus rien
     connexion.regler_nuit(c, "immich", False)
     assert not connexion.nuit_active(c, "immich")
-    connexion.regler_nuit(c, "treemich", True)
+    connexion.regler_nuit(c, "arbre", True)
     assert famille.actif(c, "famille")
     with pytest.raises(ErreurCarnet):
         connexion.regler_nuit(c, "sauvegardes", True)
@@ -2297,7 +2286,7 @@ def test_29_connexion_verifier_n_ecrit_rien_synchroniser_ecrit_le_sur(c, service
     import dataclasses
     from app.garde import LectureSeule
     c.cfg = dataclasses.replace(c.cfg, lecture_seule=True)
-    for s in ("icloud", "immich", "treemich"):
+    for s in ("icloud", "immich", "arbre"):
         with pytest.raises(LectureSeule):
             connexion.synchroniser(c, s)
 
@@ -2311,7 +2300,7 @@ def test_29_routes_par_l_api(c):
         assert client.get("/api/connexion").status_code == 401
         assert client.post("/api/connexion", json={"mot_de_passe": "secret"}).status_code == 200
         cx = client.get("/api/connexion").json()
-        assert {"icloud", "immich", "treemich", "ha", "kit"} <= {s["cle"] for s in cx["services"]}
+        assert {"icloud", "immich", "arbre", "ha", "kit"} <= {s["cle"] for s in cx["services"]}
         assert client.post("/api/connexion/immich/verifier").status_code == 200
         assert client.post("/api/connexion/immich/nuit", json={"actif": False}).status_code == 200
         assert not next(s for s in client.get("/api/connexion").json()["services"] if s["cle"] == "immich")["nuit"]["actif"]
@@ -2441,7 +2430,7 @@ def test_211_lecture_seule_et_routes(c, services):
         f = client.get("/api/photos").json()
         assert {"portraits", "affiches", "logos", "a_poser"} == set(f["files"]) == set(f["nombres"])
         assert client.get("/api/contacts/DDDD-4444/propositions/photo/p1").status_code == 200
-        arbre = client.get("/api/logo-reseau/treemich")                                 # 2.11.3 : un arbre, plus « Tr »
+        arbre = client.get("/api/logo-reseau/arbre")                                    # 2.11.3 : un arbre (3.23 : Racines)
         assert arbre.status_code == 200 and arbre.headers["content-type"].startswith("image/svg") and b"<svg" in arbre.content
         c.cfg = dataclasses.replace(c.cfg, lecture_seule=True)
         avant = len(services["immich"].ecrits)
@@ -2477,30 +2466,24 @@ def test_212_relancer_la_recherche_pour_tous(c, services):
     assert not ligne()["choisi"] and ligne()["a_photo"]                                # la photo posée, elle, reste
 
 
-def test_2111_treemich_reprend_le_visage_apres_immich(c, services, monkeypatch):
-    """La photo posée change le visage dans Immich, puis Treemich le reprend. Si Immich refuse,
-    Treemich n'est pas appelé (il reprendrait l'ancien visage)."""
+def test_2111_visage_change_dans_immich_jamais_dans_l_arbre(c, services, monkeypatch):
+    """La photo posée change le visage dans Immich ; 3.23 : rien n'est demandé à l'arbre (Racines prend le visage dans
+    Immich). Si Immich refuse, c'est dit."""
     from app import galerie, liens
-    tm = services["treemich"]
-    pid = tm.personnes[0]["id"] if hasattr(tm, "personnes") and tm.personnes else "tm-1"
+    tm = services["arbre"]
     liaisons.lier(c, "DDDD-4444", "immich", "im-paul")
-    liaisons.lier(c, "DDDD-4444", "treemich", pid)
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
     galerie.chercher_propositions(c, ["DDDD-4444"])
     r = galerie.poser_choix(c, [{"uid": "DDDD-4444", "cle": "p1"}])
     assert r["faits"] == 1 and not r["erreurs"]
-    assert (f"/people/{pid}/thumbnail/import/immich", None) in tm.ecrits
-    # Depuis la fiche : même suite
-    tm.ecrits.clear()
     res = photos.poser(c, "DDDD-4444", "p1")
-    assert res["immich"] == "ok" and res["treemich"] == "ok" and len(tm.ecrits) == 1
-    # Immich refuse : Treemich n'est pas sollicité
-    tm.ecrits.clear()
+    assert res["immich"] == "ok" and "arbre" not in res and tm.ecrits == []
 
     def refus(self, pid_, asset):
         raise liens.ErreurLien("Immich a refusé la photo de la personne (403).")
     monkeypatch.setattr(liens.Immich, "definir_couverture", refus)
-    galerie.poser_choix(c, [{"uid": "DDDD-4444", "cle": "p1"}])
-    assert tm.ecrits == []
+    r = galerie.poser_choix(c, [{"uid": "DDDD-4444", "cle": "p1"}])
+    assert any("Immich" in e for e in r["erreurs"]) and tm.ecrits == []
 
 
 def test_apercu_voit_un_numero_et_un_courriel_changes(c, services):
@@ -2639,15 +2622,15 @@ def test_222_fratrie_sans_genre_connu_donne_frere_ou_soeur():
     assert relations_de("a", rel, {"b": "autre", "c": "autre"}) == [("b", "frère ou sœur"), ("c", "parent")]
 
 
-def test_222_genre_lu_dans_treemich_et_lien_propose(c, services):
+def test_222_genre_lu_dans_l_arbre_et_lien_propose(c, services):
     """Le genre des personnes reliées vient de l'arbre ; une fratrie y devient sœur, frère, ou « frère ou sœur »."""
     from app import genres
-    services["treemich"].type_lien = "SIBLING_OF"
-    services["treemich"].genres["t-claire"] = "UNKNOWN"
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+    services["arbre"].type_lien = "SIBLING_OF"
+    services["arbre"].genres["t-claire"] = "UNKNOWN"
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     liaisons.donnees(c, rafraichir=True)
-    assert genres.tous(c) == {"DDDD-4444": {"genre": "homme", "origine": "treemich"}}
+    assert genres.tous(c) == {"DDDD-4444": {"genre": "homme", "origine": "arbre"}}
     rel = {p["uid"]: p["donnees"]["ajouts"] for p in points(c, "relations")}
     assert rel["DDDD-4444"] == [{"valeur": "Claire MARTIN", "type": "frère ou sœur"}]      # genre inconnu : neutre
     assert "AAAA-1111" not in rel                       # la carte de Claire porte déjà « Paul MARTIN »
@@ -2657,69 +2640,34 @@ def test_222_genre_lu_dans_treemich_et_lien_propose(c, services):
     assert rel["DDDD-4444"] == [{"valeur": "Claire MARTIN", "type": "sœur"}]
 
 
-def test_222_genre_choisi_dans_carnet_ecrit_dans_treemich_seulement_s_il_y_manque(c, services):
+def test_222_genre_choisi_reste_dans_carnet(c, services):
+    """3.23 : le genre choisi dans carnet n'est jamais écrit dans l'arbre ; la fiche dit ce que dit l'arbre quand il dit
+    autre chose (il se corrige dans Racines)."""
     from app import genres
-    tm = services["treemich"]
+    tm = services["arbre"]
     tm.genres["t-paul"] = "UNKNOWN"
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
+    liaisons.lier(c, "DDDD-4444", "arbre", "t-paul")
+    liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")
     liaisons.donnees(c, rafraichir=True)
     assert genres.de(c, "DDDD-4444") == "" and genres.de(c, "AAAA-1111") == "femme"
-    # Inconnu dans l'arbre : écrit, puis relu
     r = genres.definir(c, "DDDD-4444", "homme")
-    assert ("/people/t-paul", {"gender": "MALE"}) in tm.ecrits and "Écrit aussi dans Treemich" in r["message"]
-    assert r["genre"] == {"valeur": "homme", "origine": "main", "treemich": "", "choix": genres.GENRES}
-    # Déjà connu dans l'arbre, et différent : rien n'est écrasé, carnet garde son choix et le dit
-    n = len(tm.ecrits)
-    r = genres.definir(c, "AAAA-1111", "homme")
-    assert len(tm.ecrits) == n and "rien n'y a été écrasé" in r["message"]
+    assert r["message"] == "Genre enregistré."
+    assert r["genre"] == {"valeur": "homme", "origine": "main", "arbre": "", "choix": genres.GENRES}
+    # Différent de l'arbre : carnet garde son choix, la fiche dit ce que dit l'arbre
+    genres.definir(c, "AAAA-1111", "homme")
     liaisons.donnees(c, rafraichir=True)
     assert genres.tous(c)["AAAA-1111"] == {"genre": "homme", "origine": "main"}       # une relecture ne l'écrase pas
-    assert genres.fiche(c, "AAAA-1111")["treemich"] == "femme"
-    # 2.24.2 : « Autre » s'écrit aussi dans l'arbre (OTHER) ; retirer son choix rend la main à l'arbre
-    tm.genres["t-paul"] = "UNKNOWN"
-    liaisons.donnees(c, rafraichir=True)
-    genres.definir(c, "DDDD-4444", "autre")
-    assert tm.ecrits[-1] == ("/people/t-paul", {"gender": "OTHER"})
+    assert genres.fiche(c, "AAAA-1111")["arbre"] == "femme"
+    assert not [p for p in traiter.liste(c) if p["motif"].startswith("genre_")]       # plus de point de désaccord
+    # Retirer son choix rend la main à l'arbre
     genres.definir(c, "AAAA-1111", "")
-    assert genres.tous(c)["AAAA-1111"] == {"genre": "femme", "origine": "treemich"}
+    assert genres.tous(c)["AAAA-1111"] == {"genre": "femme", "origine": "arbre"}
     with pytest.raises(ErreurCarnet):
         genres.definir(c, "AAAA-1111", "licorne")
-
-
-def test_222_treemich_qui_ne_garde_pas_le_genre_coupe_l_ecriture(c, services):
-    """La forme de l'écriture n'a jamais été vue sur la vraie installation : si le genre ne revient pas, carnet arrête."""
-    from app import genres
-    tm = services["treemich"]
-    tm.genres["t-paul"] = "UNKNOWN"
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    tm.oublie = True
-    r = genres.definir(c, "DDDD-4444", "homme")
-    assert c.base.lire(genres.COUPE) is True and "n'a pas gardé" in r["message"]
-    assert genres.de(c, "DDDD-4444") == "homme"                                       # le choix reste dans carnet
-    n = len(tm.ecrits)
-    tm.oublie = False
-    bilan = {"treemich": 0, "details": []}
-    genres.synchroniser(c, liaisons.donnees(c, rafraichir=True), bilan)
-    assert len(tm.ecrits) == n and bilan["treemich"] == 0                             # plus aucune écriture de genre
-
-
-def test_222_genre_en_attente_part_a_la_synchronisation_et_jamais_en_lecture_seule(c, services, tmp_path):
-    from app import connexion, genres
-    tm = services["treemich"]
-    tm.genres["t-paul"] = "UNKNOWN"
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    _en_lecture_seule(c, tmp_path)
-    r = genres.definir(c, "DDDD-4444", "homme")
-    assert not tm.ecrits and "lecture seule" in r["message"] and genres.de(c, "DDDD-4444") == "homme"
-    d = liaisons.donnees(c, rafraichir=True)
-    genres.synchroniser(c, d, {"treemich": 0})
-    assert not tm.ecrits
-    object.__setattr__(c, "cfg", _config(tmp_path))
-    assert genres.en_attente(c, d) == ["DDDD-4444"]
-    connexion.synchroniser(c, "treemich")
-    assert ("/people/t-paul", {"gender": "MALE"}) in tm.ecrits
-    assert genres.en_attente(c, liaisons.donnees(c, rafraichir=True)) == []
+    connexion_ = __import__("app.connexion", fromlist=["synchroniser"])
+    connexion_.synchroniser(c, "arbre")
+    nuit.passer(c, "test")
+    assert tm.ecrits == []
 
 
 def test_222_liens_deja_ecrits_corriges_depuis_a_traiter(c, services):
@@ -3025,49 +2973,6 @@ def test_224_reanalyse_une_fois_et_creation_d_une_fiche_complete(c, services):
                      "X-ABDATE:2001-09-01", "X-ICQ:lea.icq", "IMPP;X-SERVICE-TYPE=ICQ:aim:lea.icq"):
         assert attendue in carte, attendue
 
-
-
-# ------------------------------------------------------------ 2.24.2 : genre synchronisé avec Treemich
-
-def test_2242_desaccord_de_genre_avec_treemich_devient_un_point(c, services):
-    from app import genres
-    tm = services["treemich"]
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")            # l'arbre dit FEMALE
-    liaisons.donnees(c, rafraichir=True)
-    genres.definir(c, "AAAA-1111", "homme")                          # choisi dans carnet : rien n'est écrasé
-    liaisons.donnees(c, rafraichir=True)
-    p = [x for x in traiter.liste(c) if x["motif"] == "genre_treemich"]
-    assert len(p) == 1 and p[0]["donnees"] == {"carnet": "homme", "treemich": "femme"}
-    assert any(t["cle"] == "liens" and t["nombre"] >= 1 for t in traiter.tuiles(c))
-    # Garder celui de carnet : écrit dans l'arbre (seul cas où carnet écrase)
-    r = actions.repondre(c, p[0]["id"], "garder_carnet")
-    assert tm.genres["t-claire"] == "MALE" and "Écrit aussi dans Treemich" in r["message"]
-    liaisons.donnees(c, rafraichir=True)
-    assert not [x for x in traiter.liste(c) if x["motif"] == "genre_treemich"]
-    # Nouveau désaccord, cette fois on prend celui de l'arbre
-    tm.genres["t-claire"] = "FEMALE"
-    liaisons.donnees(c, rafraichir=True)
-    p = [x for x in traiter.liste(c) if x["motif"] == "genre_treemich"]
-    actions.repondre(c, p[0]["id"], "prendre_treemich")
-    assert genres.tous(c)["AAAA-1111"] == {"genre": "femme", "origine": "treemich"}
-    assert not [x for x in traiter.liste(c) if x["motif"] == "genre_treemich"]
-
-
-def test_2242_genres_valides_par_lot_ecrits_tout_de_suite_dans_treemich(c, services):
-    from app import genres
-    tm = services["treemich"]
-    tm.genres["t-paul"] = "UNKNOWN"
-    tm.genres["t-claire"] = "MALE"                                   # déjà connu dans l'arbre : jamais écrasé
-    liaisons.lier(c, "DDDD-4444", "treemich", "t-paul")
-    liaisons.lier(c, "AAAA-1111", "treemich", "t-claire")
-    liaisons.donnees(c, rafraichir=True)
-    c.base.executer("DELETE FROM genres")
-    c.oublier()
-    genres.definir_lot(c, {"DDDD-4444": "homme", "AAAA-1111": "femme"})
-    n = len(tm.ecrits)
-    b = genres.vers_treemich_maintenant(c)
-    assert b.get("treemich") == 1 and tm.genres["t-paul"] == "MALE" and tm.genres["t-claire"] == "MALE"
-    assert len(tm.ecrits) == n + 1
 
 
 def test_module_commun_maison(monkeypatch, tmp_path):

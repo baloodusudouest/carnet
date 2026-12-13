@@ -208,7 +208,7 @@ def contacts_ha(c: Carnet) -> list[dict]:
         lue = anniversaires.analyser(f.get("anniversaire"))
         res.append({"carnet_id": uid, "personne_id": ids.get(uid, ""),
                     "nom": noms.get(lien.get("immich")) or nom_affiche(f), "nom_carnet": nom_affiche(f),
-                    "prenom": f.get("prenom", ""), "immich_id": lien.get("immich"), "treemich_id": lien.get("treemich"),
+                    "prenom": f.get("prenom", ""), "immich_id": lien.get("immich"), "arbre_id": lien.get("arbre"),
                     "groupes": f.get("groupes", []), "proche": bool(set(f.get("groupes", [])) & GROUPES_PROCHES),
                     "naissance": f.get("anniversaire") or None,
                     "jour": lue[0] if lue else None, "mois": lue[1] if lue else None, "annee": lue[2] if lue else None})
@@ -219,7 +219,7 @@ def ha_contacts(c: Carnet) -> dict:
     liste = contacts_ha(c)
     log.info("HA contacts : %d fiche(s) renvoyée(s)", len(liste))
     return {"genere_le": iso(maintenant()), "nombre": len(liste),
-            "contacts": [{k: p[k] for k in ("carnet_id", "personne_id", "nom", "prenom", "immich_id", "treemich_id",
+            "contacts": [{k: p[k] for k in ("carnet_id", "personne_id", "nom", "prenom", "immich_id", "arbre_id",
                                             "groupes", "proche", "naissance", "jour", "mois", "annee")} for p in liste]}
 
 
@@ -402,7 +402,7 @@ def ha_invite(c: Carnet, nom: str) -> dict:
     from . import alimentation
     # 2.28 : identifiant maison et indicateur d'allergies (statut seulement, jamais le contenu)
     return {"nom": p["nom"], "prenom": p["prenom"], "naissance": annif or None, "annee_connue": len(annif) == 10,
-            "immich_id": p["immich_id"], "treemich_id": p["treemich_id"], "groupes": p["groupes"], "carnet_id": p["carnet_id"],
+            "immich_id": p["immich_id"], "arbre_id": p["arbre_id"], "groupes": p["groupes"], "carnet_id": p["carnet_id"],
             "personne_id": p["personne_id"], **alimentation.indicateur(c, p["personne_id"])}
 
 

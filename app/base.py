@@ -22,11 +22,12 @@ from typing import Any, Iterator
 
 log = logging.getLogger("carnet")
 
-VERSION = 14  # 2 : validations, personnes_externes (2.1) ; 3 : attentes, exceptions, unions, décès (2.8) ; 4 : genres (2.22) ;
+VERSION = 15  # 2 : validations, personnes_externes (2.1) ; 3 : attentes, exceptions, unions, décès (2.8) ; 4 : genres (2.22) ;
               # 5 : personnes, alimentation (2.28) ; 6 : journaux (2.29) ; 7 : journaux_parus (2.30) ; 8 : livre_or (2.31) ;
               # 9 : journaux_pepites (2.33) ; 10 : evenements, evenements_personnes, compteurs (3.1) ;
               # 11 : alimentation.note, alimentation_operations (3.5) ; 12 : arbre_masques (3.6) ;
-              # 13 : lieux (3.9) ; 14 : livre_or_sejour, livre_or_supprimes (3.14)
+              # 13 : lieux (3.9) ; 14 : livre_or_sejour, livre_or_supprimes (3.14) ;
+              # 15 : « treemich » → « arbre » dans les valeurs et arbre_masques.arbre (3.23, Base._migrer_arbre)
 ENTETE_CLAIR = b"SQLite format 3\x00"
 GARDE_CLAIR = timedelta(days=14)     # copie en clair d'avant le chiffrement, pour revenir à la 2.27 : effacée ensuite
 
@@ -68,10 +69,10 @@ CREATE TABLE IF NOT EXISTS ignores (
     le    TEXT NOT NULL,
     PRIMARY KEY (motif, cle)
 );
--- Liaisons contact ↔ Immich / Treemich ; une personne n'est liée qu'à un contact
+-- Liaisons contact ↔ Immich / arbre (Gramps Web, Racines) ; une personne n'est liée qu'à un contact
 CREATE TABLE IF NOT EXISTS liaisons (
     uid      TEXT NOT NULL,
-    service  TEXT NOT NULL,          -- immich | treemich
+    service  TEXT NOT NULL,          -- immich | arbre
     ext_id   TEXT NOT NULL,
     statut   TEXT NOT NULL,          -- auto | confirmee
     le       TEXT NOT NULL,
@@ -165,7 +166,7 @@ CREATE TABLE IF NOT EXISTS exceptions (
     le   TEXT NOT NULL,
     PRIMARY KEY (uid, info)
 );
--- Couples de Treemich (a < b) : dernier état lu, et la réponse « pas de mariage ni PACS »
+-- Couples de l'arbre (a < b) : dernier état lu, et la réponse « pas de mariage ni PACS »
 CREATE TABLE IF NOT EXISTS unions (
     a         TEXT NOT NULL,
     b         TEXT NOT NULL,
@@ -176,7 +177,7 @@ CREATE TABLE IF NOT EXISTS unions (
     lu_le     TEXT,
     PRIMARY KEY (a, b)
 );
--- Décès connus de carnet : date si elle existe, origine icloud / treemich / main
+-- Décès connus de carnet : date si elle existe, origine icloud / arbre / main
 CREATE TABLE IF NOT EXISTS deces (
     uid     TEXT PRIMARY KEY,
     date    TEXT,
@@ -200,20 +201,20 @@ CREATE TABLE IF NOT EXISTS logos_societes (
 CREATE TABLE IF NOT EXISTS automatiques (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     le       TEXT NOT NULL,
-    service  TEXT NOT NULL,      -- icloud / treemich
-    sujet    TEXT NOT NULL,      -- fete / mariage / deces
-    cible    TEXT NOT NULL,      -- uid de la fiche, ou « a|b » pour un couple, ou id Treemich
+    service  TEXT NOT NULL,      -- icloud / immich ; arbre : écritures d'avant la 3.15 (plus défaites par carnet)
+    sujet    TEXT NOT NULL,      -- fete / mariage / deces / naissance
+    cible    TEXT NOT NULL,      -- uid de la fiche, ou « a|b » pour un couple, ou id dans l'arbre
     avant    TEXT,
     apres    TEXT,
     defaite  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_automatiques_le ON automatiques(le);
 -- ---- 2.22 (schéma 4) : un ajout, la 2.21 rouvre la base sans rien perdre ----
--- Genre d'une personne : choisi dans carnet (origine « main ») ou lu dans Treemich
+-- Genre d'une personne : choisi dans carnet (origine « main ») ou lu dans l'arbre
 CREATE TABLE IF NOT EXISTS genres (
     uid     TEXT PRIMARY KEY,
     genre   TEXT NOT NULL,       -- femme / homme / autre
-    origine TEXT NOT NULL,       -- main / treemich
+    origine TEXT NOT NULL,       -- main / arbre
     le      TEXT NOT NULL
 );
 -- ---- 2.28 (schéma 5) : deux ajouts, la 2.27 rouvre une base en clair sans rien perdre ----
@@ -327,9 +328,10 @@ CREATE TABLE IF NOT EXISTS compteurs (
     maj      TEXT NOT NULL,
     PRIMARY KEY (personne, appli, nom)
 );
--- ---- 3.6 (schéma 12) : personnes de l'arbre (identifiant Treemich) jamais montrées aux invités dans l'arbre de Sillage
+-- ---- 3.6 (schéma 12) : personnes de l'arbre (identifiant dans l'arbre) jamais montrées aux invités dans l'arbre de Sillage
+-- (3.23, schéma 15 : colonne renommée, voir Base._migrer_arbre)
 CREATE TABLE IF NOT EXISTS arbre_masques (
-    treemich TEXT PRIMARY KEY,
+    arbre    TEXT PRIMARY KEY,
     le       TEXT NOT NULL
 );
 -- ---- 3.9 (schéma 13) : lieu de chaque fiche (point de l'adresse, jamais l'adresse écrite) pour Douze points
@@ -471,6 +473,7 @@ class Base:
             self.cx.executescript(SCHEMA)
             self._completer_colonnes()
             self._migrer_supprimes()
+            self._migrer_arbre()
             self.cx.execute(f"PRAGMA user_version = {VERSION}")
 
     # Colonnes ajoutées après coup à une table existante (une base d'une version précédente les reçoit vides)
@@ -503,6 +506,49 @@ class Base:
             raise
         self.cx.execute("COMMIT")
         log.info("Base : %d mot(s) supprimé(s) du livre d'or passés dans leur table", len(cles))
+
+    # 3.23 (schéma 15) : l'ancienne appli d'arbre n'existe plus ; ses valeurs en base deviennent « arbre ».
+    # (table, colonne) dont la valeur « treemich » devient « arbre » (clés primaires respectées : OR IGNORE, puis
+    # l'ancienne ligne restée en double est retirée).
+    ANCIEN_ARBRE = "treemich"
+    VALEURS_ARBRE = (("liaisons", "service"), ("refus", "service"), ("automatiques", "service"), ("deces", "origine"),
+                     ("genres", "origine"), ("attentes", "info"), ("exceptions", "info"))
+    # motifs de points calculés qui n'existent plus (désaccords tranchés en écrivant dans l'arbre) : leurs « Ignorer »
+    MOTIFS_RETIRES = ("genre_treemich", "conjoint_treemich", "mariage_different", "deces_different")
+    KV_RETIREES = ("genre_treemich_coupe",)
+
+    def _migrer_arbre(self) -> int:
+        """3.23 : « treemich » → « arbre » dans les valeurs de la base (liaisons, refus, écritures automatiques, décès et
+        genres lus dans l'arbre, cases du tableau des attentes et exceptions, « Ignorer » des noms à reporter), colonne
+        arbre_masques.treemich → arbre ; « Ignorer » des motifs retirés et kv de l'ancienne écriture de genre effacés.
+        Idempotente (une base déjà passée n'a plus rien à changer). Renvoie le nombre de lignes changées."""
+        ancien = self.ANCIEN_ARBRE
+        n = 0
+        self.cx.execute("BEGIN IMMEDIATE")
+        try:
+            colonnes = {r[1] for r in self.cx.execute('PRAGMA table_info("arbre_masques")').fetchall()}
+            if ancien in colonnes and "arbre" not in colonnes:
+                self.cx.execute(f'ALTER TABLE arbre_masques RENAME COLUMN "{ancien}" TO arbre')
+                n += 1
+            for table, colonne in self.VALEURS_ARBRE:
+                n += self.cx.execute(f'UPDATE OR IGNORE "{table}" SET "{colonne}" = \'arbre\' WHERE "{colonne}" = ?',
+                                     (ancien,)).rowcount
+                n += self.cx.execute(f'DELETE FROM "{table}" WHERE "{colonne}" = ?', (ancien,)).rowcount
+            n += self.cx.execute("UPDATE OR IGNORE ignores SET cle = replace(cle, ?, '|arbre|') "
+                                 "WHERE motif = 'nom' AND instr(cle, ?) > 0", (f"|{ancien}|", f"|{ancien}|")).rowcount
+            n += self.cx.execute("DELETE FROM ignores WHERE motif = 'nom' AND instr(cle, ?) > 0", (f"|{ancien}|",)).rowcount
+            marques = ",".join("?" * len(self.MOTIFS_RETIRES))
+            n += self.cx.execute(f"DELETE FROM ignores WHERE motif IN ({marques})", self.MOTIFS_RETIRES).rowcount
+            n += self.cx.execute(f"DELETE FROM a_traiter WHERE motif IN ({marques})", self.MOTIFS_RETIRES).rowcount
+            n += self.cx.execute(f"DELETE FROM kv WHERE cle IN ({','.join('?' * len(self.KV_RETIREES))})",
+                                 self.KV_RETIREES).rowcount
+        except BaseException:
+            self.cx.execute("ROLLBACK")
+            raise
+        self.cx.execute("COMMIT")
+        if n:
+            log.info("Base : %d ligne(s) de l'ancienne appli d'arbre passées à « arbre » (3.23)", n)
+        return n
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

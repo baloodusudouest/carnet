@@ -1,9 +1,8 @@
-"""Clients d'Immich (personnes reconnues, visages) et de Treemich (arbre généalogique).
+"""Clients d'Immich (personnes reconnues, visages) et de l'arbre généalogique (Gramps Web, géré par Racines).
 
 Immich : API REST avec clé (en-tête x-api-key), permissions person.read et person.update.
-Treemich : API REST du conteneur treemich-api (port 4000), session par cookie après
-POST /auth/login. Les personnes Treemich liées à Immich portent une identité externe
-{provider: "IMMICH", providerPersonId}.
+Arbre : Gramps Web API, jeton par POST /api/token/ (compte « carnet », rôle de lecture). carnet ne fait que LIRE
+l'arbre (3.23 : plus aucune écriture ; Racines est seul à l'écrire).
 """
 from __future__ import annotations
 
@@ -11,7 +10,7 @@ import time
 
 import httpx
 
-from .garde import ARBRE_EN_LECTURE, LectureSeule
+from .garde import LectureSeule
 
 
 class ErreurLien(Exception):
@@ -21,13 +20,6 @@ class ErreurLien(Exception):
 def _client(transport, **kw) -> httpx.Client:
     return httpx.Client(timeout=60, follow_redirects=True, transport=transport, **kw)
 
-
-
-class ArbreFerme(ErreurLien):
-    """3.15 : écriture dans l'arbre refusée (carnet ne fait plus que le lire)."""
-
-    def __init__(self):
-        super().__init__(ARBRE_EN_LECTURE)
 
 class Immich:
     def __init__(self, url: str, cle: str, transport: httpx.BaseTransport | None = None):
@@ -72,7 +64,6 @@ class Immich:
         return r.content, (r.headers.get("content-type") or "image/jpeg").split(";")[0]
 
     lecture_seule = False   # posé par Carnet d'après CARNET_LECTURE_SEULE
-    arbre_ferme = False     # 3.15 : posé par Carnet ; vrai sauf CARNET_ARBRE_ECRITURE=oui
 
     def _garde(self) -> None:
         if self.lecture_seule:
@@ -236,193 +227,13 @@ class Immich:
                 raise ErreurLien(f"Immich a refusé l'ajout à l'album ({r.status_code}).")
 
 
-class Treemich:
-    """Une seule session, réutilisée : Treemich limite fortement le nombre de connexions."""
-
-    def __init__(self, url: str, courriel: str, mot_de_passe: str, transport: httpx.BaseTransport | None = None):
-        if not url or not courriel or not mot_de_passe:
-            raise ErreurLien("Treemich n'est pas configuré : renseigne CARNET_TREEMICH_EMAIL et "
-                             "CARNET_TREEMICH_PASSWORD dans la stack.")
-        self.api = url.rstrip("/")
-        self._identifiants = {"email": courriel, "password": mot_de_passe}
-        self.client = _client(transport)
-        self.connecte = False
-        self._dernier = 0.0
-        self.facteur_attente = 1.0 if transport is None else 0.0   # tests : pas d'attente réelle
-
-    def _connecter(self) -> None:
-        try:
-            r = self.client.post(self.api + "/auth/login", json=self._identifiants)
-        except httpx.HTTPError as exc:
-            raise ErreurLien(f"Treemich injoignable ({exc.__class__.__name__}).") from exc
-        if r.status_code == 429:
-            raise ErreurLien("Treemich limite le nombre de connexions : réessaie dans quelques minutes.")
-        if r.status_code >= 400:
-            raise ErreurLien("Treemich refuse la connexion : vérifie le courriel et le mot de passe.")
-        self.connecte = True
-
-    def fermer(self) -> None:
-        """Rien : la session reste ouverte pour les appels suivants."""
-
-    INTERVALLE = 0.3   # Treemich accepte ~300 requêtes par minute : carnet reste en dessous
-    ATTENTES_429 = 4   # sur « trop de requêtes », carnet patiente puis réessaie (au plus 4 fois)
-
-    lecture_seule = False   # posé par Carnet d'après CARNET_LECTURE_SEULE
-
-    def _appel(self, methode: str, chemin: str, **kw) -> httpx.Response:
-        if methode != "GET" and self.lecture_seule:
-            raise LectureSeule("Treemich")
-        if methode != "GET" and self.arbre_ferme:
-            raise ArbreFerme()
-        reconnecte, attentes = False, 0
-        while True:
-            if not self.connecte:
-                self._connecter()
-            ecart = time.monotonic() - self._dernier
-            if ecart < self.INTERVALLE * self.facteur_attente:
-                time.sleep(self.INTERVALLE * self.facteur_attente - ecart)
-            try:
-                r = self.client.request(methode, self.api + chemin, **kw)
-            except httpx.HTTPError as exc:
-                raise ErreurLien(f"Treemich injoignable ({exc.__class__.__name__}).") from exc
-            finally:
-                self._dernier = time.monotonic()
-            if r.status_code == 401 and not reconnecte:  # session expirée : une reconnexion
-                self.connecte, reconnecte = False, True
-                continue
-            if r.status_code == 429 and attentes < self.ATTENTES_429:
-                attentes += 1
-                try:
-                    delai = float(r.headers.get("retry-after", "") or 30)
-                except ValueError:
-                    delai = 30
-                time.sleep(min(max(delai, 1), 65) * self.facteur_attente)
-                continue
-            if r.status_code == 429:
-                raise ErreurLien("Treemich limite le nombre de requêtes : réessaie dans quelques minutes.")
-            return r
-
-    def _get(self, chemin: str, **params) -> dict:
-        r = self._appel("GET", chemin, params=params or None)
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a répondu {r.status_code} à {chemin}.")
-        return r.json()
-
-    def personnes(self) -> list[dict]:
-        """id, nom affiché, genre, identifiant Immich lié (s'il existe)."""
-        res = []
-        for p in self._get("/people").get("people", []):
-            profil = p.get("profile") or {}
-            immich = next((i.get("providerPersonId") for i in p.get("externalIdentities") or []
-                           if i.get("provider") == "IMMICH"), None)
-            nom = (p.get("name") or " ".join(x for x in (profil.get("givenName"), profil.get("surname")) if x)).strip()
-            res.append({"id": p["id"], "nom": nom, "genre": profil.get("gender") or "UNKNOWN", "immich": immich})
-        return res
-
-    def relations(self) -> list[dict]:
-        res, curseur = [], None
-        for _ in range(100):
-            params = {"limit": 2000}
-            if curseur:
-                params["cursor"] = curseur
-            corps = self._get("/relationships", **params)
-            # Un lien de conjoint porte la date de mariage et de divorce du couple (Treemich range
-            # ces évènements sur le couple, jamais sur une personne)
-            res += [{"de": r["fromPersonId"], "vers": r["toPersonId"], "type": r["type"],
-                     "mariage": (r.get("marriageAnniversaryDate") or "")[:10],
-                     "divorce": (r.get("divorceDate") or "")[:10]}
-                    for r in corps.get("relationships", [])]
-            curseur = corps.get("nextCursor")
-            if not curseur:
-                break
-        return res
-
-    def renommer(self, pid: str, prenom: str, nom: str) -> None:
-        corps = {"givenName": prenom or None, "surname": nom or None,
-                 "displayNameOverride": " ".join(x for x in (prenom, nom) if x) or None}
-        r = self._appel("PATCH", f"/people/{pid}", json=corps)
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé le nouveau nom ({r.status_code}).")
-
-    def naissance(self, pid: str) -> str:
-        """Date de naissance enregistrée dans l'arbre (« AAAA-MM-JJ », partielle ou vide)."""
-        for e in self._get(f"/people/{pid}/life-events").get("lifeEvents", []):
-            if e.get("eventType") == "BIRTH" and e.get("year"):
-                return f"{e['year']:04d}" + (f"-{e['month']:02d}" if e.get("month") else "") + \
-                    (f"-{e['day']:02d}" if e.get("month") and e.get("day") else "")
-        return ""
-
-    def evenements(self, pid: str) -> dict:
-        """{naissance, deces} lus en un seul appel (dates « AAAA-MM-JJ », partielles ou vides)."""
-        def date(e: dict) -> str:
-            if not e.get("year"):
-                return ""
-            return f"{e['year']:04d}" + (f"-{e['month']:02d}" if e.get("month") else "") + \
-                (f"-{e['day']:02d}" if e.get("month") and e.get("day") else "")
-        res = {"naissance": "", "deces": ""}
-        for e in self._get(f"/people/{pid}/life-events").get("lifeEvents", []):
-            cle = {"BIRTH": "naissance", "DEATH": "deces"}.get(e.get("eventType"))
-            if cle and not res[cle]:
-                res[cle] = date(e)
-                if cle == "deces" and not res[cle]:
-                    res[cle] = "inconnue"      # décès enregistré sans date
-        return res
-
-    def maj_mariage(self, a: str, b: str, date: str | None) -> None:
-        """Date de mariage du couple (None : l'effacer). Seul ce champ est envoyé : le divorce
-        n'est jamais touché."""
-        r = self._appel("PATCH", f"/people/{a}/relationships", json={"toPersonId": b, "marriageAnniversaryDate": date})
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé la date de mariage ({r.status_code}).")
-
-    def creer_couple(self, a: str, b: str) -> None:
-        """3.5 : crée le lien de conjoint entre deux personnes de l'arbre (la date de mariage s'écrit ensuite sur ce
-        lien par maj_mariage). Forme supposée d'après la modification du lien (même adresse, en POST, avec le type) :
-        jamais vue sur la vraie installation, et relue par l'appelant juste après."""
-        r = self._appel("POST", f"/people/{a}/relationships", json={"toPersonId": b, "type": "SPOUSE_OF"})
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé de créer le couple ({r.status_code}) : crée-le dans Treemich "
-                             "(fiche de la personne › Relatives › ajouter un conjoint).")
-
-    def importer_vignette(self, pid: str) -> None:
-        """2.11.1 : Treemich recopie le visage de la personne depuis Immich (il en garde sa propre
-        copie, qui ne suit pas toute seule). Adresse relevée dans l'interface de Treemich."""
-        r = self._appel("POST", f"/people/{pid}/thumbnail/import/immich")
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé de reprendre le visage ({r.status_code}).")
-
-    def maj_genre(self, pid: str, genre: str) -> None:
-        """2.22 : genre de la personne (FEMALE ou MALE). Forme supposée d'après les autres écritures
-        (champ à plat, comme givenName et deathDate) : jamais vue sur la vraie installation, et
-        relue par l'appelant juste après."""
-        r = self._appel("PATCH", f"/people/{pid}", json={"gender": genre})
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé le genre ({r.status_code}).")
-
-    def maj_deces(self, pid: str, date: str | None) -> None:
-        r = self._appel("PATCH", f"/people/{pid}", json={"deathDate": date})
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé la date de décès ({r.status_code}).")
-
-    def exporter_gedcom(self) -> bytes:
-        r = self._appel("GET", "/export/gedcom")
-        if r.status_code >= 400 or not r.content:
-            raise ErreurLien(f"Export GEDCOM de Treemich impossible ({r.status_code}) : rien n'a été écrit.")
-        return r.content
-
-    def maj_naissance(self, pid: str, date: str) -> None:
-        r = self._appel("PATCH", f"/people/{pid}", json={"birthDate": date})
-        if r.status_code >= 400:
-            raise ErreurLien(f"Treemich a refusé la date de naissance ({r.status_code}).")
-
-
 # Relations de l'arbre → « noms associés » du contact (types de carnet)
 TYPES_FAMILLE = {"conjoint", "partenaire", "mère", "père", "parent", "enfant", "frère", "sœur", "frère ou sœur"}
 
 
 def relations_de(tid: str, relations: list[dict], genres: dict[str, str]) -> list[tuple[str, str]]:
-    """[(id Treemich de l'autre personne, type carnet)] pour la personne `tid`. `genres` : id → genre,
-    dans les mots de Treemich (FEMALE, MALE) ou de carnet (femme, homme, autre). 2.22 : sans genre
+    """[(id dans l'arbre de l'autre personne, type carnet)] pour la personne `tid`. `genres` : id → genre,
+    dans les mots de l'arbre (FEMALE, MALE) ou de carnet (femme, homme, autre). 2.22 : sans genre
     connu, la fratrie donne « frère ou sœur » (avant : « frère »), comme un parent donne « parent »."""
     def genre(autre: str) -> str:
         g = genres.get(autre, "")
@@ -453,34 +264,38 @@ def relations_de(tid: str, relations: list[dict], genres: dict[str, str]) -> lis
 # ================================================================ 3.16 : l'arbre lu dans Gramps Web
 
 class GrampsArbre:
-    """L'arbre lu dans Gramps Web (Racines, décision du 12/12/2026), en LECTURE SEULE, sous la même forme que
-    `Treemich` : personnes(), relations(), naissance(), evenements(). Rien d'autre dans carnet ne change.
+    """L'arbre lu dans Gramps Web (Racines, décision du 12/12/2026), en LECTURE SEULE : personnes(), relations(),
+    naissance(), evenements(), alias(). 3.23 : seul lecteur de l'arbre ; aucune méthode d'écriture.
 
-    Identifiants : une personne écrite par la bascule de Racines porte l'attribut « treemich » (son ancien identifiant)
-    → carnet garde ses liaisons, masques et propositions tels quels, sans migration. Une personne créée ensuite
-    dans Gramps n'a pas cet attribut : son identifiant est sa poignée Gramps (« handle »).
+    Identifiants : une personne écrite par la bascule de Racines porte l'attribut ATTRIBUT_ANCIEN_ID (son identifiant
+    dans l'ancienne appli d'arbre ; donnée de Gramps, sa valeur ne change pas) → carnet garde ses liaisons, masques et
+    propositions tels quels. Une personne créée ensuite dans Gramps n'a pas cet attribut : son identifiant est sa
+    poignée Gramps (« handle »).
 
-    Liens : Gramps range les gens en familles ; ils sont redonnés deux à deux comme Treemich, dans les deux sens
+    Liens : Gramps range les gens en familles ; ils sont redonnés deux à deux, dans les deux sens
     (SPOUSE_OF pour un couple « Married » avec date de mariage et de divorce, PARENT_OF / CHILD_OF, SIBLING_OF entre
     enfants d'une même famille). Formes de Gramps Web API relevées dans le code de gramps-web-api 3.27 et dans
     Racines (app/bascule) : types rendus en texte (« Birth »), dates en `dateval` [jour, mois, année, …].
     """
 
-    lecture_seule = False   # posé par Carnet
-    arbre_ferme = True      # carnet n'écrit jamais dans Gramps : Racines est seul à écrire l'arbre
+    lecture_seule = False   # posé par Carnet (sans effet : carnet n'écrit jamais dans Gramps)
     DUREE = 120             # secondes : une lecture complète sert à toutes les questions d'un même passage
-    ATTRIBUT_TREEMICH = "treemich"
+    # Attributs posés dans Gramps par la bascule de Racines : ce sont des DONNÉES de Gramps, leurs valeurs ne changent pas
+    ATTRIBUT_ANCIEN_ID = "treemich"
+    ATTRIBUT_ANCIEN_GENRE = "genre treemich"
     ATTRIBUT_FUSION = "id fusionné"
     ATTRIBUT_IMMICH = "Immich"
     GENRES = {0: "FEMALE", 1: "MALE", 2: "UNKNOWN"}
 
     def __init__(self, url: str, utilisateur: str, mot_de_passe: str, transport: httpx.BaseTransport | None = None):
+        if not url or not utilisateur or not mot_de_passe:
+            raise ErreurLien("L'arbre (Gramps Web, Racines) n'est pas configuré : renseigne CARNET_GRAMPS_PASSWORD "
+                             "dans la stack.")
         self.api = url.rstrip("/") + "/api"
         self._identifiants = {"username": utilisateur, "password": mot_de_passe}
         self.client = httpx.Client(transport=transport, timeout=60, follow_redirects=False)
         self._jeton = ""
         self._lu: tuple[float, dict] | None = None
-        self.facteur_attente = 0     # compatibilité avec Treemich (tests)
 
     # ------------------------------------------------------------ appels
 
@@ -538,7 +353,7 @@ class GrampsArbre:
         ident, personnes, dates, alias = {}, [], {}, {}
         for p in gens:
             attributs = {self._texte(a.get("type")): a.get("value", "") for a in p.get("attribute_list") or []}
-            pid = attributs.get(self.ATTRIBUT_TREEMICH) or p["handle"]
+            pid = attributs.get(self.ATTRIBUT_ANCIEN_ID) or p["handle"]
             ident[p["handle"]] = pid
             # 3.18.0 (Racines 0.5.0) : une fiche fusionnée garde, en attribut « id fusionné », l'identifiant que carnet
             # connaissait pour l'autre fiche ; les liaisons qui le portent suivent la fusion (Carnet.liaison(s)).
@@ -548,9 +363,10 @@ class GrampsArbre:
             nom = p.get("primary_name") or {}
             noms = [nom.get("first_name", "")] + [s.get("surname", "") for s in nom.get("surname_list") or []]
             genre = p.get("gender", 2)
+            # 3.23 : `poignee` (handle Gramps) pour l'adresse de la fiche dans Racines (#/personne/<poignée>)
             personnes.append({"id": pid, "nom": " ".join(x for x in noms if x).strip(),
-                              "genre": self.GENRES.get(genre) or attributs.get("genre treemich") or "OTHER",
-                              "immich": attributs.get(self.ATTRIBUT_IMMICH) or None})
+                              "genre": self.GENRES.get(genre) or attributs.get(self.ATTRIBUT_ANCIEN_GENRE) or "OTHER",
+                              "immich": attributs.get(self.ATTRIBUT_IMMICH) or None, "poignee": p["handle"]})
             refs = p.get("event_ref_list") or []
             res = {"naissance": "", "deces": ""}
             for index, cle in ((p.get("birth_ref_index", -1), "naissance"), (p.get("death_ref_index", -1), "deces")):
@@ -621,10 +437,3 @@ class GrampsArbre:
 
     def naissance(self, pid: str) -> str:
         return self.evenements(pid)["naissance"]
-
-    # ------------------------------------------------------------ écritures : jamais (Racines écrit l'arbre)
-
-    def _refus(self, *_, **__):
-        raise ArbreFerme()
-
-    renommer = maj_mariage = creer_couple = importer_vignette = maj_genre = maj_deces = maj_naissance = _refus

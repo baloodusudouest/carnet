@@ -17,7 +17,7 @@ y changer une date.
      logos n'est pas refaite.
 
 Ce que ce programme écrit : la carte d'essai, une seule fois, et rien d'autre. Aucune carte
-existante n'est touchée, la base de carnet est lue sur une copie, Immich et Treemich ne sont pas
+existante n'est touchée, la base de carnet est lue sur une copie, Immich et l'arbre ne sont pas
 contactés. Il écrit même si carnet tourne en lecture seule : c'est un programme à part.
 La recherche de logos lit les sites des sociétés, sans rien envoyer à un service tiers. Le rapport
 ne contient ni nom de personne, ni nom de société, ni adresse de site.

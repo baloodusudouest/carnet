@@ -21,7 +21,6 @@ def c(tmp_path, services):  # noqa: F811
     (tmp_path / "coffre" / "Personnes").mkdir(parents=True)
     transports = {k: v.transport() for k, v in services.items()}
     cn = Carnet(_config(tmp_path, contacts=tmp_path / "coffre"), transports)
-    cn.treemich().facteur_attente = 0
     with cn.ecriture():
         icloud.relire(cn, "test")
     return cn

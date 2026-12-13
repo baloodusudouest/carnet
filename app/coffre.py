@@ -25,8 +25,8 @@ même déplacées. carnet ne supprime jamais une note. Il range une seule fois l
 d'une personne quand son nom change (seulement si la note est à sa place d'origine et que le nouveau nom est libre).
 
 Sillage (étapes du chemin de vie) est lu au plus une fois par jour et par personne ; Sillage injoignable : la fiche
-liée n'est pas touchée (jamais vidée). L'Arbre vient des relations de Treemich gardées en mémoire par carnet ; sans
-elles (Treemich pas encore lu depuis le démarrage), la fiche liée n'est pas touchée non plus.
+liée n'est pas touchée (jamais vidée). L'Arbre vient des relations de l'arbre (Gramps Web, Racines) gardées en mémoire
+par carnet ; sans elles (arbre pas encore lu depuis le démarrage), la fiche liée n'est pas touchée non plus.
 
 3.2 (choix de Julien du 19/11/2026, visualisations du coffre Contacts) : chaque note porte une étiquette dans son
 en-tête (`tags` : `contact`, `fiche` ou `evenement`, en plus de celles ajoutées à la main) pour que Graphview colore le
@@ -45,8 +45,9 @@ import re
 import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
-from . import alimentation, attentes, evenements as evts_, genres, journaux, maison, personnes
+from . import alimentation, attentes, evenements as evts_, genres, journaux, liaisons as liaisons_, maison, personnes
 from .carnet import Carnet, ErreurCarnet
 from .fiches import date_lisible
 from .modele import nom_affiche
@@ -231,15 +232,15 @@ PARENTS = ("père", "mère", "parent")
 FRATRIE = ("frère", "sœur", "frère ou sœur")
 
 
-Relation = tuple  # (type, nom) ou (type, nom, frozenset des noms de SES parents, d'après Treemich)
+Relation = tuple  # (type, nom) ou (type, nom, frozenset des noms de SES parents, d'après l'arbre)
 
 
 def arbre_mermaid(nom: str, lignes: list[Relation]) -> str:
     """Bloc ```mermaid de la fiche « Arbre » : parents au-dessus, la personne avec sa fratrie et son conjoint, enfants
-    en dessous. Relations directes seulement (celles de Treemich gardées par carnet).
+    en dessous. Relations directes seulement (celles de l'arbre gardées par carnet).
     3.4 : un point d'union relie deux parents (en haut) et la personne à chaque conjoint (en bas) ; les enfants d'un
     couple partent de son point d'union, la fratrie partagée part du point d'union des parents. Avec les parents de
-    chacun (3e élément, lu dans Treemich), un demi-frère, une demi-sœur ou un enfant d'une autre union part du seul
+    chacun (3e élément, lu dans l'arbre), un demi-frère, une demi-sœur ou un enfant d'une autre union part du seul
     parent commun ; sans cette information, comme avant : sous le couple."""
     l = ["```mermaid", MERMAID_THEME, "flowchart TD", f'  moi["{_mm_libelle(nom)}"]']
     rel = [(x[0], x[1], frozenset(x[2]) if len(x) > 2 and x[2] else frozenset()) for x in lignes]
@@ -372,7 +373,7 @@ def bloc(c: Carnet, uid: str, f: dict, ident: str, cibles: dict[str, str], index
         if (adr := _annuaire().adresse("Sillage")):
             liens.append(f"- [Chemin de vie dans Sillage]({adr}/#/chemin/{lien['immich']})")
     ids = [f"identifiant maison `{ident}`", f"iCloud `{uid}`"] + \
-          [f"{s} `{lien[s]}`" for s in ("immich", "treemich") if lien.get(s)]
+          [f"{s} `{lien[s]}`" for s in ("immich", "arbre") if lien.get(s)]
     l += ["", "## Liens", *liens, f"- Identifiants : {', '.join(ids)}"]
     return "\n".join(l)
 
@@ -533,17 +534,25 @@ def sillage(c: Carnet, immich_ids: list[str]) -> dict[str, list[dict]]:
     return {imm: cache[imm]["etapes"] for imm in immich_ids if imm in cache}
 
 
+def _adresse_racines(racines: str, poignee: str) -> str:
+    """3.23 : fiche de la personne dans Racines (route `#/personne/<poignée Gramps>`) ; l'accueil de Racines si la poignée
+    n'est pas connue ; vide si l'annuaire ne connaît pas Racines (le lien est alors omis)."""
+    if not racines:
+        return ""
+    return f"{racines}/#/personne/{quote(poignee, safe='')}" if poignee else f"{racines}/"
+
+
 def arbre(c: Carnet) -> dict[str, list[tuple]] | None:
-    """uid → [(type, nom de l'autre personne)] d'après les relations de Treemich gardées en mémoire ;
-    None si Treemich n'a pas encore été lu depuis le démarrage."""
+    """uid → [(type, nom de l'autre personne)] d'après les relations de l'arbre gardées en mémoire ;
+    None si l'arbre n'a pas encore été lu depuis le démarrage."""
     from . import liaisons
     from .liens import relations_de
     d = c.memo_present("liens", liaisons.DUREE_CACHE)
-    if not d or not d.get("treemich_ok"):
+    if not d or not d.get("arbre_ok"):
         return None
-    g = genres.par_treemich(c, d)
-    noms_tree = {p["id"]: p.get("nom") or "" for p in d.get("treemich") or []}
-    uid_par_tree = {v["treemich"]: u for u, v in c.liaisons().items() if v.get("treemich")}
+    g = genres.par_arbre(c, d)
+    noms_tree = {p["id"]: p.get("nom") or "" for p in d.get("arbre") or []}
+    uid_par_tree = {v["arbre"]: u for u, v in c.liaisons().items() if v.get("arbre")}
     fiches = c.fiches()
     rels = d.get("relations") or []
 
@@ -552,7 +561,7 @@ def arbre(c: Carnet) -> dict[str, list[tuple]] | None:
         return nom_affiche(fiches[autre_uid]) if autre_uid in fiches else noms_tree.get(tid_, "")
     res: dict[str, list[tuple]] = {}
     for uid, lien in c.liaisons().items():
-        tid = lien.get("treemich")
+        tid = lien.get("arbre")
         if not tid or uid not in fiches:
             continue
         lignes = []
@@ -573,7 +582,7 @@ def arbre(c: Carnet) -> dict[str, list[tuple]] | None:
 
 def _contenu_index(c: Carnet, typ: str, ident: str, nom_contact: str, liens_evts: list[str], extra=None):
     """Bloc d'une fiche liée ; None si la personne n'a rien de ce type ; INCONNU si on ne peut pas le savoir
-    maintenant (Sillage injoignable, Treemich pas encore lu) : la note existante n'est alors pas touchée."""
+    maintenant (Sillage injoignable, arbre pas encore lu) : la note existante n'est alors pas touchée."""
     tete = [f"# {nom_contact} — {TYPES[typ]}", "", f"Note Contact : {_lien(nom_contact)}"]
     if typ == "allergies":
         a = alimentation.de_personne(c, ident)
@@ -614,7 +623,7 @@ def _contenu_index(c: Carnet, typ: str, ident: str, nom_contact: str, liens_evts
         lignes, cibles, lien = extra
         l = tete + ["", arbre_mermaid(nom_contact, lignes), ""] + [f"- {x[0]} : {_lien_note(x[1], cibles)}" for x in lignes]
         if lien:
-            l += ["", f"[Arbre dans Treemich]({lien})"]
+            l += ["", f"[Ouvrir dans Racines]({lien})"]
         return "\n".join(l)
     if not liens_evts:
         return None
@@ -738,7 +747,7 @@ def _modifier_statut(texte: str, statut: str, le: str) -> str:
 
 def _poser(chemin: Path, existe: bool, entete: list[str], contenu: str, ecrire: bool, bilan: dict, cle: str) -> None:
     """Écrit une note (création ou mise à jour du bloc) et compte dans bilan[cle] (« crees », « mises_a_jour »…).
-    La note est relue juste avant d'être écrite (3.1) : une modification faite entre-temps dans SilverBullet est gardée
+    La note est relue juste avant d'être écrite (3.1) : une modification faite entre-temps dans Nexlore est gardée
     hors du bloc."""
     existant = chemin.read_text(encoding="utf-8") if existe else None
     texte = assembler(existant, entete, contenu)
@@ -1083,7 +1092,10 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
     immich = sorted({liens[u]["immich"] for u in gens if liens.get(u, {}).get("immich")})
     etapes = sillage(c, immich) if immich else {}
     relations = arbre(c)
-    adr_sillage, adr_treemich = _annuaire().adresse("Sillage"), _annuaire().adresse("Treemich")
+    adr_sillage, adr_racines = _annuaire().adresse("Sillage"), _annuaire().adresse("Racines")
+    # 3.23 : poignée Gramps de chaque personne de l'arbre, pour l'adresse de sa fiche dans Racines (#/personne/<poignée>)
+    lus = c.memo_present("liens", liaisons_.DUREE_CACHE) or {}
+    poignees = {p["id"]: p.get("poignee") or "" for p in lus.get("arbre") or []}
 
     # 4. Fiches liées puis note Contact de chaque personne
     for uid, f in gens.items():
@@ -1097,11 +1109,11 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
                 extra = (etapes[imm], f"{adr_sillage}/#/chemin/{imm}" if adr_sillage else "") if imm in etapes and etapes[imm] \
                     else (INCONNU if imm and imm not in etapes else None)
             elif typ == "arbre":
-                tid = lien.get("treemich")
+                tid = lien.get("arbre")
                 if tid and relations is None:
                     extra = INCONNU
                 elif tid and relations.get(uid):
-                    extra = (relations[uid], cibles, f"{adr_treemich}/person/{tid}" if adr_treemich else "")
+                    extra = (relations[uid], cibles, _adresse_racines(adr_racines, poignees.get(tid, "")))
             contenu = _contenu_index(c, typ, ident, chemin.stem, par_personne.get((ident, typ), []), extra)
             existant = inv["index"].get((ident, typ))
             if existant:

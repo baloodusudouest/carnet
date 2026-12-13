@@ -32,7 +32,7 @@
 
   // 3.3 : geste d'une fiche commune → route existante POST /api/connexion/{clé}/synchroniser (opération de fond
   // suivie par /api/accueil), puis l'écran de travail relit son état. La phrase rendue s'affiche sous la fiche.
-  const CLES = { icloud: 'icloud', immich: 'immich', treemich: 'treemich', 'synology-contacts': 'synology',
+  const CLES = { icloud: 'icloud', immich: 'immich', arbre: 'arbre', 'synology-contacts': 'synology',
                  'kit-urgence': 'kit', 'coffre-contacts': 'contacts', nominatim: 'lieux' }
   let outils = $state(null)
   async function geste(service) {
@@ -117,7 +117,7 @@
 
     <main class="contenu">
       {#if etat.accueil?.lecture_seule}
-        <p class="lecture-seule" role="status"><strong>Mode lecture seule.</strong> carnet lit et calcule, mais n'écrit ni dans iCloud, ni dans Immich, Treemich, Synology ou le kit.</p>
+        <p class="lecture-seule" role="status"><strong>Mode lecture seule.</strong> carnet lit et calcule, mais n'écrit ni dans iCloud, ni dans Immich, Synology ou le kit (l'arbre, carnet ne l'écrit jamais).</p>
       {/if}
       {#if etat.accueil?.tache?.etat === 'en_cours'}
         <p class="tache" role="status">{etat.accueil.tache.message}</p>

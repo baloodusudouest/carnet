@@ -309,10 +309,10 @@ def rattacher(c: Carnet, service: str, ext_id: str, uid: str) -> dict:
 # ------------------------------------------------------------ logos des plateformes
 
 def adresse_logo(c: Carnet, service: str) -> str | None:
-    """Site officiel dont carnet reprend l'icône (Immich et Treemich : ton propre serveur)."""
+    """Site officiel dont carnet reprend l'icône (Immich : ton propre serveur ; l'arbre : icône dessinée par carnet)."""
     return {"icloud": "www.icloud.com", "linkedin": "www.linkedin.com", "facebook": "www.facebook.com",
             "instagram": "www.instagram.com", "whatsapp": "www.whatsapp.com", "telegram": "telegram.org", "x": "x.com",
-            "immich": c.cfg.immich_url, "treemich": c.cfg.treemich_url}.get(service)
+            "immich": c.cfg.immich_url}.get(service)
 
 
 _verrou_logos = __import__("threading").Lock()

@@ -1,7 +1,7 @@
 {
   "name": "carnet",
   "short_name": "carnet",
-  "description": "Carnet d'adresses : iCloud, Immich, Treemich et réseaux",
+  "description": "Carnet d'adresses : iCloud, Immich, Racines et réseaux",
   "lang": "fr",
   "start_url": "/#/",
   "scope": "/",

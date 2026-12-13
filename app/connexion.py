@@ -10,13 +10,14 @@ from __future__ import annotations
 from . import attentes, coffre, famille, liaisons, millesime, sorties, traiter
 from .carnet import Carnet, ErreurCarnet
 from .fiches import date_lisible
+from .garde import DANS_RACINES
 from .modele import nom_affiche
 
 # clé → (nom, ce que fait la synchronisation de nuit ; None : pas de nuit pour ce service)
 SERVICES = {
     "icloud": ("iCloud", "Écrire les fêtes sur les fiches"),
     "immich": ("Immich", "Relier les personnes sûres, compléter naissances et portraits"),
-    "treemich": ("Treemich", "Accorder mariages et décès"),
+    "arbre": ("Racines", "Écrire dans iCloud les mariages et décès de l'arbre"),
     "synology": ("Copies", "Copier vers Synology Contacts"),
     "sauvegardes": ("Sauvegardes", None),
     "import": ("Import", None),
@@ -27,9 +28,9 @@ SERVICES = {
     "ha": ("Home Assistant", None),
     "kit": ("Kit d'urgence", "Envoyer les contacts d'urgence"),
     "millesime": ("Millésime", None),
-    "contacts": ("Coffre Contacts", "Écrire les notes du coffre Contacts (SilverBullet)"),    # 2.28
+    "contacts": ("Coffre Contacts", "Écrire les notes du coffre Contacts (Nexlore)"),    # 2.28 ; 3.23 : lu dans Nexlore
 }
-_ANCIENS = {"icloud": "fetes", "treemich": "famille"}       # interrupteurs de la 2.8, gardés tels quels
+_ANCIENS = {"icloud": "fetes", "arbre": "famille"}       # interrupteurs de la 2.8, gardés tels quels
 
 
 def nuit_active(c: Carnet, service: str) -> bool:
@@ -50,9 +51,9 @@ def regler_nuit(c: Carnet, service: str, oui: bool) -> dict:
 
 def _differences(c: Carnet) -> dict[str, int]:
     """Points d'« À traiter » par service."""
-    res = {"icloud": 0, "immich": 0, "treemich": 0, "linkedin": 0, "telegram": 0, "facebook": 0, "instagram": 0}
+    res = {"icloud": 0, "immich": 0, "arbre": 0, "linkedin": 0, "telegram": 0, "facebook": 0, "instagram": 0}
     for p in traiter.liste(c):
-        if p["tuile"] in ("icloud", "immich", "treemich"):
+        if p["tuile"] in ("icloud", "immich", "arbre"):
             res[p["tuile"]] += 1
         elif p["motif"] == "reseau" and p["donnees"].get("service") in res:
             res[p["donnees"]["service"]] += 1
@@ -67,19 +68,19 @@ def etat(c: Carnet, sante: dict, reseaux_: dict) -> list[dict]:
     lecture, nuit_, syno = c.base.lire("derniere_lecture") or {}, c.base.lire("nuit") or {}, c.base.lire("synology") or {}
     d = c.memo_present("liens", liaisons.DUREE_CACHE) or {}
     liens = c.liaisons()
-    reliees = {s: sum(1 for v in liens.values() if v.get(s)) for s in ("immich", "treemich")}
+    reliees = {s: sum(1 for v in liens.values() if v.get(s)) for s in ("immich", "arbre")}
     from . import icloud
     sauvegardes = icloud.liste_sauvegardes(c)
     resume = {
         "icloud": f"{len(c.fiches())} fiches", "immich": f"{reliees['immich']} fiche(s) reliée(s)",
-        "treemich": f"{reliees['treemich']} fiche(s) reliée(s)",
+        "arbre": f"{reliees['arbre']} fiche(s) reliée(s)",
         "synology": "jamais copié" if not syno else f"{sum(syno.get(k, 0) for k in ('crees', 'modifies', 'supprimes'))} changement(s) à la dernière copie",
         "sauvegardes": f"{len(sauvegardes)} copie(s) d'iCloud", "import": "Cartes, LinkedIn, Facebook, Instagram",
         "ha": "Contacts, anniversaires, mariages, fêtes", "kit": "Groupe Urgence",
         "millesime": millesime.resume(c),
         "contacts": coffre.resume(c),
     }
-    le = {"icloud": lecture.get("le"), "immich": d.get("le"), "treemich": d.get("le"), "synology": syno.get("le"),
+    le = {"icloud": lecture.get("le"), "immich": d.get("le"), "arbre": d.get("le"), "synology": syno.get("le"),
           "sauvegardes": sauvegardes[0].get("le") if sauvegardes else None, "kit": c.base.lire("dernier_envoi_kit"),
           "millesime": millesime.lire(c)["le"], "contacts": (c.base.lire("coffre_contacts") or {}).get("le")}
     res = []
@@ -90,8 +91,8 @@ def etat(c: Carnet, sante: dict, reseaux_: dict) -> list[dict]:
                     "resume": resume.get(cle) or (f"{r['liees']} fiche(s) liée(s)" if r else ""),
                     "le": le.get(cle) or (r or {}).get("importe_le"), "differences": diff.get(cle, 0),
                     "nuit": None if nuit_quoi is None else {"actif": nuit_active(c, cle), "quoi": nuit_quoi},
-                    "verifiable": cle in ("icloud", "immich", "treemich", "synology"),
-                    "synchronisable": cle in ("icloud", "immich", "treemich", "synology", "kit", "contacts")})
+                    "verifiable": cle in ("icloud", "immich", "arbre", "synology"),
+                    "synchronisable": cle in ("icloud", "immich", "arbre", "synology", "kit", "contacts")})
         if cle == "millesime":
             res[-1]["millesime"] = millesime.detail(c)
     if nuit_.get("erreur") and res:
@@ -104,7 +105,7 @@ def etat(c: Carnet, sante: dict, reseaux_: dict) -> list[dict]:
 def _rapport_immich(c: Carnet, d: dict) -> dict:
     """Immich : nom, date de naissance, photo de la fiche, et ce qui n'est pas relié."""
     if not d.get("immich"):
-        return {"ok": False, "raison": next((e for e in d.get("erreurs", []) if "treemich" not in e.lower()), "Immich n'a pas répondu.")}
+        return {"ok": False, "raison": next((e for e in d.get("erreurs", []) if e != d.get("erreur_arbre")), "Immich n'a pas répondu.")}
     fiches, liens = c.fiches(), c.liaisons()
     im = {p["id"]: p for p in d["immich"]}
     reliees = {u: v["immich"] for u, v in liens.items() if v.get("immich") in im and u in fiches}
@@ -127,10 +128,10 @@ def _rapport_immich(c: Carnet, d: dict) -> dict:
         lignes["naissance"][{"identique": 0, "vide": 1}.get(etat, 2)] += 1
         if etat not in ("identique", "vide"):
             suite = ("Un point t'attend dans « À traiter »." if ("date", uid) in a_traiter
-                     else "Synchroniser complète la fiche." if etat == "treemich_seul"
+                     else "Synchroniser complète la fiche." if etat == "arbre_seul"
                      else "Synchroniser l'écrit dans Immich." if etat == "carnet_seul" and len(f.get("anniversaire") or "") == 10
                      else "Rien n'est fait d'office : complète la date du côté où elle manque.")
-            ecart("Naissance", {"carnet_seul": "Dans carnet seulement", "treemich_seul": "Dans Immich seulement",
+            ecart("Naissance", {"carnet_seul": "Dans carnet seulement", "arbre_seul": "Dans Immich seulement",
                                 "different": "Différentes", "incomplet": "Incomplètes d'un côté"}[etat], uid,
                   date_lisible(f.get("anniversaire") or ""), date_lisible((im[pid].get("naissance") or "")[:10]), suite)
         if f.get("a_photo"):
@@ -155,32 +156,29 @@ def _rapport_immich(c: Carnet, d: dict) -> dict:
                        for l, v in (("Nom", lignes["nom"]), ("Naissance", lignes["naissance"]), ("Photo", lignes["photo"]))]}
 
 
-def _rapport_treemich(c: Carnet, d: dict) -> dict:
+def _rapport_arbre(c: Carnet, d: dict) -> dict:
     v = famille.verifier(c, rafraichir=False)
-    if not v.get("treemich"):
-        return {"ok": False, "raison": v.get("raison") or "Treemich n'a pas répondu."}
+    if not v.get("arbre"):
+        return {"ok": False, "raison": v.get("raison") or "L'arbre (Racines) n'a pas répondu."}
     fiches = c.fiches()
-    noms = [r for r in liaisons.renommages(c, d) if r["service"] == "treemich"]
+    noms = [r for r in liaisons.renommages(c, d) if r["service"] == "arbre"]
     liens_fam = liaisons.relations(c, d)
     ecarts = [{"libelle": "Nom", "etat_libelle": "Différents", "uid": r["uid"], "nom": nom_affiche(fiches[r["uid"]]),
-               "carnet": r["voulu"], "autre": r["actuel"], "suite": "Un point t'attend dans « À traiter » : renommer dans Treemich, ou ignorer."}
+               "carnet": r["voulu"], "autre": r["actuel"], "suite": DANS_RACINES}
               for r in noms]
-    ecarts += [{**e, "autre": e["treemich"]} for e in v["ecarts"]]
-    ecarts += [{"libelle": "Liens familiaux", "etat_libelle": "Dans Treemich seulement", "uid": r["uid"], "nom": nom_affiche(fiches[r["uid"]]),
+    ecarts += [{**e, "autre": e["arbre"]} for e in v["ecarts"]]
+    ecarts += [{"libelle": "Liens familiaux", "etat_libelle": "Dans l'arbre seulement", "uid": r["uid"], "nom": nom_affiche(fiches[r["uid"]]),
                 "carnet": "", "autre": ", ".join(a["valeur"] for a in r["ajouts"][:4]),
                 "suite": "Un point t'attend dans « À traiter » : ajouter à la fiche, ou ignorer."} for r in liens_fam]
     lignes = [{"libelle": "Nom", "sur": v["personnes"], "identiques": v["personnes"] - len(noms), "vides": 0, "ecarts": len(noms)}]
     lignes += [{k: l[k] for k in ("libelle", "sur", "identiques", "vides", "ecarts")} for l in v["bilan"]]
     lignes.append({"libelle": "Liens familiaux", "sur": v["personnes"], "identiques": v["personnes"] - len(liens_fam), "vides": 0, "ecarts": len(liens_fam)})
-    attendues = sum(1 for b in attentes.tout(c).values() if "treemich" in b["manques"])
+    attendues = sum(1 for b in attentes.tout(c).values() if "arbre" in b["manques"])
     notes = [f"{v['personnes']} fiche(s) reliée(s) à l'arbre, {v['couples']} couple(s).",
              f"{v['sans_fiche']} personne(s) de l'arbre n'ont pas de fiche reliée."]
     if attendues:
-        notes.append(f"{attendues} fiche(s) dont le groupe attend Treemich n'y sont pas reliées (tuile « Contact incomplet »).")
+        notes.append(f"{attendues} fiche(s) dont le groupe attend l'arbre n'y sont pas reliées (tuile « Contact incomplet »).")
     notes += famille.pourquoi_rien(c, d)[:6]
-    if v["liste_couples"]:
-        notes.append("Dans Treemich, la date de mariage n'est pas dans « Life events » : elle est sur le lien du couple "
-                     "(Profile › Relatives › crayon du conjoint › Marriage anniversary).")
     return {"ok": True, "le": d.get("le"), "notes": notes, "ecarts": ecarts, "lignes": lignes, "couples": v["liste_couples"]}
 
 
@@ -198,10 +196,10 @@ def verifier(c: Carnet, service: str) -> dict:
                           f"{len(famille.fetes_a_ecrire(c))} fête(s) ne sont pas encore écrites sur les fiches."]}
     if service == "synology":
         return sorties.apercu_synology(c)
-    if service not in ("immich", "treemich"):
+    if service not in ("immich", "arbre"):
         raise ErreurCarnet("Ce service ne se vérifie pas.")
     d = liaisons.donnees(c, rafraichir=True)
-    return _rapport_immich(c, d) if service == "immich" else _rapport_treemich(c, d)
+    return _rapport_immich(c, d) if service == "immich" else _rapport_arbre(c, d)
 
 
 # ----------------------------------------------------------------- synchroniser (écrit le sûr)
@@ -230,20 +228,15 @@ def synchroniser(c: Carnet, service: str) -> dict:
         from . import lieux
         b = lieux.calculer(c)
         return {**b, "message": lieux.message(b)}
-    if service not in ("icloud", "immich", "treemich"):
+    if service not in ("icloud", "immich", "arbre"):
         raise ErreurCarnet("Ce service ne se synchronise pas.")
     c.exiger_ecriture(SERVICES[service][0])
-    bilan = {"ecrites": 0, "reportees": 0, "liaisons": 0, "details": [], "treemich": 0, "immich": 0}
-    if service == "treemich":
+    bilan = {"ecrites": 0, "reportees": 0, "liaisons": 0, "details": [], "immich": 0}
+    if service == "arbre":
+        # 3.23 : l'arbre est relu, ses mariages et décès sont écrits dans iCloud ; rien n'est écrit dans l'arbre
         b = famille.accorder_maintenant(c, forcer=True)
-        d = liaisons.donnees(c)
-        b["immich"] = 0
-        _naissances_vers(c, d, "treemich", b)
-        from . import genres
-        with c.ecriture(attendre=30):
-            genres.synchroniser(c, d, b)   # 2.22 : genres choisis dans carnet, inconnus de l'arbre
-        points = sum(1 for p in traiter.liste(c) if p["tuile"] == "treemich")
-        return {**b, "message": f"Treemich : {b['ecrites']} fiche(s) écrite(s) dans iCloud, {b['treemich']} écriture(s) dans Treemich"
+        points = sum(1 for p in traiter.liste(c) if p["tuile"] == "arbre")
+        return {**b, "message": f"Racines : {b['ecrites']} fiche(s) écrite(s) dans iCloud"
                                 + (f" ; {points} différence(s) dans « À traiter »" if points else "")
                                 + (" ; " + b["details"][0] if b["details"] else "") + "."}
     with c.ecriture(attendre=30):
@@ -261,7 +254,7 @@ def synchroniser(c: Carnet, service: str) -> dict:
             liaisons.lier(c, s["uid"], "immich", s["immich"], statut="auto")
             bilan["liaisons"] += 1
         nuit._ecritures_sures(c, d, bilan)
-    _naissances_vers(c, d, "immich", bilan)
+    _naissances_immich(c, d, bilan)
     c.oublier()
     points = sum(1 for p in traiter.liste(c) if p["tuile"] == "immich")
     return {**bilan, "message": f"Immich : {bilan['liaisons']} liaison(s) sûre(s), {bilan['ecrites']} fiche(s) complétée(s) (naissance, portrait), "
@@ -271,36 +264,29 @@ def synchroniser(c: Carnet, service: str) -> dict:
                                 + (" ; " + bilan["details"][0] if bilan["details"] else "") + "."}
 
 
-def _naissances_vers(c: Carnet, d: dict, service: str, bilan: dict) -> None:
-    """Remplir : la fiche a une date de naissance complète, le service n'en a aucune → elle y est
-    écrite. Jamais si le service porte déjà une date, même partielle."""
+def _naissances_immich(c: Carnet, d: dict, bilan: dict) -> None:
+    """Remplir : la fiche a une date de naissance complète, Immich n'en a aucune → elle y est
+    écrite. Jamais si Immich porte déjà une date, même partielle. (3.23 : l'arbre n'est jamais écrit.)"""
     from .liens import ErreurLien
     fiches, liens = c.fiches(), c.liaisons()
     im = {p["id"]: p for p in d.get("immich", [])}
     for uid, lien in liens.items():
-        f, ext = fiches.get(uid), lien.get(service)
+        f, ext = fiches.get(uid), lien.get("immich")
         date = (f or {}).get("anniversaire") or ""
         if not ext or len(date) != 10 or date.startswith("1900"):
             continue
         try:
-            if service == "immich":
-                if ext not in im or (im[ext].get("naissance") or ""):
-                    continue
-                client = c.immich()
-                try:
-                    client.maj_naissance(ext, date)
-                finally:
-                    client.fermer()
-            else:
-                if not c.arbre_ecrit():                  # 3.15 : l'arbre n'est plus écrit par carnet
-                    continue
-                if not famille._treemich_parle(d) or ext not in d["naissances_treemich"] or d["naissances_treemich"][ext]:
-                    continue
-                c.treemich().maj_naissance(ext, date)
-            liaisons._maj_cache(c, service, ext, naissance=date)
+            if ext not in im or (im[ext].get("naissance") or ""):
+                continue
+            client = c.immich()
+            try:
+                client.maj_naissance(ext, date)
+            finally:
+                client.fermer()
+            liaisons._maj_cache(c, "immich", ext, naissance=date)
             c.base.executer("INSERT INTO automatiques(le, service, sujet, cible, avant, apres) VALUES (?,?,?,?,?,?)",
-                            (famille.iso(famille.maintenant()), service, "naissance", ext, None, date))
-            bilan[service] = bilan.get(service, 0) + 1
+                            (famille.iso(famille.maintenant()), "immich", "naissance", ext, None, date))
+            bilan["immich"] = bilan.get("immich", 0) + 1
         except (ErreurLien, ErreurCarnet) as exc:
             bilan["details"].append(str(exc))
             break
@@ -341,17 +327,10 @@ def essai_immich(c: Carnet) -> tuple[bool, str]:
         im.fermer()
 
 
-def essai_treemich(c: Carnet) -> tuple[bool, str]:
-    """Treemich : un GET court sur son adresse, SANS connexion (Treemich limite fortement le nombre de
-    connexions ; la connexion et la lecture de l'arbre restent à « Vérifier » de l'écran de travail)."""
-    if c.cfg.arbre == "gramps":         # 3.16 : l'arbre est lu dans Gramps Web
-        c.treemich()._connecter()
-        return True, "Gramps Web accepte le compte « carnet » (lecture de l'arbre)."
-    with c.http("treemich") as client:
-        r = client.get(c.cfg.treemich_url.rstrip("/") + "/health", timeout=5)
-    if r.status_code >= 500:
-        return False, f"Treemich a répondu {r.status_code}."
-    return True, "Treemich répond (connexion non essayée, pour ménager les connexions permises)."
+def essai_arbre(c: Carnet) -> tuple[bool, str]:
+    """Racines (l'arbre dans Gramps Web) : un jeton demandé avec le compte « carnet », rien d'écrit ni de lu de l'arbre."""
+    c.arbre()._connecter()
+    return True, "Gramps Web accepte le compte « carnet » (lecture de l'arbre)."
 
 
 def essai_kit(c: Carnet) -> tuple[bool, str]:
@@ -395,4 +374,4 @@ def essai_lieux(c: Carnet) -> tuple[bool, str]:
 
 
 __all__ = ["SERVICES", "etat", "verifier", "synchroniser", "nuit_active", "regler_nuit", "essai_carddav",
-           "essai_immich", "essai_treemich", "essai_kit", "essai_millesime", "essai_coffre", "essai_lieux"]
+           "essai_immich", "essai_arbre", "essai_kit", "essai_millesime", "essai_coffre", "essai_lieux"]

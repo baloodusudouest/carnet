@@ -26,7 +26,6 @@
   }
   let apercu = $state(null)       // { fiche, champs } avant d'écrire
   let conjoint = $state('')       // 3.5 : uid du conjoint choisi sous la date de mariage
-  let raisons = $state([])        // 3.5 : pourquoi la date de mariage ne part pas vers Treemich (après l'écriture)
   let attente = $state(false)
   let proches = $state(null)
   let reunir = $state('')
@@ -60,7 +59,6 @@
     brouillon.dates_autres = (brouillon.dates_autres || []).map((d) => ({ ...d, valeur: d.valeur.startsWith('--') ? `${d.valeur.slice(5, 7)}/${d.valeur.slice(2, 4)}` : dateSaisie(d.valeur) }))
     brouillon.messageries = brouillon.messageries || []
     conjoint = donnees.famille?.conjoint || ''
-    raisons = []
     apercu = null
   }
   // 3.12.0 (socle 0.13.0, audit du 12/12/2026) : une date illisible s'écrit sous son champ, plus dans le bandeau du bas
@@ -82,7 +80,6 @@
       const res = await api.put(`/api/contacts/${e}`, { fiche: apercu.fiche, etag: donnees.etag,
                                                          conjoint: apercu.fiche.mariage ? conjoint : '' })
       brouillon = apercu = null
-      raisons = res.raisons || []
       await apresEcriture(res, res.famille ? `Fiche écrite dans iCloud. ${res.famille}` : 'Fiche écrite dans iCloud.')
       await charger()
     } catch (err) { erreur(err) } finally { attente = false }
@@ -133,7 +130,7 @@
   const AIDE = { facebook: 'facebook.com/…', instagram: 'Pseudo ou instagram.com/…', telegram: 'Pseudo ou t.me/…',
                  x: '@pseudo ou x.com/…' }
 
-  const SERVICE = { immich: 'Immich', treemich: 'Treemich' }
+  const SERVICE = { immich: 'Immich', arbre: 'Racines' }
   const candidatsReunir = $derived.by(() => {
     const q = reunir.trim().toLowerCase()
     if (q.length < 2) return []
@@ -163,9 +160,9 @@
       await Promise.all([charger(), rafraichirContacts()])
     } catch (err) { erreur(err) }
   }
-  // 2.22 : genre (femme, homme, autre). Reste dans carnet ; écrit dans Treemich s'il y est inconnu.
+  // 2.22 : genre (femme, homme, autre). Reste dans carnet (3.23 : jamais écrit dans l'arbre ; il se corrige dans Racines).
   // Toucher le genre déjà choisi le retire.
-  const genre = $derived(donnees?.genre || { valeur: '', origine: '', treemich: '', choix: {} })
+  const genre = $derived(donnees?.genre || { valeur: '', origine: '', arbre: '', choix: {} })
   let genreEnCours = $state(false)
   async function choisirGenre(g) {
     genreEnCours = true
@@ -178,7 +175,7 @@
   // 3.6 : arbre de Sillage : cette personne n'est jamais montrée aux invités (visage, nom et dates masqués)
   async function masquerArbre(oui) {
     try {
-      await api.put(`/api/arbre/masques/${encodeURIComponent(donnees.arbre.treemich)}`, { masque: oui })
+      await api.put(`/api/arbre/masques/${encodeURIComponent(donnees.arbre.id)}`, { masque: oui })
       dire(oui ? 'Noté : jamais montrée aux invités dans l\'arbre de Sillage.' : 'De nouveau montrée aux invités (selon les règles).')
       await charger()
     } catch (err) { erreur(err) }
@@ -289,8 +286,8 @@
         {:else}
           <div class="confirmer-suppression" role="alertdialog" aria-label="Confirmer la suppression">
             <p><strong>Supprimer {donnees.nom} ?</strong></p>
-            <p class="discret">La fiche sera retirée d'iCloud, donc de l'iPhone et de tes autres appareils. Ses liaisons avec Immich et Treemich
-              sont oubliées ; rien n'est supprimé dans Immich ni dans Treemich. Tu auras 10 secondes pour annuler ; ensuite, la sauvegarde
+            <p class="discret">La fiche sera retirée d'iCloud, donc de l'iPhone et de tes autres appareils. Ses liaisons avec Immich et l'arbre
+              sont oubliées ; rien n'est supprimé dans Immich ni dans l'arbre. Tu auras 10 secondes pour annuler ; ensuite, la sauvegarde
               du jour permet de la remettre (État, Sauvegardes).</p>
             <span class="boutons-gauche">
               <button class="bouton bouton-danger" disabled={attente} onclick={supprimer}>{attente ? 'Suppression…' : 'Supprimer définitivement'}</button>
@@ -308,9 +305,7 @@
         <dl>
           {#if f.anniversaire}<dt>Anniversaire</dt><dd>{dateLecture(f.anniversaire)}</dd>{/if}
           {#if donnees.fete?.date && !decede && (donnees.fete.attendue || donnees.fete.origine !== 'calendrier')}<dt>Fête</dt><dd>{dateLecture(donnees.fete.date)}{#if ORIGINE_FETE[donnees.fete.origine]}{' '}<span class="discret">({ORIGINE_FETE[donnees.fete.origine]})</span>{/if}</dd>{/if}
-          {#if f.mariage}<dt>Mariage</dt><dd>{dateLecture(f.mariage)}
-            <!-- 3.5 : pourquoi la date ne part pas vers Treemich, dit sur la fiche -->
-            {#each (raisons.length ? raisons : donnees.famille?.raisons || []) as r}<span class="raison-famille">{r}</span>{/each}</dd>{/if}
+          {#if f.mariage}<dt>Mariage</dt><dd>{dateLecture(f.mariage)}</dd>{/if}
           {#if decede}<dt>Décès</dt><dd>{donnees.deces.date ? dateLecture(donnees.deces.date) : 'date inconnue'}</dd>{/if}
           {#each f.dates_autres || [] as d}<dt>{d.type}</dt><dd>{dateLecture(d.valeur)}</dd>{/each}
           {#if f.surnom}<dt>Surnom</dt><dd>{f.surnom}</dd>{/if}
@@ -329,8 +324,8 @@
             {#each Object.entries(genre.choix) as [cle, nom]}
               <button class={'pastille genre-' + cle} aria-pressed={genre.valeur === cle} disabled={genreEnCours} onclick={() => choisirGenre(cle)}>{nom}</button>
             {/each}
-            {#if genre.valeur && genre.origine === 'treemich'}<span class="discret petit">d'après Treemich</span>{/if}
-            {#if genre.treemich}<span class="discret petit">Treemich dit « {genre.treemich} » : rien n'y est écrasé</span>{/if}
+            {#if genre.valeur && genre.origine === 'arbre'}<span class="discret petit">d'après l'arbre (Racines)</span>{/if}
+            {#if genre.arbre}<span class="discret petit">L'arbre dit « {genre.arbre} » : se corrige dans Racines</span>{/if}
           </div>
         {/if}
       </div>
@@ -444,9 +439,9 @@
           <p class="liaison"><span>{SERVICE[service]} : {l.nom || l.id}{l.statut === 'auto' ? ' (liée seule la nuit)' : ''}</span>
             <button class="bouton" onclick={() => delier(service)}>Délier</button></p>
         {/each}
-        {#if !donnees.liaisons.immich || !donnees.liaisons.treemich}
+        {#if !donnees.liaisons.immich || !donnees.liaisons.arbre}
           {#if proches === null}
-            <button class="bouton" onclick={chercherProches}>Chercher dans Immich et Treemich</button>
+            <button class="bouton" onclick={chercherProches}>Chercher dans Immich et l'arbre</button>
           {:else if !proches.length}
             <p class="discret">Aucune personne au nom proche.</p>
           {:else}
@@ -456,6 +451,8 @@
             {/each}
           {/if}
         {/if}
+        {#if donnees.arbre?.racines}<p class="liaison"><span>Sa fiche dans l'arbre</span>
+          <a class="bouton" href={donnees.arbre.racines} target="_blank" rel="noopener">Ouvrir dans Racines</a></p>{/if}
         {#if donnees.arbre}
           <label class="liaison masque-arbre"><span>Jamais montrée aux invités dans l'arbre de Sillage</span>
             <input type="checkbox" checked={donnees.arbre.masque} onchange={(ev) => masquerArbre(ev.currentTarget.checked)} /></label>
@@ -486,7 +483,6 @@
 </section>
 
 <style>
-  .raison-famille { display: block; margin-top: 0.25rem; font-size: var(--text-secondaire); color: var(--color-alerte); overflow-wrap: anywhere; }
   .page { max-width: 46rem; display: grid; gap: 1rem; }
   .retour { justify-self: start; min-height: 2.75rem; display: inline-flex; align-items: center; }
   .entete { display: flex; gap: 1rem; align-items: center; }

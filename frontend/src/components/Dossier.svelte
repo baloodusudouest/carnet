@@ -189,7 +189,7 @@
             {/if}
           {/each}
         </ul>
-      {:else}<p class="discret">Aucun proche sur la fiche. Les liens de Treemich arrivent dans À traiter (Liens familiaux).</p>{/if}
+      {:else}<p class="discret">Aucun proche sur la fiche. Les liens de l'arbre (Racines) arrivent dans À traiter (Liens familiaux).</p>{/if}
     </div>
 
   {:else if section === 'photos'}

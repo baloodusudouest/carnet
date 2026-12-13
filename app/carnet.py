@@ -19,7 +19,7 @@ from .base import Base
 from .carddav import CardDAV
 from .config import Config
 from .garde import ErreurCarnet, LectureSeule, Occupe  # noqa: F401 — réexportés pour les autres modules
-from .liens import GrampsArbre, Immich, Treemich
+from .liens import GrampsArbre, Immich
 
 log = logging.getLogger("carnet")
 
@@ -33,7 +33,7 @@ class Carnet:
         self.verrou = threading.Lock()
         self.annulations: dict[str, dict] = {}    # jeton → écriture à défaire (10 s)
         self._memo: dict[str, tuple[Any, Any]] = {}
-        self._treemich: Treemich | None = None
+        self._arbre: GrampsArbre | None = None
         self.logos: dict[str, list[dict]] = {}    # uid → logos trouvés ou déposé, en attente d'un choix (2.8)
         self.tache: dict = {"nom": None, "etat": "libre", "message": ""}
         self.reveil = threading.Event()           # 2.26 : réveille la boucle de la nuit (heure changée dans Réglages)
@@ -54,16 +54,6 @@ class Carnet:
             self.verrou.release()
 
     # ------------------------------------------------------------ services
-
-    def arbre_ecrit(self) -> bool:
-        """3.15 : carnet écrit-il encore dans l'arbre ? Non, sauf retour arrière (CARNET_ARBRE_ECRITURE=oui)."""
-        return self.cfg.arbre_ecriture
-
-    def exiger_arbre(self) -> None:
-        """3.15 : à l'entrée d'un geste de Julien qui écrirait dans l'arbre."""
-        from .garde import ArbreEnLecture
-        if not self.cfg.arbre_ecriture:
-            raise ArbreEnLecture()
 
     def exiger_ecriture(self, service: str) -> None:
         """À appeler à l'entrée de toute opération qui écrit hors de carnet."""
@@ -88,16 +78,14 @@ class Carnet:
         im.lecture_seule = self.cfg.lecture_seule
         return im
 
-    def treemich(self) -> Treemich:
-        # Une seule session, gardée : Treemich limite le nombre de connexions
-        if self._treemich is None:
-            # 3.16 : après la bascule de Racines, l'arbre est lu dans Gramps Web (même forme, lecture seule)
-            classe = GrampsArbre if self.cfg.arbre == "gramps" else Treemich
-            self._treemich = classe(self.cfg.treemich_url, self.cfg.treemich_email, self.cfg.treemich_password,
-                                    transport=self.transports.get("treemich"))
-        self._treemich.lecture_seule = self.cfg.lecture_seule
-        self._treemich.arbre_ferme = not self.cfg.arbre_ecriture
-        return self._treemich
+    def arbre(self) -> GrampsArbre:
+        """3.23 : l'arbre, lu dans Gramps Web (Racines), en lecture seule. Un seul lecteur, gardé (sa lecture complète
+        sert à tout un passage)."""
+        if self._arbre is None:
+            self._arbre = GrampsArbre(self.cfg.arbre_url, self.cfg.arbre_utilisateur, self.cfg.arbre_password,
+                                      transport=self.transports.get("arbre"))
+        self._arbre.lecture_seule = self.cfg.lecture_seule
+        return self._arbre
 
     def http(self, nom: str, **kw) -> httpx.Client:
         return httpx.Client(timeout=60, follow_redirects=True, transport=self.transports.get(nom), **kw)
@@ -120,7 +108,7 @@ class Carnet:
         return trouve[1] if trouve and trouve[0] == time.monotonic() // duree else None
 
     def oublier(self, prefixe: str = "") -> None:
-        # Sans préfixe : tout sauf les données d'Immich et de Treemich (gardées 26 h)
+        # Sans préfixe : tout sauf les données d'Immich et de l'arbre (gardées 26 h)
         for cle in [k for k in self._memo if (k.startswith(prefixe) if prefixe else not k.startswith("liens"))]:
             self._memo.pop(cle, None)
 
@@ -144,12 +132,12 @@ class Carnet:
         return {k: (list(v) if isinstance(v, list) else v) for k, v in f.items()}
 
     def _alias_arbre(self) -> dict[str, str]:
-        """3.18.0 (Racines 0.5.0) : identifiants de fiches fusionnées dans Racines → fiche gardée. Vide hors Gramps
-        ou si l'arbre ne répond pas (la liaison garde alors son identifiant d'avant)."""
-        if getattr(self.cfg, "arbre", "") != "gramps":
+        """3.18.0 (Racines 0.5.0) : identifiants de fiches fusionnées dans Racines → fiche gardée. Vide si l'arbre n'est
+        pas configuré ou ne répond pas (la liaison garde alors son identifiant d'avant)."""
+        if not self.cfg.arbre_utilisateur:
             return {}
         try:
-            return self.treemich().alias()
+            return self.arbre().alias()
         except Exception:  # noqa: BLE001 — arbre injoignable : rien ne change
             return {}
 
@@ -158,7 +146,7 @@ class Carnet:
         alias = None
         for l in self.base.tous("SELECT service, ext_id, statut FROM liaisons WHERE uid = ?", (uid,)):
             ext = l["ext_id"]
-            if l["service"] == "treemich" and ext:
+            if l["service"] == "arbre" and ext:
                 alias = self._alias_arbre() if alias is None else alias
                 ext = alias.get(ext, ext)
             res[l["service"]] = ext
@@ -170,7 +158,7 @@ class Carnet:
             res: dict[str, dict] = {}
             alias = self._alias_arbre()
             for l in self.base.tous("SELECT uid, service, ext_id, statut FROM liaisons"):
-                ext = alias.get(l["ext_id"], l["ext_id"]) if l["service"] == "treemich" and l["ext_id"] else l["ext_id"]
+                ext = alias.get(l["ext_id"], l["ext_id"]) if l["service"] == "arbre" and l["ext_id"] else l["ext_id"]
                 res.setdefault(l["uid"], {})[l["service"]] = ext
                 res[l["uid"]][l["service"] + "_statut"] = l["statut"]
             return res

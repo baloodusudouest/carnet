@@ -4,7 +4,7 @@ Racines (l'appli de l'arbre, sur Gramps Web) montre dans son « À traiter » le
 dates qui diffèrent entre carnet et l'arbre (décision du 13/12/2026 : Racines seul juge ces désaccords ; carnet ne
 les signale plus quand l'arbre est Gramps). Il lit ici les contacts, relie un contact à une fiche de l'arbre (ou retire
 cette liaison quand Julien annule l'ajout), et écrit dans iCloud la date tranchée. L'identifiant d'une fiche de
-l'arbre est celui que carnet connaît (`GrampsArbre` : attribut « treemich », sinon poignée Gramps ; alias
+l'arbre est celui que carnet connaît (`GrampsArbre` : attribut de Gramps posé par la bascule, sinon poignée Gramps ; alias
 « id fusionné » traduits par Carnet.liaisons).
 """
 from __future__ import annotations
@@ -19,8 +19,8 @@ from .sorties import contacts_ha
 
 def _deces_propres(c: Carnet) -> dict[str, str]:
     """uid → décès tel que carnet le sait LUI-MÊME : la carte iCloud, puis la case cochée à la main. Jamais ce que
-    carnet a recopié de l'arbre (origine « treemich ») : Racines comparerait l'arbre à son propre écho."""
-    res = {l["uid"]: l["date"] or "" for l in c.base.tous("SELECT uid, date FROM deces WHERE origine != 'treemich'")}
+    carnet a recopié de l'arbre (origine « arbre ») : Racines comparerait l'arbre à son propre écho."""
+    res = {l["uid"]: l["date"] or "" for l in c.base.tous("SELECT uid, date FROM deces WHERE origine != 'arbre'")}
     for uid, f in c.fiches().items():
         if f.get("deces"):
             res[uid] = f["deces"]
@@ -40,7 +40,7 @@ def contacts(c: Carnet) -> dict:
         res.append({"uid": p["carnet_id"], "nom": p["nom_carnet"], "prenom": f.get("prenom", ""),
                     "nom_famille": f.get("nom", ""), "naissance": anniversaire(f.get("anniversaire") or ""),
                     "decede": p["carnet_id"] in morts, "deces": morts.get(p["carnet_id"], ""),
-                    "treemich": p["treemich_id"] or "", "immich_id": p["immich_id"] or "", "proche": p["proche"],
+                    "arbre": p["arbre_id"] or "", "immich_id": p["immich_id"] or "", "proche": p["proche"],
                     # 3.21 : groupes iCloud de la fiche (ceux que carnet lit sur les cartes de groupe), triés
                     "groupes": sorted(set(f.get("groupes") or []), key=str.casefold)})
     return {"contacts": res}
@@ -69,12 +69,12 @@ def lier(c: Carnet, uid: str, tid: str) -> dict:
     # Comparer APRÈS traduction des alias « id fusionné » : un contact relié par un ancien identifiant tient déjà
     # cette fiche, même si l'identifiant brut diffère.
     for autre, lien in c.liaisons().items():
-        if autre != uid and lien.get("treemich") == tid:
+        if autre != uid and lien.get("arbre") == tid:
             nom = c.fiches().get(autre, {})
             raise ErreurCarnet("Cette fiche de l'arbre est déjà liée à "
                                f"{(nom.get('prenom', '') + ' ' + nom.get('nom', '')).strip() or 'un autre contact'} : "
                                "délie-la d'abord.")
-    liaisons.lier(c, uid, "treemich", tid)
+    liaisons.lier(c, uid, "arbre", tid)
     c.oublier("liens")                       # la nouvelle fiche doit être lue tout de suite, pas dans 26 h
     return {"ok": True}
 
@@ -82,10 +82,10 @@ def lier(c: Carnet, uid: str, tid: str) -> dict:
 def retirer(c: Carnet, uid: str, tid: str) -> dict:
     """Retire la liaison uid → tid si c'est bien elle (Annuler dans Racines). Rien n'est noté comme refusé."""
     c.exiger_ecriture("carnet")
-    ligne = c.base.un("SELECT ext_id FROM liaisons WHERE uid = ? AND service = 'treemich'", (uid,))
+    ligne = c.base.un("SELECT ext_id FROM liaisons WHERE uid = ? AND service = 'arbre'", (uid,))
     if not ligne or ligne["ext_id"] != tid:
         return {"ok": True, "retire": False}
-    c.base.executer("DELETE FROM liaisons WHERE uid = ? AND service = 'treemich' AND ext_id = ?", (uid, tid))
+    c.base.executer("DELETE FROM liaisons WHERE uid = ? AND service = 'arbre' AND ext_id = ?", (uid, tid))
     c.oublier()
     c.oublier("liens")
     return {"ok": True, "retire": True}

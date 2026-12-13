@@ -406,9 +406,9 @@ def test_28_reglages_une_case_annonce_puis_change_les_manques(page):
     page.wait_for_selector(".message")
     page.wait_for_function("!document.querySelector('.confirmer')")
     assert case.is_checked() != avant
-    # 2.9 : les interrupteurs « la nuit » sont par service ; celui de Treemich (écritures toutes seules) reste éteint
-    page.locator("nav.tuiles .tuile", has_text="Treemich").click()
-    page.wait_for_selector("h3:has-text('Treemich')")
+    # 2.9 : les interrupteurs « la nuit » sont par service ; celui de Racines (écritures toutes seules) reste éteint
+    page.locator("nav.tuiles .tuile", has_text="Racines").click()
+    page.wait_for_selector("h3:has-text('Racines')")
     bascule = page.get_by_role("switch")
     assert bascule.count() == 1 and not bascule.is_checked()
     page.click("nav.onglets a[aria-label='Réglages']")
@@ -524,7 +524,7 @@ def test_29_connexion_verifier_puis_interrupteur_de_nuit(page):
     page.click("nav.onglets a[aria-label='Connexion']")
     page.wait_for_selector("nav[aria-label='Outils'] .tuile")
     noms = " ".join(page.locator("nav.tuiles .tuile .nom-tuile").all_inner_texts())
-    for attendu in ("iCloud", "Immich", "Treemich", "Sauvegardes", "Import", "LinkedIn", "Home Assistant", "Attentes"):
+    for attendu in ("iCloud", "Immich", "Racines", "Sauvegardes", "Import", "LinkedIn", "Home Assistant", "Attentes"):
         assert attendu in noms
     page.locator("nav.tuiles .tuile", has_text="Immich").click()
     page.wait_for_selector("h3:has-text('Immich')")
@@ -1003,29 +1003,27 @@ def test_35_supprimer_un_mot_note_d_hote_et_conjoint(page):
     assert "Sans conjoint" in page.locator("#aide-conjoint").inner_text()
     page.get_by_label("Conjoint (fiche du carnet)").fill("Karine Faure")
     page.get_by_label("Conjoint (fiche du carnet)").blur()
-    page.locator("#aide-conjoint", has_text="partiront vers Treemich").wait_for()
+    page.locator("#aide-conjoint", has_text="se corrige dans Racines").wait_for()
     assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
 
 
 def test_36_propositions_d_invites(page):
-    """Une proposition de date venue de l'arbre de Sillage s'écrit dans Treemich (valeur modifiable) ; un lien proposé
-    ne peut que se faire à la main (« C'est fait ») ou se rejeter."""
+    """3.23 : une proposition venue de l'arbre de Sillage se corrige dans Racines : seulement « C'est fait » ou
+    « Rejeter », plus aucun champ ni bouton pour écrire dans l'arbre."""
     assert ouvrir_tuile(page, "Propositions d'invités")
     page.get_by_text("Corrections proposées par des invités").wait_for()
     if page.viewport_size["width"] > 500:          # PC : un point à la fois, choisi dans le sommaire
         page.locator(".sommaire button", has_text="Claire MARTIN").first.click()
     point = page.locator("article.point", has_text="Proposé par Marc").first
     point.get_by_text("Date de naissance").wait_for()
-    champ = point.get_by_label("Date à écrire dans Treemich (AAAA, AAAA-MM ou AAAA-MM-JJ)")
-    assert champ.input_value() == "1985-03-15"
-    point.get_by_role("button", name="Écrire dans Treemich").click()
-    page.get_by_text("Date écrite dans Treemich.").wait_for()
+    point.get_by_text("Se corrige dans Racines, puis « C'est fait ».").wait_for()
+    assert point.locator("input").count() == 0 and point.get_by_role("button", name="C'est fait").count() == 1
     if page.viewport_size["width"] > 500:
         page.locator(".sommaire button", has_text="Paul MARTIN").click()
     lien = page.locator("article.point", has_text="Il manque Hugo")
     lien.get_by_text("Il manque un enfant").wait_for()
     assert lien.get_by_role("button", name="C'est fait").count() == 1
-    assert lien.get_by_role("button", name="Écrire dans Treemich").count() == 0
+    assert lien.get_by_role("button", name=re.compile("Écrire")).count() == 0
     assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
     assert not page.erreurs
 

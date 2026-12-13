@@ -5,7 +5,7 @@
 - « Validée » retire la fiche de tous les filtres de manques. L'empreinte des champs audités
   est gardée : si la fiche change ensuite (iPhone, import), elle repasse « à revoir ». Une
   écriture faite par carnet lui-même met l'empreinte à jour (icloud._enregistrer).
-- Plateformes : iCloud, Immich, Treemich, LinkedIn, Facebook (Messenger), Instagram, WhatsApp,
+- Plateformes : iCloud, Immich, arbre (Racines), LinkedIn, Facebook (Messenger), Instagram, WhatsApp,
   Telegram — d'après les liaisons et les profils de la carte iCloud.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from .temps import iso, maintenant
 # Depuis la 2.8, les critères sont les informations du tableau des attentes (app/attentes.py) :
 # ce qui manque à une fiche dépend de ses groupes.
 CRITERES = {k: v[1] for k, v in attentes.INFOS.items()}
-PLATEFORMES = ["icloud", "immich", "treemich", "linkedin", "facebook", "instagram", "x", "whatsapp", "telegram"]
+PLATEFORMES = ["icloud", "immich", "arbre", "linkedin", "facebook", "instagram", "x", "whatsapp", "telegram"]
 _WHATSAPP = re.compile(r"whatsapp|wa\.me", re.I)
 _TELEGRAM = re.compile(r"telegram|t\.me/", re.I)
 
@@ -81,7 +81,7 @@ def plateformes(c: Carnet, uid: str, fiche: dict, texte: str | None = None) -> l
     """Plateformes reliées à la fiche (iCloud toujours)."""
     res = {"icloud"}
     lien = c.liaisons().get(uid, {})
-    for s in ("immich", "treemich", "telegram", "instagram", "whatsapp", "facebook", "x"):
+    for s in ("immich", "arbre", "telegram", "instagram", "whatsapp", "facebook", "x"):
         if lien.get(s):
             res.add(s)
     for s in fiche.get("sites", []):
@@ -134,7 +134,7 @@ def compteurs(c: Carnet) -> dict:
 
 
 def analyse_globale(c: Carnet, remettre_a_zero: bool = False) -> dict:
-    """Recalcule tout : Immich et Treemich relus, doublons, propositions, complétude. Avec
+    """Recalcule tout : Immich et l'arbre relus, doublons, propositions, complétude. Avec
     remettre_a_zero, toutes les validations sont effacées (demandé deux fois dans l'interface)."""
     from . import liaisons
     if remettre_a_zero:

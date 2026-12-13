@@ -10,6 +10,7 @@ import os
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -43,7 +44,7 @@ def carnet() -> Carnet:
 
 def demarrage(c: Carnet) -> None:
     """Au démarrage : première lecture d'iCloud (référence), puis données d'Immich et de
-    Treemich en mémoire."""
+    l'arbre (Gramps Web) en mémoire."""
     try:
         if c.cfg.icloud_user and not c.base.lire("reference"):
             with c.ecriture(attendre=60):
@@ -68,8 +69,8 @@ def demarrage(c: Carnet) -> None:
                                     "Pour les reprendre : CARNET_VERSION=2.6.4 dans la stack, un démarrage, "
                                     "puis retour à cette version.")
             c.base.ecrire("reprise_signalee", True)
-        if c.cfg.immich_cle or c.cfg.treemich_email:
-            c.tache = {"nom": "demarrage", "etat": "en_cours", "message": "Lecture d'Immich et de Treemich…"}
+        if c.cfg.immich_cle or c.cfg.arbre_utilisateur:
+            c.tache = {"nom": "demarrage", "etat": "en_cours", "message": "Lecture d'Immich et de l'arbre…"}
             liaisons.donnees(c)
         reseaux.purger(c)
         c.tache = {"nom": "demarrage", "etat": "termine", "message": "Prêt."}
@@ -337,7 +338,7 @@ def _resume(uid: str, f: dict, liens: dict, en_attente: dict, audit: dict | None
     return {"uid": uid, "nom": nom_affiche(f), "prenom": f.get("prenom", ""), "nom_famille": f.get("nom", ""),
             "societe": f.get("societe", ""), "fonction": f.get("fonction", ""), "groupes": f.get("groupes", []),
             "a_photo": f.get("a_photo", False), "immich": bool(liens.get(uid, {}).get("immich")),
-            "treemich": bool(liens.get(uid, {}).get("treemich")), "telephone": tel.get("affichage") or tel.get("valeur", ""),
+            "arbre": bool(liens.get(uid, {}).get("arbre")), "telephone": tel.get("affichage") or tel.get("valeur", ""),
             "valeur_tel": tel.get("valeur", ""), "courriel": (f.get("courriels") or [{}])[0].get("valeur", ""),
             "anniversaire": f.get("anniversaire", ""), "a_traiter": en_attente.get(uid, 0),
             "manques": audit.get("manques", []), "statut": audit.get("statut"), "plateformes": audit.get("plateformes", ["icloud"]),
@@ -393,8 +394,8 @@ def contact(uid: str, request: Request):
     c = carnet()
     f = c.fiche(uid)
     lien = c.liaison(uid)
-    noms = {(s, p["id"]): p["nom"] for s in ("immich", "treemich")
-            for p in (c.memo_present("liens", liaisons.DUREE_CACHE) or {}).get(s, [])}
+    lus = c.memo_present("liens", liaisons.DUREE_CACHE) or {}
+    noms = {(s, p["id"]): p["nom"] for s in ("immich", "arbre") for p in lus.get(s, [])}
     portrait = c.base.un("SELECT candidats, asset, manuel FROM portraits WHERE uid = ?", (uid,))
     affiche = c.base.un("SELECT immich, posee, le, source FROM affiches WHERE uid = ?", (uid,))
     lk = c.base.un("SELECT url, donnees FROM linkedin WHERE uid = ?", (uid,))
@@ -403,7 +404,7 @@ def contact(uid: str, request: Request):
     etag = (c.base.un("SELECT etag FROM fiches WHERE uid = ?", (uid,)) or {"etag": ""})["etag"]
     return {"uid": uid, "etag": etag, "fiche": f, "nom": nom_affiche(f), "associes": _associes(c, uid, f),
             "liaisons": {s: {"id": lien[s], "nom": noms.get((s, lien[s])), "statut": lien.get(s + "_statut")}
-                         for s in ("immich", "treemich") if lien.get(s)},
+                         for s in ("immich", "arbre") if lien.get(s)},
             "portraits": {"candidats": json.loads(portrait["candidats"]), "asset": portrait["asset"]} if portrait else None,
             "affiche": dict(affiche) if affiche else None,
             "linkedin": {"url": lk["url"], **json.loads(lk["donnees"])} if lk else None,
@@ -414,11 +415,13 @@ def contact(uid: str, request: Request):
             "deces": {"date": attentes.decedes(c).get(uid), "decede": uid in attentes.decedes(c),
                       "coche": bool(c.base.un("SELECT 1 FROM deces WHERE uid = ? AND origine = 'main'", (uid,)))},
             "genre": genres.fiche(c, uid),     # 2.22
-            # 3.5 : pourquoi la date de mariage ou de décès ne part pas vers Treemich, et le conjoint nommé sur la fiche
-            "famille": {"raisons": famille.raisons_de(c, uid), "conjoint": famille.conjoint_nomme(c, uid)},
-            # 3.6 : case « jamais aux invités » de l'arbre de Sillage (seulement si la fiche est reliée à Treemich)
-            "arbre": ({"treemich": lien["treemich"], "masque": lien["treemich"] in arbre_masques(c)}
-                      if lien.get("treemich") else None),
+            # 3.5 : le conjoint nommé sur la fiche (3.23 : plus de « raisons » : rien ne part vers l'arbre)
+            "famille": {"conjoint": famille.conjoint_nomme(c, uid)},
+            # 3.6 : case « jamais aux invités » de l'arbre de Sillage (seulement si la fiche est reliée à l'arbre) ;
+            # 3.23 : `racines` = adresse de la fiche dans Racines (annuaire « Racines » + #/personne/<poignée Gramps>)
+            "arbre": ({"id": lien["arbre"], "masque": lien["arbre"] in arbre_masques(c),
+                       "racines": _adresse_racines(lien["arbre"], lus, adresse_de("Racines", request))}
+                      if lien.get("arbre") else None),
             "personne_id": personnes.de(c, uid),           # 2.28 : identifiant maison stable
             "alimentation": alimentation.fiche(c, uid),     # 2.28 : allergies, intolérances, non aimés, plaisirs
             "journaux": journaux.fiche(c, uid),             # 2.29 : « Pour les journaux » (Gazette)
@@ -431,6 +434,15 @@ def contact(uid: str, request: Request):
             "sillage": (f"{sillage}/#/chemin/{c.liaisons().get(uid, {}).get('immich')}"
                         if (sillage := adresse_de("Sillage", request))
                         and c.liaisons().get(uid, {}).get("immich") else "")}
+
+
+def _adresse_racines(tid: str, lus: dict, racines: str) -> str:
+    """3.23 : adresse de la fiche dans Racines (`#/personne/<poignée Gramps>`, route de son écran Fiche) ; l'accueil de
+    Racines si la poignée n'est pas connue (arbre pas encore lu) ; vide si l'annuaire ne connaît pas Racines."""
+    if not racines:
+        return ""
+    poignee = next((p.get("poignee") for p in lus.get("arbre") or [] if p["id"] == tid), "")
+    return f"{racines}/#/personne/{quote(poignee, safe='')}" if poignee else f"{racines}/"
 
 
 def arbre_masques(c) -> set[str]:
@@ -505,40 +517,24 @@ def valider(uid: str, corps: dict = Body(...)):
     c = carnet()
     avant = c.fiche(uid)
     res = actions.valider(c, uid, corps.get("fiche") or {}, etag_vu=str(corps["etag"]), regler_revue=True)
-    # 2.8.3 : une date de mariage ou de décès saisie ici part vers Treemich sans attendre la nuit,
-    # si l'accord est allumé — après le délai d'« Annuler », pour ne rien propager d'une saisie annulée
+    # 3.23 : une date de mariage ou de décès saisie ici reste dans iCloud (l'arbre se corrige dans Racines)
     apres = c.fiches().get(uid, {})
-    # 3.5 : conjoint choisi sous la date de mariage : « conjoint » sur les deux cartes, couple dans Treemich, date
-    # accordée — après le délai d'« Annuler », pour ne rien propager d'une saisie annulée
+    # 3.5 : conjoint choisi sous la date de mariage : « conjoint » sur les deux cartes — après le délai d'« Annuler »,
+    # pour ne rien propager d'une saisie annulée ; le couple de l'arbre se crée dans Racines
     conjoint = str(corps.get("conjoint") or "")
     if conjoint and apres.get("mariage") and conjoint != uid and conjoint in c.fiches() and not c.cfg.lecture_seule:
         def unir():
             try:
                 bilan = famille.lier_conjoint(c, uid, conjoint)
                 c.base.noter("automatique", bilan["message"])
-            except Exception as exc:  # noqa: BLE001 — Treemich muet, refus… : dit dans le journal, la fiche le redit
+            except Exception as exc:  # noqa: BLE001 — iCloud occupé, refus… : dit dans le journal
                 c.base.noter("automatique", f"Conjoint de {nom_affiche(apres)} : {exc}")
         threading.Timer(icloud.DELAI_ANNULER + 2, unir).start()
-        res["famille"] = (f"Conjoint : {nom_affiche(c.fiches()[conjoint])}. « conjoint » est écrit sur les deux fiches, "
-                          "puis " + ("le couple et la date partent vers Treemich dans quelques secondes (résultat dans Réglages › Journal)." if c.arbre_ecrit() else "le couple de l'arbre se créera dans Racines."))
-        res["raisons"] = []
+        res["famille"] = (f"Conjoint : {nom_affiche(c.fiches()[conjoint])}. « conjoint » est écrit sur les deux fiches ; "
+                          "le couple de l'arbre se corrige dans Racines.")
         return res
     if any((apres.get(k) or "") and (apres.get(k) or "") != (avant.get(k) or "") for k in ("mariage", "deces")):
-        if famille.actif(c, "famille") and not c.cfg.lecture_seule:
-            def accorder():
-                try:
-                    bilan = famille.accorder_maintenant(c)
-                    c.base.noter("automatique", bilan["message"])
-                except Exception as exc:  # noqa: BLE001 — occupé, Treemich muet… : la nuit reprendra
-                    c.base.noter("automatique", f"Dates de famille non accordées tout de suite ({exc}) : la nuit reprendra.")
-            threading.Timer(icloud.DELAI_ANNULER + 2, accorder).start()
-            res["famille"] = "Date de famille : elle part vers Treemich dans quelques secondes."
-        else:
-            res["famille"] = ("Date de famille enregistrée dans iCloud seulement : "
-                              + ("carnet est en lecture seule." if c.cfg.lecture_seule
-                                 else "l'accord avec Treemich est éteint (Connexion › Treemich)."))
-        # 3.5 : la raison d'un blocage, tout de suite sur la fiche (pas de conjoint dans l'arbre, date sans année…)
-        res["raisons"] = famille.raisons_de(c, uid)
+        res["famille"] = "Date de famille enregistrée dans iCloud ; dans l'arbre, elle se corrige dans Racines."
     return res
 
 
@@ -583,7 +579,7 @@ def delier(uid: str, corps: dict = Body(...)):
 @app.post("/api/liens/rafraichir")
 def rafraichir_liens():
     c = carnet()
-    return _fond("liens", lambda: liaisons.donnees(c, rafraichir=True) and {"message": "Immich et Treemich relus."})
+    return _fond("liens", lambda: liaisons.donnees(c, rafraichir=True) and {"message": "Immich et l'arbre relus."})
 
 
 # ---------------------------------------------------------------- photos
@@ -835,11 +831,14 @@ SERVICES.ajouter(
     regle=lambda: bool(carnet().cfg.immich_cle), reglage="CARNET_IMMICH_CLE",
     essai=lambda: connexion.essai_immich(carnet()), geste=SYNCHRONISER,
 ).ajouter(
-    "treemich", "Treemich",
-    lit="Le nom, la naissance, le mariage, le décès et les liens familiaux de chaque fiche reliée à l'arbre.",
-    ecrit="Rien depuis la 3.15 : carnet ne fait plus que lire l'arbre (Racines l'écrira). Retour arrière : CARNET_ARBRE_ECRITURE=oui.",
-    regle=lambda: bool(carnet().cfg.treemich_email), reglage="CARNET_TREEMICH_EMAIL et CARNET_TREEMICH_PASSWORD",
-    essai=lambda: connexion.essai_treemich(carnet()), geste=SYNCHRONISER,
+    "arbre", "Racines",
+    lit="L'arbre dans Gramps Web (compte « carnet », en lecture) : le nom, la naissance, le mariage, le décès et les "
+        "liens familiaux de chaque fiche reliée à l'arbre.",
+    ecrit="Rien dans l'arbre : Racines est seul à l'écrire. Synchroniser écrit dans iCloud les mariages et décès de "
+          "l'arbre absents des fiches.",
+    regle=lambda: bool(carnet().cfg.arbre_utilisateur),
+    reglage="CARNET_GRAMPS_PASSWORD (et CARNET_GRAMPS_URL, CARNET_GRAMPS_UTILISATEUR s'ils diffèrent des valeurs par défaut)",
+    essai=lambda: connexion.essai_arbre(carnet()), geste=SYNCHRONISER,
 ).ajouter(
     "synology-contacts", "Synology Contacts",
     lit="Les cartes déjà copiées, pour les comparer à iCloud (Vérifier, sans rien écrire).",
@@ -886,7 +885,7 @@ SERVICES.ajouter(
 ).ajouter(
     "coffre-contacts", "Coffre Contacts",
     lit="Les notes déjà là : leur en-tête et ce que tu y as écrit hors du bloc de carnet, gardé tel quel.",
-    ecrit="Écrire les notes du coffre Contacts (SilverBullet).",
+    ecrit="Écrire les notes du coffre Contacts (Nexlore).",
     regle=lambda: bool(carnet().cfg.contacts), reglage="CARNET_CONTACTS (volume /contacts)",
     essai=lambda: connexion.essai_coffre(carnet()), geste=SYNCHRONISER,
     derniere_ecriture=lambda: _derniere("coffre_contacts"),
@@ -913,7 +912,7 @@ SERVICES.ajouter(
     derniere_ecriture=lambda: _derniere("lieux"),
 )
 # Fiche commune ↔ clé de l'écran de travail (routes /api/connexion/{clé}/…)
-FICHE_DE_CLE = {"icloud": "icloud", "immich": "immich", "treemich": "treemich", "synology": "synology-contacts",
+FICHE_DE_CLE = {"icloud": "icloud", "immich": "immich", "arbre": "arbre", "synology": "synology-contacts",
                 "kit": "kit-urgence", "contacts": "coffre-contacts", "lieux": "nominatim"}
 # Monté APRÈS la garde : le dernier middleware ajouté passe en premier (la garde ne voit pas ces deux routes).
 maison.monter_services(app, SERVICES, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies))
@@ -1025,7 +1024,7 @@ def excepter(uid: str, corps: dict = Body(...)):
 
 @app.post("/api/contacts/{uid}/genre")
 def genre(uid: str, corps: dict = Body(...)):
-    """2.22 : femme, homme, autre, ou vide pour retirer le choix. Reste dans carnet ; écrit dans Treemich s'il y est inconnu."""
+    """2.22 : femme, homme, autre, ou vide pour retirer le choix. Reste dans carnet (3.23 : jamais écrit dans l'arbre)."""
     return genres.definir(carnet(), uid, str(corps.get("genre") or ""))
 
 
@@ -1092,13 +1091,13 @@ def automatique():
 
 @app.post("/api/automatique/verifier")
 def automatique_verifier():
-    """Relit Treemich et compare naissances, mariages et décès avec les fiches. N'écrit rien."""
+    """Relit l'arbre et compare naissances, mariages et décès avec les fiches. N'écrit rien."""
     return famille.verifier(carnet())
 
 
 @app.post("/api/automatique/accorder")
 def automatique_accorder():
-    """Accorde tout de suite mariages et décès avec Treemich (bouton de Réglages)."""
+    """Écrit tout de suite dans iCloud les mariages et décès de l'arbre (bouton de Réglages)."""
     return famille.accorder_maintenant(carnet())
 
 
@@ -1205,7 +1204,7 @@ def etat():
             "linkedin": {"sans_contact": linkedin.sans_contact(c), "api": bool(c.cfg.linkedin_client_id),
                          "en_attente": bool(c.__dict__.get("_jeton_linkedin"))},
             "services": {"icloud": bool(c.cfg.icloud_user), "immich": bool(c.cfg.immich_cle),
-                         "treemich": bool(c.cfg.treemich_email), "synology": bool(c.cfg.synology_url),
+                         "arbre": bool(c.cfg.arbre_utilisateur), "synology": bool(c.cfg.synology_url),
                          "kit": bool(c.cfg.kit_config and c.cfg.kit_config.is_dir()), "ha": bool(c.cfg.ha_token),
                          "nuit": c.cfg.veille_heure if c.cfg.nuit_active else None},
             "reseaux": reseaux.bilan(c), "telegram": telegram.etat(c), "tache": c.tache, "sante": sante(c)}
@@ -1223,8 +1222,8 @@ def sante(c) -> dict:
         return {"etat": "off" if not configure else "erreur" if erreur else "ok", "message": erreur or ""}
     return {
         "icloud": un(c.cfg.icloud_user, nuit_.get("erreur_lecture") or ""),
-        "immich": un(c.cfg.immich_cle, next((e for e in erreurs if "treemich" not in e.lower()), "")),
-        "treemich": un(c.cfg.treemich_email, next((e for e in erreurs if "treemich" in e.lower()), "")),
+        "immich": un(c.cfg.immich_cle, next((e for e in erreurs if e != liens.get("erreur_arbre")), "")),
+        "arbre": un(c.cfg.arbre_utilisateur, liens.get("erreur_arbre") or ""),
         "synology": un(c.cfg.synology_url, syno.get("erreur") or ""),
         "kit": un(c.cfg.kit_config and c.cfg.kit_config.is_dir()),
         "ha": un(c.cfg.ha_token),
@@ -1274,7 +1273,7 @@ ARBRE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 
 @app.get("/api/logo-reseau/{service}")
 def logo_reseau(service: str):
-    if service == "treemich":                   # 2.11.3 : un arbre dessiné par carnet, à la place des lettres « Tr »
+    if service == "arbre":                   # 2.11.3 : un arbre dessiné par carnet (3.23 : vaut pour Racines)
         return Response(ARBRE, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=604800"})
     png = reseaux.logo(carnet(), service)
     if not png:
@@ -1445,14 +1444,14 @@ def racines_groupes():
 @app.post("/racines/liaison")
 def racines_liaison(corps: dict = Body(...)):
     from . import racines
-    return racines.lier(carnet(), str(corps.get("uid", "")), str(corps.get("treemich", "")))
+    return racines.lier(carnet(), str(corps.get("uid", "")), str(corps.get("arbre", "")))
 
 
 @app.post("/racines/deliaison")
 def racines_deliaison(corps: dict = Body(...)):
     """Annuler d'un ajout dans Racines : retire la liaison posée vers cette fiche, sans la noter comme refusée."""
     from . import racines
-    return racines.retirer(carnet(), str(corps.get("uid", "")), str(corps.get("treemich", "")))
+    return racines.retirer(carnet(), str(corps.get("uid", "")), str(corps.get("arbre", "")))
 
 
 @app.post("/racines/date")

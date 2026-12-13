@@ -89,7 +89,7 @@
   const EXPLICATIONS = {
     icloud: 'iCloud est la source : carnet le relit, signale ce qui a changé sur l\'iPhone et n\'y écrit que ce que tu as validé — plus les fêtes, si tu le veux.',
     immich: 'Vérifier compare le nom, la date de naissance et la photo de chaque fiche reliée. Synchroniser fait les liaisons sûres, complète les naissances d\'un côté ou de l\'autre et pose les portraits manquants.',
-    treemich: 'Vérifier compare le nom, la naissance, le mariage, le décès et les liens familiaux. Synchroniser remplit le côté vide, sans jamais écraser.',
+    arbre: 'Racines (l\'arbre dans Gramps Web) : Vérifier compare le nom, la naissance, le mariage, le décès et les liens familiaux. Synchroniser écrit dans iCloud les mariages et décès de l\'arbre absents des fiches ; carnet n\'écrit jamais dans l\'arbre.',
     synology: 'Copie à l\'identique d\'iCloud vers Synology Contacts.',
     kit: 'Les contacts du groupe Urgence sont envoyés au kit d\'urgence.',
     ha: 'Home Assistant vient lire carnet : contacts, anniversaires et mariages (/ha/anniversaires), fêtes (/ha/fetes), invités, portraits. carnet n\'écrit rien dans Home Assistant.',
@@ -184,8 +184,8 @@
           {#if !cx.nuit}<p class="discret">La nuit de carnet est désactivée (heure dans <a href="#/reglages">Réglages</a>) : rien ne se fait tout seul.</p>{/if}
         {/if}
 
-        {#if attente === 'verifier' && choisi === 'treemich'}
-          <p class="discret" role="status">carnet relit l'arbre personne par personne : compte une minute. Rien n'est écrit.</p>
+        {#if attente === 'verifier' && choisi === 'arbre'}
+          <p class="discret" role="status">carnet relit l'arbre : compte quelques secondes. Rien n'est écrit.</p>
         {/if}
         {#if rapport && !rapport.ok}
           <p class="alerte" role="alert">{service.nom} n'a pas répondu : {rapport.raison}</p>
@@ -205,11 +205,11 @@
               <h3 class="sous-titre">Mariages, couple par couple</h3>
               <div class="defile">
                 <table class="verif couples">
-                  <thead><tr><th scope="col">Couple</th><th scope="col">carnet</th><th scope="col">Treemich</th><th scope="col"></th></tr></thead>
+                  <thead><tr><th scope="col">Couple</th><th scope="col">carnet</th><th scope="col">Racines</th><th scope="col"></th></tr></thead>
                   <tbody>
                     {#each rapport.couples as x}
                       <tr><th scope="row"><a href={'#/contacts/' + encodeURIComponent(x.uid)}>{x.couple}</a></th>
-                        <td>{x.carnet || '—'}</td><td>{x.treemich || '—'}</td><td class="discret">{x.etat}</td></tr>
+                        <td>{x.carnet || '—'}</td><td>{x.arbre || '—'}</td><td class="discret">{x.etat}</td></tr>
                     {/each}
                   </tbody>
                 </table>

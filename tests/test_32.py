@@ -51,7 +51,7 @@ def test_32_etiquettes_a_la_main_gardees_sous_toutes_leurs_formes(c):  # noqa: F
 # ================================================================ arbre
 
 def test_32_arbre_mermaid_parents_fratrie_conjoint_enfants(c, monkeypatch):  # noqa: F811
-    liaisons.lier(c, PAUL, "treemich", "t-paul")
+    liaisons.lier(c, PAUL, "arbre", "t-paul")
     monkeypatch.setattr(coffre, "arbre", lambda _c: {PAUL: [("père", "Jean MARTIN"), ("mère", "Rose \"Rosette\" MARTIN"),
                                                             ("sœur", "Claire MARTIN"), ("conjoint", "Inès <Garnier>"),
                                                             ("enfant", "Léo MARTIN")]})
@@ -77,7 +77,7 @@ def test_32_arbre_sans_parents_fratrie_reliee_a_la_personne():
 
 
 def test_34_demi_soeurs_et_enfant_d_une_autre_union():
-    """3.4 : avec les parents de chacun (Treemich), une demi-sœur part du seul parent commun, un enfant d'une autre union
+    """3.4 : avec les parents de chacun (arbre), une demi-sœur part du seul parent commun, un enfant d'une autre union
     de la personne seule, les enfants du couple du point d'union."""
     s = coffre.arbre_mermaid("Philippe B", [
         ("père", "Marc B"), ("mère", "Irène B"),
@@ -102,13 +102,13 @@ def test_34_deux_conjoints_un_parent_seul():
     assert "moi --- u1" in s and "moi --- u2" in s and "u2 --> n4" in s and "moi --> n5" in s   # deux couples : Max sans couple connu
 
 
-def test_34_arbre_lit_les_parents_dans_treemich(c, monkeypatch):  # noqa: F811
-    """arbre() donne, pour chaque enfant et chaque frère ou sœur, les noms de SES parents (relations de Treemich)."""
+def test_34_arbre_lit_les_parents_dans_l_arbre(c, monkeypatch):  # noqa: F811
+    """arbre() donne, pour chaque enfant et chaque frère ou sœur, les noms de SES parents (relations de l'arbre)."""
     import time
     from app import liaisons as L
-    liaisons.lier(c, PAUL, "treemich", "t-paul")
-    d = {"treemich_ok": True,
-         "treemich": [{"id": i, "nom": n} for i, n in (("t-paul", "Paul MARTIN"), ("t-ines", "Inès G"), ("t-leo", "Léo M"),
+    liaisons.lier(c, PAUL, "arbre", "t-paul")
+    d = {"arbre_ok": True,
+         "arbre": [{"id": i, "nom": n} for i, n in (("t-paul", "Paul MARTIN"), ("t-ines", "Inès G"), ("t-leo", "Léo M"),
                                                        ("t-jean", "Jean M"), ("t-rose", "Rose M"), ("t-eve", "Ève M"), ("t-x", "Xavier K"))],
          "relations": [{"de": "t-paul", "vers": "t-ines", "type": "SPOUSE_OF"},
                        {"de": "t-paul", "vers": "t-leo", "type": "PARENT_OF"}, {"de": "t-ines", "vers": "t-leo", "type": "PARENT_OF"},

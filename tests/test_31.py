@@ -179,10 +179,10 @@ def test_31_sillage_lu_une_fois_jamais_vide(c, monkeypatch):  # noqa: F811
     assert len(appels) == n and "Mariage" in (dossier / "Paul MARTIN — Sillage.md").read_text(encoding="utf-8")
 
 
-def test_31_arbre_sans_treemich_lu_note_non_touchee(c):  # noqa: F811
+def test_31_arbre_pas_encore_lu_note_non_touchee(c):  # noqa: F811
     assert coffre.arbre(c) is None or isinstance(coffre.arbre(c), dict)
     c.oublier("liens")
-    liaisons.lier(c, PAUL, "treemich", "t-paul")
+    liaisons.lier(c, PAUL, "arbre", "t-paul")
     coffre.synchroniser(c)
     assert not (c.cfg.contacts / "Personnes" / "Paul MARTIN" / "Paul MARTIN — Arbre.md").exists()
 

@@ -6,7 +6,7 @@ une décision : il ne compte pas dans le compteur d'« À traiter ».
 
 Ne comptent jamais dans les manques : une fiche validée (elle couvre tout), une personne décédée,
 une information exceptée pour ce contact (« normal pour ce contact »). Une fiche d'entreprise
-(ni prénom ni nom) n'attend ni naissance, ni fête, ni Immich, ni Treemich, ni liens familiaux.
+(ni prénom ni nom) n'attend ni naissance, ni fête, ni Immich, ni arbre, ni liens familiaux.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ INFOS = {
     "annee": ("Année de naissance", "Sans année de naissance"),
     "photo": ("Photo ou logo", "Sans photo ni logo"),
     "immich": ("Relié à Immich", "Sans Immich"),
-    "treemich": ("Relié à l'arbre", "Sans Treemich"),
+    "arbre": ("Relié à l'arbre", "Pas dans l'arbre"),
     "liens": ("Liens familiaux", "Sans liens familiaux"),
     "societe": ("Société ou fonction", "Sans société ni fonction"),
     "fete": ("Fête", "Sans fête"),
@@ -31,7 +31,7 @@ INFOS = {
 # Tableau de départ (grill du 11/11/2026). Un groupe absent d'ici reçoit, au premier démarrage,
 # les attentes d'Amis — sauf « Moi », qui n'attend rien.
 DEPART = {
-    "Famille": ["telephone", "jour", "annee", "photo", "immich", "treemich", "liens", "fete"],
+    "Famille": ["telephone", "jour", "annee", "photo", "immich", "arbre", "liens", "fete"],
     "Amis": ["telephone", "jour", "photo", "immich", "fete"],
     "Jardin secret": ["telephone", "photo"],
     "Collègues": ["telephone", "photo", "societe"],
@@ -41,7 +41,7 @@ DEPART = {
     "Moi": [],
 }
 FAMILIAUX = {"conjoint", "partenaire", "mère", "père", "parent", "enfant", "frère", "sœur", "frère ou sœur"}
-PERSONNELLES = {"jour", "annee", "fete", "immich", "treemich", "liens"}   # sans objet pour une entreprise
+PERSONNELLES = {"jour", "annee", "fete", "immich", "arbre", "liens"}   # sans objet pour une entreprise
 SANS_GROUPE = "sans_groupe"
 
 
@@ -119,7 +119,7 @@ def remplies(f: dict, liens: dict) -> dict[str, bool]:
         "annee": len(a) == 10 and not a.startswith("1900"),
         "photo": bool(f.get("a_photo")),
         "immich": bool(liens.get("immich")),
-        "treemich": bool(liens.get("treemich")),
+        "arbre": bool(liens.get("arbre")),
         "liens": any((n.get("type") or "") in FAMILIAUX for n in f.get("noms_associes") or []),
         "societe": bool(f.get("societe") or f.get("fonction")),
         "fete": bool(fete_de(f)[0]),
@@ -146,7 +146,7 @@ def exceptions(c: Carnet) -> dict[str, set[str]]:
 
 def decedes(c: Carnet) -> dict[str, str]:
     """uid → date de décès (« » si inconnue) : la carte iCloud, puis ce que carnet sait par ailleurs
-    (Treemich, case cochée à la main)."""
+    (arbre, case cochée à la main)."""
     def calcul():
         res = {l["uid"]: l["date"] or "" for l in c.base.tous("SELECT uid, date FROM deces")}
         for uid, f in c.fiches().items():

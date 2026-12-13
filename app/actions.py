@@ -127,9 +127,9 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
         return {"ok": True}
     if motif == "proposition_invite":     # 3.6 : proposition d'un invité sur l'arbre de Sillage
         from . import arbre
-        if action == "accepter":
+        if action == "accepter":          # 3.23 : plus rien n'est écrit dans l'arbre ; la proposition reste en file
             return arbre.accepter(c, p, valeur)
-        if action == "fait":              # lien ou personne créés à la main dans Treemich
+        if action == "fait":              # corrigé à la main dans Racines
             traiter.retirer(c, motif, cle)
             return {"ok": True}
 
@@ -214,6 +214,9 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
         traiter.ignorer(c, motif, cle)
         return res
     if motif == "nom" and action == "renommer":
+        if d.get("service") != "immich":       # 3.23 : le nom dans l'arbre se corrige dans Racines
+            from .garde import DANS_RACINES
+            return {"ok": True, "message": DANS_RACINES}
         liaisons.renommer(c, uid, d["service"])
         traiter.ignorer(c, motif, cle)
         return {"ok": True}
@@ -257,24 +260,14 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
         if action == "pas_lui":
             reseaux.refuser(c, uid, d["service"], d["ext_id"])
             return {"ok": True}
-    if motif in ("mariage", "mariage_different"):
+    if motif == "mariage":
         from . import famille
-        if action == "sans" and motif == "mariage":
+        if action == "sans":
             return famille.sans_union(c, d["a"], d["b"])
-        if action == "ecrire":
+        if action == "ecrire":                # 3.23 : sur les cartes iCloud des conjoints reliés ; l'arbre dans Racines
             reliees = famille._reliees(c)
-            res = famille.ecrire_partout(c, "mariage", str(valeur or ""), [reliees[t] for t in (d["a"], d["b"]) if t in reliees],
-                                         a=d["a"], b=d["b"])
-            return res
-    if motif == "conjoint_treemich" and action == "creer":
-        # 3.5 : le conjoint choisi sur la fiche est relié à Treemich : créer le couple, puis accorder la date
-        from . import famille
-        if not d.get("conjoint_uid"):
-            raise ErreurCarnet("Aucun conjoint choisi sur la fiche : modifie la fiche et choisis-le sous la date de mariage.")
-        return famille.creer_couple(c, uid, d["conjoint_uid"])
-    if motif == "deces_different" and action == "ecrire":
-        from . import famille
-        return famille.ecrire_partout(c, "deces", str(valeur or ""), [uid], treemich=d["treemich"])
+            return famille.ecrire_partout(c, "mariage", str(valeur or ""),
+                                          [reliees[t] for t in (d["a"], d["b"]) if t in reliees])
     if motif == "societe" and action == "choisir":
         from . import societes
         return societes.harmoniser(c, d["cle"], str(valeur or ""))
@@ -285,9 +278,6 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
     if motif == "genre" and action == "choisir":
         from . import genres
         return genres.definir(c, uid, str(valeur or ""))
-    if motif == "genre_treemich" and action in ("garder_carnet", "prendre_treemich"):
-        from . import genres
-        return genres.garder(c, uid, "carnet" if action == "garder_carnet" else "treemich")
     if motif == "doublon" and action == "distincts":
         traiter.ignorer(c, motif, cle)
         return {"ok": True}

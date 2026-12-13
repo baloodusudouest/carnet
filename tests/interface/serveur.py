@@ -1,4 +1,4 @@
-"""Lance carnet pour les tests d'interface : contacts fictifs, faux iCloud, Immich et Treemich.
+"""Lance carnet pour les tests d'interface : contacts fictifs, faux iCloud, Immich et Gramps (l'arbre).
 Usage : python -m tests.interface.serveur <dossier> <port>"""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import uvicorn
 from app import icloud, liaisons, main, reseaux
 from app.carnet import Carnet
 from tests.faux_icloud import FauxICloud
-from tests.faux_services import FauxImmich, FauxTreemich
+from tests.faux_services import FauxImmich, FauxGramps
 from tests.test_carnet import CARTE_IPHONE, DONNEES, PAUL, _config, carte_simple
 
 PRENOMS = ["Agnès Roux", "Bruno Lefèvre", "Camille Garnier", "Denis Fabre", "Élodie Chevalier", "François Muller",
@@ -39,12 +39,11 @@ def preparer(dossier: Path) -> tuple[Carnet, FauxICloud]:
     vcf += groupe("GGGG-AMIS", "Amis", [f"F-{i:02d}" for i in range(0, 12)])
     vcf += groupe("GGGG-CLIENTS", "Clients", ["CCCC-3333", "F-20", "F-21"])
     ic = FauxICloud(vcf)
-    services = {"icloud": ic, "immich": FauxImmich(), "treemich": FauxTreemich(),
+    services = {"icloud": ic, "immich": FauxImmich(), "arbre": FauxGramps(),
                 "synology": FauxICloud("", utilisateur="carnet", mot_de_passe="syno")}
     cfg = _config(dossier, password="essai", static=Path(__file__).resolve().parents[2] / "app" / "static",
                   millesime_jeton="demo")
     c = Carnet(cfg, {k: v.transport() for k, v in services.items()} | {"millesime": faux_millesime()})
-    c.treemich().facteur_attente = 0
     with c.ecriture():
         icloud.relire(c, "démo")
     # Quelques points à traiter : une modification faite sur l'iPhone et une fiche nouvelle

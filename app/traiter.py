@@ -4,8 +4,8 @@ Deux sortes de points :
 - enregistrés au moment où ils arrivent (modifié / créé / supprimé sur l'iPhone, conflit
   d'écriture, changement LinkedIn, fiche importée) ;
 - calculés à partir de l'état actuel (doublons, forme du nom ou des numéros, émoji sans son
-  groupe, liaison proposée, date de naissance à trancher, nom à reporter dans Immich ou
-  Treemich, liens familiaux).
+  groupe, liaison proposée, date de naissance à trancher, nom à reporter dans Immich (celui de
+  l'arbre se corrige dans Racines), liens familiaux).
 Un point écarté (« Ignorer », « Pas lui », « Pas la même personne ») n'est plus reproposé.
 """
 from __future__ import annotations
@@ -23,19 +23,15 @@ TITRES = {
     "linkedin": "Changement LinkedIn", "doublon": "Doublon possible", "forme": "Mise en forme",
     "emoji": "Groupe par émoji", "liaison": "Liaison à confirmer", "date": "Date de naissance à trancher",
     "nom": "Nom à reporter", "relations": "Liens familiaux", "reseau": "Réseau à rattacher",
-    "mariage": "Date de mariage manquante", "mariage_different": "Dates de mariage différentes",
-    "deces_different": "Dates de décès différentes", "societe": "Société écrite de plusieurs façons",
+    "mariage": "Date de mariage manquante", "societe": "Société écrite de plusieurs façons",
     "portables": "Plusieurs portables : lequel est travail, lequel mobile ?",
     "genre": "Femme ou homme ?", "lien_genre": "Lien à accorder au genre",
-    "genre_treemich": "Genre différent dans Treemich",
-    "conjoint_treemich": "Conjoint manquant dans Treemich",      # 3.5
     "proposition_invite": "Proposition d'un invité",              # 3.6 : arbre de Sillage
     "arbre_partage": "Deux contacts sur la même personne de l'arbre",   # 3.19 : après une fusion dans Racines
 }
 ORDRE = list(TITRES)
-# 3.15 (Racines) : désaccords qu'on ne tranchait qu'en écrivant dans l'arbre. carnet ne l'écrit plus : ces points ne
-# sont plus montrés (Racines les reprendra) ; ils reviennent avec CARNET_ARBRE_ECRITURE=oui (retour arrière).
-ARBRE_SEUL = {"mariage_different", "deces_different", "genre_treemich", "conjoint_treemich"}
+# 3.23 : les désaccords qu'on ne tranchait qu'en écrivant dans l'arbre (dates de mariage ou de décès différentes,
+# genre différent, conjoint manquant dans l'arbre ; cachés depuis la 3.15) n'existent plus : Racines les tranche.
 ENREGISTRES = {"iphone_modifiee", "iphone_nouvelle", "iphone_supprimee", "conflit", "import", "linkedin", "reseau",
                "proposition_invite"}
 
@@ -46,12 +42,11 @@ TUILES = [
     ("icloud", "Changé sur l'iPhone", {"iphone_modifiee", "iphone_nouvelle", "iphone_supprimee", "conflit"}),
     ("sans_groupe", "Pas de groupe", set()),
     ("immich", "Immich non synchronisé", {"liaison"}),
-    ("treemich", "Treemich non synchronisé", {"relations", "mariage", "mariage_different", "deces_different",
-                                                  "conjoint_treemich"}),
+    ("arbre", "Racines non synchronisé", {"relations", "mariage"}),
     ("doublons", "Doublons", {"doublon", "arbre_partage"}),
     ("societes", "Sociétés", {"societe"}),
     ("forme", "Mise en forme", {"forme", "emoji", "portables"}),
-    ("liens", "Liens à corriger", {"lien_genre", "genre_treemich"}),   # 2.22 ; 2.24.2 : désaccords avec l'arbre
+    ("liens", "Liens à corriger", {"lien_genre"}),             # 2.22
     ("genre", "Genre à préciser", {"genre"}),                  # 2.22.3 : toutes les personnes sans genre, hors compteur
     ("reseaux", "Réseaux", {"reseau"}),
     ("imports", "Imports", {"import", "linkedin"}),
@@ -66,13 +61,13 @@ HORS_COMPTEUR = ("incomplet", "sans_anniversaire", "genre")     # tuiles qui ne 
 
 
 def tuile_de(p: dict) -> str:
-    """Tuile d'un point. Un nom ou une date de naissance à trancher va au service concerné
-    (Treemich dès qu'il est en cause, sinon Immich)."""
+    """Tuile d'un point. Un nom à reporter va au service concerné (l'arbre s'il est en cause, sinon Immich) ; une date
+    de naissance à trancher va à Immich (3.20 : Racines seul juge les dates de l'arbre)."""
     m, d = p["motif"], p.get("donnees") or {}
     if m == "nom":
-        return "treemich" if d.get("service") == "treemich" else "immich"
+        return "arbre" if d.get("service") == "arbre" else "immich"
     if m == "date":
-        return "treemich" if "treemich" in (d.get("valeurs") or {}) else "immich"
+        return "immich"
     return next((cle for cle, _, motifs in TUILES if m in motifs), "forme")
 
 
@@ -112,17 +107,13 @@ def _ignores(c) -> set[tuple[str, str]]:
 
 
 def calcules(c) -> list[dict]:
-    """Points calculés, d'après les fiches et les données d'Immich/Treemich déjà en mémoire."""
+    """Points calculés, d'après les fiches et les données d'Immich et de l'arbre déjà en mémoire."""
     from . import liaisons
     fiches = c.fiches()
     ignores = _ignores(c)
     res = []
 
-    arbre_ecrit = c.arbre_ecrit()
-
     def point(motif, uid, cle, donnees):
-        if motif in ARBRE_SEUL and not arbre_ecrit:
-            return
         if (motif, cle) not in ignores:
             res.append({"motif": motif, "uid": uid, "cle": cle, "donnees": donnees})
 
@@ -149,14 +140,14 @@ def calcules(c) -> list[dict]:
     # personne de l'arbre (liaisons traduites par l'alias « id fusionné ») : carnet le signale.
     par_arbre: dict[str, list[str]] = {}
     for uid, l in c.liaisons().items():
-        if l.get("treemich") and uid in fiches:
-            par_arbre.setdefault(l["treemich"], []).append(uid)
+        if l.get("arbre") and uid in fiches:
+            par_arbre.setdefault(l["arbre"], []).append(uid)
     for tid, uids in par_arbre.items():
         if len(uids) < 2:
             continue
         uids = sorted(uids)
         point("arbre_partage", uids[0], f"{tid}|{'|'.join(uids)}",
-              {"treemich": tid, "a": uids[0], "b": uids[1],
+              {"arbre": tid, "a": uids[0], "b": uids[1],
                "noms": [nom_affiche(fiches[u]) for u in uids]})
     from . import genres
     for p in genres.points(c):
@@ -195,7 +186,7 @@ def liste(c) -> list[dict]:
         if p["motif"] == "societe":
             p["nom"] = p["donnees"]["variantes"][0]["nom"]     # le point porte le nom de la société, pas d'une fiche
         if p["motif"] == "proposition_invite" and not f:
-            p["nom"] = p["donnees"].get("nom") or "(personne de l'arbre)"     # 3.6 : personne de Treemich sans fiche
+            p["nom"] = p["donnees"].get("nom") or "(personne de l'arbre)"     # 3.6 : personne de l'arbre sans fiche
         p["titre"] = TITRES.get(p["motif"], p["motif"])
         p["id"] = f"{p['motif']}:{p['cle']}"
         p["tuile"] = tuile_de(p)

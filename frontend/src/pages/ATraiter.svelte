@@ -48,11 +48,11 @@
   const AIDES = {
     icloud: 'Fiches modifiées, créées ou supprimées sur l\'iPhone, et conflits d\'écriture.',
     immich: 'Liaisons proposées, noms et dates de naissance qui diffèrent d\'Immich.',
-    treemich: 'Mariages, décès, noms, naissances et liens familiaux qui diffèrent de l\'arbre.',
+    arbre: 'Mariages manquants, noms et liens familiaux qui diffèrent de l\'arbre (Racines). Ce qui se corrige dans l\'arbre se fait dans Racines.',
     liens: 'Liens à accorder au genre de la personne (frère, sœur, père, mère).',
     evenements: 'Personnes envoyées par Gazette, Douze points ou une autre appli que carnet n\'a pas reconnues sans doute possible. Rattache-les à leur fiche, ou écarte un invité de passage.',
-    propositions: 'Corrections proposées par des invités depuis l\'arbre de Sillage. Une date ou un nom s\'écrit dans Treemich après ton accord ; une personne ou un lien se crée à la main dans Treemich.',
-    genre: 'Personnes dont carnet ne connaît pas le genre. Il reste dans carnet et rejoint Treemich s\'il y manque. Cette tuile ne compte pas dans le chiffre de l\'onglet.',
+    propositions: 'Corrections proposées par des invités depuis l\'arbre de Sillage. Elles se corrigent dans Racines ; « C\'est fait » les retire ensuite.',
+    genre: 'Personnes dont carnet ne connaît pas le genre. Il reste dans carnet (dans l\'arbre, il se corrige dans Racines). Cette tuile ne compte pas dans le chiffre de l\'onglet.',
   }
   function ouvrir(t) {
     if (t.cle === 'sans_groupe') { etat.manque = 'sans_groupe'; aller('contacts'); return }
@@ -91,7 +91,7 @@
     lotEnCours = true
     try {
       const r = await api.post('/api/a-traiter-lot', { ids, action })
-      dire(`${r.faits} point(s) traité(s)` + (r.treemich ? `, ${r.treemich} genre(s) écrit(s) dans Treemich` : '')
+      dire(`${r.faits} point(s) traité(s)`
            + (r.reportes ? `, ${r.reportes} remis au prochain lot (plafond d'écritures)` : '')
            + (r.erreurs.length ? `, ${r.erreurs.length} erreur(s) : ${r.erreurs[0]}` : '') + '.')
       await charger(); rafraichirAccueil()
@@ -132,7 +132,7 @@
     {#if !tuiles.some((t) => t.nombre)}
       <div class="vide">
         <p class="titre">Rien à traiter.</p>
-        <p class="discret">Les changements faits sur l'iPhone, les différences avec Immich et Treemich, les doublons et les fiches incomplètes arriveront ici.</p>
+        <p class="discret">Les changements faits sur l'iPhone, les différences avec Immich et l'arbre, les doublons et les fiches incomplètes arriveront ici.</p>
       </div>
     {:else}
       <nav class="tuiles" aria-label="Types de choses à traiter">

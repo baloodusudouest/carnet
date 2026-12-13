@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from app import actions, arbre, liaisons, traiter
-from app.carnet import ErreurCarnet
 
 from .test_228 import c  # noqa: F401 — fixture réutilisée
 from .test_carnet import services  # noqa: F401
@@ -37,15 +36,15 @@ def _famille(tm):
 
 
 def _relier(c):
-    liaisons.lier(c, CLAIRE, "treemich", "t-claire")
-    liaisons.lier(c, PAUL, "treemich", "t-paul")
+    liaisons.lier(c, CLAIRE, "arbre", "t-claire")
+    liaisons.lier(c, PAUL, "arbre", "t-paul")
     liaisons.donnees(c, rafraichir=True)
 
 
 # ================================================================ l'arbre
 
 def test_36_graphe_complet_liens_normalises(c, services):  # noqa: F811
-    tm = services["treemich"]
+    tm = services["arbre"]
     _famille(tm)
     tm.divorces[("t-ex", "t-paul")] = "2001-05-02"
     _relier(c)
@@ -69,7 +68,7 @@ def test_36_graphe_complet_liens_normalises(c, services):  # noqa: F811
 
 
 def test_36_route_jeton_commun_et_masque(c, services, monkeypatch):  # noqa: F811
-    _famille(services["treemich"])
+    _famille(services["arbre"])
     _relier(c)
     client = _client(c, monkeypatch)
     assert client.get("/sillage/arbre").status_code == 401
@@ -87,7 +86,7 @@ def test_36_route_jeton_commun_et_masque(c, services, monkeypatch):  # noqa: F81
 
 
 def test_36_deces_de_la_fiche_et_date_sans_annee(c, services):  # noqa: F811
-    _famille(services["treemich"])
+    _famille(services["arbre"])
     _relier(c)
     c.base.executer("INSERT INTO deces(uid, date, origine, le) VALUES (?, ?, 'main', '2026-01-01')", (PAUL, ""))
     c.oublier()
@@ -105,7 +104,7 @@ def _prop(**kw):
 
 
 def test_36_proposition_recue_idempotente_et_controlee(c, services, monkeypatch):  # noqa: F811
-    _famille(services["treemich"])
+    _famille(services["arbre"])
     _relier(c)
     client = _client(c, monkeypatch)
     assert client.post("/sillage/propositions", json=_prop()).status_code == 401
@@ -134,83 +133,26 @@ def test_36_plafond_des_propositions(c, services, monkeypatch):  # noqa: F811
         arbre.recevoir(c, _prop(id="prop-a-00003"))
 
 
-def test_36_accepter_une_date_ecrit_dans_treemich_et_relit(c, services):  # noqa: F811
-    tm = services["treemich"]
+def test_36_propositions_restent_en_file_pour_racines(c, services):  # noqa: F811
+    """3.23 : carnet n'écrit plus rien dans l'arbre. « accepter » (écran resté d'avant) répond « Se corrige dans
+    Racines. » sans rien écrire et la proposition reste en file ; « C'est fait » la retire une fois corrigée."""
+    tm = services["arbre"]
     _famille(tm)
     _relier(c)
     arbre.recevoir(c, _prop())
-    p = next(x for x in traiter.liste(c) if x["motif"] == "proposition_invite")
-    res = actions.repondre(c, p["id"], "accepter", "1931-07-04")      # corrigée par Julien
-    assert res["ok"] and "Treemich" in res["message"]
-    assert ("/people/t-rose", {"birthDate": "1931-07-04"}) in tm.ecrits
-    assert not [x for x in traiter.liste(c) if x["motif"] == "proposition_invite"]
-
-
-def test_36_date_oubliee_par_treemich_le_point_reste(c, services):  # noqa: F811
-    tm = services["treemich"]
-    _famille(tm)
-    _relier(c)
-    tm.oublie = True
-    arbre.recevoir(c, _prop())
-    p = next(x for x in traiter.liste(c) if x["motif"] == "proposition_invite")
-    with pytest.raises(ErreurCarnet, match="pas gardé"):
-        actions.repondre(c, p["id"], "accepter", None)
-    assert [x for x in traiter.liste(c) if x["motif"] == "proposition_invite"]
-
-
-def test_36_mariage_seulement_sur_un_couple_existant(c, services):  # noqa: F811
-    tm = services["treemich"]
-    _famille(tm)
-    _relier(c)
+    arbre.recevoir(c, _prop(id="prop-n-00001", type="nom", champ="prenom", valeur="Rosa"))
     arbre.recevoir(c, _prop(id="prop-m-00001", personne="t-claire", champ="mariage", valeur="2010-06-12",
                              autre="t-paul", autre_nom="Paul MARTIN"))
-    arbre.recevoir(c, _prop(id="prop-m-00002", personne="t-rose", champ="mariage", valeur="1950-01-01", autre="t-lou"))
-    pts = {x["cle"]: x for x in traiter.liste(c) if x["motif"] == "proposition_invite"}
-    actions.repondre(c, pts["prop-m-00001"]["id"], "accepter", None)
-    assert tm.mariages[("t-claire", "t-paul")] == "2010-06-12"
-    with pytest.raises(ErreurCarnet, match="couple n'existe pas"):
-        actions.repondre(c, pts["prop-m-00002"]["id"], "accepter", None)
-
-
-def test_36_nom_ecrit_avec_prenom_et_nom_explicites(c, services):  # noqa: F811
-    tm = services["treemich"]
-    _famille(tm)
-    _relier(c)
-    arbre.recevoir(c, _prop(id="prop-n-00001", type="nom", champ="prenom", valeur="Rosa"))
-    p = next(x for x in traiter.liste(c) if x["motif"] == "proposition_invite")
-    with pytest.raises(ErreurCarnet, match="prénom et le nom"):
-        actions.repondre(c, p["id"], "accepter", {})
-    actions.repondre(c, p["id"], "accepter", {"prenom": "Rosa", "nom": "DURAND"})
-    assert tm.noms["t-rose"]["givenName"] == "Rosa" and tm.noms["t-rose"]["surname"] == "DURAND"
-
-
-def test_36_lien_et_personne_jamais_ecrits(c, services):  # noqa: F811
-    tm = services["treemich"]
-    _famille(tm)
-    _relier(c)
     arbre.recevoir(c, _prop(id="prop-l-00001", type="lien", lien="enfant", valeur="", mot="Il manque Hugo, son fils"))
-    arbre.recevoir(c, _prop(id="prop-p-00001", type="personne", valeur="Hugo", mot="né en 1960"))
     pts = [x for x in traiter.liste(c) if x["motif"] == "proposition_invite"]
-    avant = list(tm.ecrits)
+    assert len(pts) == 4
     for p in pts:
-        with pytest.raises(ErreurCarnet, match="se crée dans Treemich"):
-            actions.repondre(c, p["id"], "accepter", None)
+        assert actions.repondre(c, p["id"], "accepter", "1931-07-04") == {"ok": True, "message": "Se corrige dans Racines."}
+    assert len([x for x in traiter.liste(c) if x["motif"] == "proposition_invite"]) == 4
+    for p in pts:
         actions.repondre(c, p["id"], "fait", None)
-    assert tm.ecrits == avant
     assert not [x for x in traiter.liste(c) if x["motif"] == "proposition_invite"]
-
-
-def test_36_lecture_seule_rien_n_est_ecrit(c, services):  # noqa: F811
-    tm = services["treemich"]
-    _famille(tm)
-    _relier(c)
-    import dataclasses
-    c.cfg = dataclasses.replace(c.cfg, lecture_seule=True)
-    arbre.recevoir(c, _prop())
-    p = next(x for x in traiter.liste(c) if x["motif"] == "proposition_invite")
-    with pytest.raises(ErreurCarnet):
-        actions.repondre(c, p["id"], "accepter", None)
-    assert not any("birthDate" in (corps or {}) for _, corps in tm.ecrits)
+    assert tm.ecrits == []
 
 
 def test_36_rejeter_ne_repropose_pas(c, services):  # noqa: F811
