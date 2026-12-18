@@ -226,7 +226,7 @@ def synchroniser(c: Carnet, service: str) -> dict:
                                + (f" ; {len(b['erreurs'])} erreur(s) : {b['erreurs'][0]}" if b["erreurs"] else "") + "."}
     if service == "lieux":                      # 3.9 : géocodage des adresses (Nominatim), rien d'écrit hors de carnet
         from . import lieux
-        b = lieux.calculer(c)
+        b = lieux.calculer(c, reessayer=True)     # 3.23.1 : le geste de Julien réessaie les erreurs tout de suite
         return {**b, "message": lieux.message(b)}
     if service not in ("icloud", "immich", "arbre"):
         raise ErreurCarnet("Ce service ne se synchronise pas.")

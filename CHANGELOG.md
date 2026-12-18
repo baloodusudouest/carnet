@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 3.23.1 — 18 décembre 2026 (les lieux se calculent enfin)
+Vu sur la vraie installation le 18/12/2026 : Connexion › Nominatim › « Calculer les lieux » rendait « 71 erreur(s) de Nominatim » et aucun lieu ; Douze points posait donc tous les invités chez Julien.
+
+**Corrigé**
+- Cause : le User-Agent envoyé à Nominatim contenait un « é » (« auto-hébergés ») ; httpx n'accepte que l'ASCII dans un en-tête et levait `UnicodeEncodeError` (une `ValueError`) avant même d'envoyer la demande. Chaque adresse finissait en « erreur ». User-Agent désormais en ASCII (`carnet-maison/3.23 (contacts auto-heberges; une demande par adresse)`). Les tests n'appelaient jamais la vraie fonction d'appel (faux Nominatim) : `test_3231_user_agent_ascii_et_vraie_demande_construite` la fait tourner avec un transport simulé.
+- « Calculer les lieux » (geste de Julien) redemande tout de suite les adresses en erreur (`lieux.calculer(…, reessayer=True)`) ; la nuit attend toujours six heures.
+
+**Ajouté**
+- Recherche en texte libre (l'adresse sur une ligne) quand la recherche par rue ne trouve pas le numéro, avant le repli sur la commune : un lieu-dit écrit dans la ligne de la rue empêchait de trouver la maison. Une demande de plus par adresse dans ce cas seulement.
+- Bilan : la cause de la dernière erreur (`cause` : type, ou « HTTP 403 ») dans le message, jamais l'adresse ni l'URL.
+
 ## 3.23.0 — 13 décembre 2026 (Racines au lieu de Treemich, partout, code compris)
 Décisions de Julien du 13/12/2026 : l'arbre ne vit plus que dans Gramps Web, géré par Racines ; carnet ne fait que le lire.
 

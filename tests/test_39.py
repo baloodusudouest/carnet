@@ -76,7 +76,8 @@ def test_39_maison_ville_introuvable_et_cadence(c):  # noqa: F811
     assert p["L-2"] == {"lat": 46.5, "lon": 2.5, "precision": "ville"}                 # rang 26 : pas la maison
     assert "L-3" not in p and "L-4" not in p and "L-5" not in p
     # une demande par seconde au plus : chaque appel après le premier a attendu
-    assert len(faux.appels) == 5 and len(t["attentes"]) == 4 and all(a >= 1.0 for a in t["attentes"])
+    # 3.23.1 : rue sans numéro trouvé → texte libre, puis commune (L-2 et L-3 : trois demandes chacune)
+    assert len(faux.appels) == 7 and len(t["attentes"]) == 6 and all(a >= 1.0 for a in t["attentes"])
     assert faux.appels[0]["street"] == "3 chemin Inventé"                               # domicile d'abord
 
 

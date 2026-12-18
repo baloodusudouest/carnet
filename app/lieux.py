@@ -9,6 +9,11 @@ Choix de Julien du 11/12/2026 :
   seconde demande sur la commune seule (code postal, ville, pays) donne un point « ville » (Ultron, constat 1 : ne
   jamais zoomer sur la mauvaise maison devant tout le monde) ;
 - une demande par seconde au plus, User-Agent identifié (règles d'usage de Nominatim) ;
+- 3.23.1 : User-Agent en ASCII seulement (le « é » de « hébergés » faisait échouer chaque demande avant même
+  qu'elle parte : 71 erreurs le 18/12/2026) ; si la recherche par rue ne trouve pas le numéro, une recherche en texte
+  libre (l'adresse sur une ligne) est tentée avant le repli sur la commune (lieu-dit écrit dans la ligne de la rue) ;
+  « Calculer les lieux » (geste de Julien) réessaie tout de suite les adresses en erreur, la nuit attend six heures ;
+  le bilan dit la cause de la dernière erreur (type, et code HTTP s'il y en a un), jamais l'adresse ;
 - « Ma fiche » (Réglages) dit quelle fiche est celle de Julien : Douze points y fait converger les photos.
 
 Ce qui ne sort jamais : l'adresse écrite (ni dans une réponse, ni dans le journal). Le point ne va qu'à Douze points
@@ -29,7 +34,7 @@ from .temps import iso, maintenant
 log = logging.getLogger("carnet")
 
 NOMINATIM = "https://nominatim.openstreetmap.org"
-USER_AGENT = "carnet-maison/3.9 (contacts auto-hébergés ; une demande par adresse)"
+USER_AGENT = "carnet-maison/3.23 (contacts auto-heberges; une demande par adresse)"   # ASCII seulement (en-tête HTTP)
 INTERVALLE_S = 1.1            # une demande par seconde au plus (marge comprise)
 RANG_MAISON = 28              # place_rank de Nominatim : 28 à 30 = numéro, bâtiment
 REESSAI_ERREUR_S = 6 * 3600   # Nominatim injoignable : on réessaie au bout de six heures
@@ -99,9 +104,15 @@ def placer(a: dict, appeler: Appel, cadence: Callable[[], None]) -> tuple[float,
     pays = (a.get("pays") or "").strip()
     rue, cp, ville = (a.get("rue") or "").strip(), (a.get("cp") or "").strip(), (a.get("ville") or "").strip()
     if rue:
+        rue = " ".join(rue.split())
         cadence()
-        p = _point(appeler({k: v for k, v in (("street", rue.replace("\n", " ")), ("postalcode", cp), ("city", ville),
+        p = _point(appeler({k: v for k, v in (("street", rue), ("postalcode", cp), ("city", ville),
                                               ("country", pays)) if v}))
+        if p and p[2] >= RANG_MAISON:
+            return p[0], p[1], "maison"
+        # 3.23.1 : texte libre (Nominatim y retrouve souvent le numéro quand un lieu-dit suit la rue)
+        cadence()
+        p = _point(appeler({"q": ", ".join(x for x in (rue, " ".join(y for y in (cp, ville) if y), pays) if x)}))
         if p and p[2] >= RANG_MAISON:
             return p[0], p[1], "maison"
     cadence()
@@ -109,10 +120,18 @@ def placer(a: dict, appeler: Appel, cadence: Callable[[], None]) -> tuple[float,
     return (p[0], p[1], "ville") if p else None
 
 
+def _cause(exc: Exception) -> str:
+    """Le type de l'erreur, avec le code HTTP s'il y en a un ; jamais l'adresse ni l'URL."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    return type(exc).__name__
+
+
 def calculer(c, appeler: Appel | None = None, attendre: Callable[[float], None] = time.sleep,
-             horloge: Callable[[], float] = time.monotonic, plafond: int = PLAFOND) -> dict:
+             horloge: Callable[[], float] = time.monotonic, plafond: int = PLAFOND, reessayer: bool = False) -> dict:
     """Calcule les lieux manquants ou dont l'adresse a changé ; retire ceux des fiches disparues ou sans adresse.
-    Renvoie un bilan sans aucun nom ni adresse."""
+    `reessayer` (3.23.1, geste « Calculer les lieux ») : les adresses en erreur sont redemandées tout de suite, sans
+    attendre six heures. Renvoie un bilan sans aucun nom ni adresse."""
     appeler = appeler or _appel_reel(getattr(c.cfg, "nominatim_url", "") or NOMINATIM)
     cadence = _Cadence(attendre, horloge)
     deja = {l["uid"]: l for l in c.base.tous("SELECT uid, empreinte, lat, lon, statut, le FROM lieux")}
@@ -121,7 +140,7 @@ def calculer(c, appeler: Appel | None = None, attendre: Callable[[float], None] 
     connus = {l["empreinte"]: ((l["lat"], l["lon"], l["statut"]) if l["statut"] in ("maison", "ville") else None)
               for l in deja.values() if l["statut"] in ("maison", "ville", "introuvable")}
     bilan = {"calcules": 0, "maison": 0, "ville": 0, "introuvables": 0, "erreurs": 0, "inchanges": 0, "retires": 0,
-             "reportes": 0}
+             "reportes": 0, "cause": ""}
     fiches = c.fiches()
     gardes = set()
     demandes = 0
@@ -136,12 +155,13 @@ def calculer(c, appeler: Appel | None = None, attendre: Callable[[float], None] 
             if l["statut"] != "erreur":
                 bilan["inchanges"] += 1
                 continue
-            try:
-                if time.time() - _epoque(l["le"]) < REESSAI_ERREUR_S:
-                    bilan["inchanges"] += 1
-                    continue
-            except ValueError:
-                pass
+            if not reessayer:
+                try:
+                    if time.time() - _epoque(l["le"]) < REESSAI_ERREUR_S:
+                        bilan["inchanges"] += 1
+                        continue
+                except ValueError:
+                    pass
         if e in connus:                          # même adresse qu'une autre fiche : même point, sans demande
             p = connus[e]
             _ecrire(c, uid, e, p, p[2] if p else "introuvable")
@@ -156,7 +176,8 @@ def calculer(c, appeler: Appel | None = None, attendre: Callable[[float], None] 
         try:
             p = placer(a, appeler, cadence)
         except (httpx.HTTPError, ValueError) as exc:
-            log.info("Lieux : Nominatim injoignable (%s)", type(exc).__name__)
+            bilan["cause"] = _cause(exc)
+            log.info("Lieux : Nominatim injoignable (%s)", bilan["cause"])
             _ecrire(c, uid, e, None, "erreur")
             bilan["erreurs"] += 1
             continue
@@ -209,7 +230,8 @@ def message(b: dict) -> str:
     if b["introuvables"]:
         morceaux.append(f"{b['introuvables']} adresse(s) introuvable(s)")
     if b["erreurs"]:
-        morceaux.append(f"{b['erreurs']} erreur(s) de Nominatim, réessai dans six heures")
+        cause = f" ({b['cause']})" if b.get("cause") else ""
+        morceaux.append(f"{b['erreurs']} erreur(s) de Nominatim{cause}, réessai à la main ou dans six heures")
     if b["reportes"]:
         morceaux.append(f"{b['reportes']} reporté(s) au prochain passage")
     morceaux.append(f"{b['inchanges']} inchangé(s)")
