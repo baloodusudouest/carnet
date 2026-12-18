@@ -1,4 +1,5 @@
 <script>
+  import { lienMaps } from '../lib/maps.js'   // 3.24.2 : adresse cliquable vers Google Maps
   import { onMount, tick } from 'svelte'
   import { api } from '../lib/api.js'
   import { aller, apresEcriture, erreur, dire, etat, rafraichirContacts } from '../lib/etat.svelte.js'
@@ -310,7 +311,8 @@
           {#each f.dates_autres || [] as d}<dt>{d.type}</dt><dd>{dateLecture(d.valeur)}</dd>{/each}
           {#if f.surnom}<dt>Surnom</dt><dd>{f.surnom}</dd>{/if}
           {#each CHAMPS_224 as [cle, nom]}{#if f[cle]}<dt>{nom}</dt><dd>{f[cle]}</dd>{/if}{/each}
-          {#each f.adresses as a}<dt>Adresse {a.type}</dt><dd>{[a.rue, `${a.cp} ${a.ville}`.trim(), a.pays].filter(Boolean).join(', ')}</dd>{/each}
+          {#each f.adresses as a}<dt>Adresse {a.type}</dt><dd><a class="adresse-maps" href={lienMaps(a)} target="_blank" rel="noopener noreferrer"
+            title="Ouvrir dans Google Maps">{[a.rue, `${a.cp} ${a.ville}`.trim(), a.pays].filter(Boolean).join(', ')}</a></dd>{/each}
           {#each f.noms_associes as n, i}<dt>{n.type}</dt><dd>{#if donnees.associes?.[i]}<a class="proche" href={'#/contacts/' + encodeURIComponent(donnees.associes[i])}>{n.valeur}</a>{:else}{n.valeur}{/if}</dd>{/each}
           {#each f.sites as s}<dt>{s.type}</dt><dd><a href={s.valeur} target="_blank" rel="noreferrer">{s.valeur}</a></dd>{/each}
           {#each f.messageries || [] as m}<dt>{m.type}</dt><dd>{m.valeur}</dd>{/each}
@@ -528,6 +530,8 @@
   dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.25rem 1rem; }
   dt { color: var(--color-mine); }
   dd { min-width: 0; overflow-wrap: anywhere; }
+  .adresse-maps { text-decoration: underline; text-decoration-color: var(--color-mine); text-underline-offset: 3px; }
+  .adresse-maps:hover { text-decoration-color: currentColor; }
   .proche { color: inherit; text-decoration: underline; text-decoration-color: var(--color-onglet); text-underline-offset: 3px; display: inline-block; min-height: 1.75rem; }
   .proche:hover { color: var(--color-onglet); }
   .notes { white-space: pre-line; }

@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 3.24.2 — 18 décembre 2026 (adresse cliquable vers Google Maps)
+Demande de Julien du 18/12/2026.
+- Sur la fiche, chaque **adresse est un lien** qui ouvre **Google Maps sur cette adresse** (nouvel onglet ; sur iPhone, l'appli Google Maps si elle est installée). Même chose pour l'adresse de chaque fiche dans la tuile « Lieux à préciser ». Rien n'est envoyé à Google tant qu'on ne clique pas.
+- `frontend/src/lib/maps.js` (`lienMaps`, `adresseSurUneLigne`). Test d'écran `test_3242_adresse_ouvre_google_maps` (PC et iPhone). **Jamais essayé sur la vraie installation.**
+
 ## 3.24.1 — 18 décembre 2026 (prêt pour Immich 4)
 Rien ne change à l'écran. Marche avec Immich 3.4 (en service) et avec Immich 4.0.
 

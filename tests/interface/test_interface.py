@@ -1094,3 +1094,16 @@ def test_324_lieux_a_preciser_coller_un_point(page):
     champ.fill("46.51, 2.49")
     premiere.get_by_role("button", name="Enregistrer le point").click()
     page.wait_for_function(f"document.querySelectorAll('li.lieu').length === {avant - 1}")
+
+
+def test_3242_adresse_ouvre_google_maps(page):
+    """3.24.2 : sur la fiche, l'adresse est un lien vers Google Maps (nouvel onglet), sur PC et iPhone."""
+    page.goto(page.url.split("#")[0] + "#/contacts/F-06")
+    lien = page.locator("a.adresse-maps").first
+    lien.wait_for()
+    assert lien.get_attribute("href") == ("https://www.google.com/maps/search/?api=1&query="
+                                          "6%20avenue%20Fictive%20Le%20Hameau%20d'une%20longueur%20assez%20grande"
+                                          "%2C%2099002%20Bourgessai%2C%20France")
+    assert lien.get_attribute("target") == "_blank" and "noopener" in lien.get_attribute("rel")
+    assert "Bourgessai" in lien.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")

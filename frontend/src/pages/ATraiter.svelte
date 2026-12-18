@@ -232,7 +232,7 @@
               <li class="rattacher lieu" data-lieu={l.uid}>
                 <p><a href={'#/contacts/' + encodeURIComponent(l.uid)}><strong>{l.nom}</strong></a>
                   <span class="discret">— {l.statut === 'ville' ? 'centre de la commune' : 'adresse introuvable'}</span></p>
-                <p class="discret adresse">{l.adresse}</p>
+                <p class="discret adresse"><a href={l.maps} target="_blank" rel="noopener noreferrer" title="Ouvrir dans Google Maps">{l.adresse}</a></p>
                 <span class="boutons-rattacher">
                   <a class="bouton" href={l.maps} target="_blank" rel="noopener noreferrer">Ouvrir dans Google Maps</a>
                   {#if l.statut === 'ville'}
