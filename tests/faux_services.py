@@ -24,6 +24,8 @@ class FauxImmich:
         self.photos = {"im-claire": ["a1", "a2"], "im-paul": ["p1"], "im-jp": []}
         self.ecrits: list[tuple[str, str, object]] = []
         self.envoyees: list[str] = []
+        self.recherches: list[dict] = []       # corps reçus par /search/metadata
+        self.envois: list[bytes] = []          # corps bruts reçus par POST /assets
         self.disparues: set[str] = set()      # 3.6.1 : photos supprimées d'Immich (400 comme le vrai)
 
     def transport(self) -> httpx.MockTransport:
@@ -47,10 +49,24 @@ class FauxImmich:
                         p["birthDate"] = corps["birthDate"]
             return httpx.Response(200, json={})
         if chemin == "/api/search/metadata":
-            pid = json.loads(r.content)["personIds"][0]
+            # Comme Immich 3.2+ et 4 : forme structurée ; un champ à plat à côté de filter/orderBy/cursor = 400.
+            corps = json.loads(r.content)
+            self.recherches.append(corps)
+            permis = {"filter", "orderBy", "cursor", "size", "withExif", "withPeople", "withStacked"}
+            if set(corps) - permis:
+                champ = sorted(set(corps) - permis)[0]
+                return httpx.Response(400, json={"message": f"Deprecated field {champ} cannot be combined with filter/orderBy/cursor"})
+            filtre = corps.get("filter") or {}
+            pid = filtre["personIds"]["all"][0]
+            tous = self.photos.get(pid, [])
+            debut = int(corps["cursor"]) if corps.get("cursor") else 0
+            taille = corps.get("size", 250)
+            lot = tous[debut:debut + taille]
             items = [{"id": a, "width": 1200, "height": 1600, "originalMimeType": "image/jpeg",
-                      "fileCreatedAt": "2024-05-01T10:00:00Z"} for a in self.photos.get(pid, [])]
-            return httpx.Response(200, json={"assets": {"items": items, "nextPage": None}})
+                      "fileCreatedAt": "2024-05-01T10:00:00Z"} for a in lot]
+            suite = str(debut + taille) if debut + taille < len(tous) else None
+            return httpx.Response(200, json={"assets": {"count": len(items), "items": items, "nextPage": None,
+                                                        "nextCursor": suite}})
         if chemin == "/api/faces":
             asset = r.url.params["id"]
             pid = next(p for p, a in self.photos.items() if asset in a)
@@ -66,6 +82,7 @@ class FauxImmich:
                 return httpx.Response(200, json={"id": asset, "isTrashed": False})
             return httpx.Response(200, content=jpeg(), headers={"content-type": "image/jpeg"})
         if chemin == "/api/assets" and r.method == "POST":
+            self.envois.append(r.content)
             ident = f"aff-{len(self.envoyees) + 1}"
             self.envoyees.append(ident)
             return httpx.Response(201, json={"id": ident})

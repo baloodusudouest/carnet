@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 3.24.1 — 18 décembre 2026 (prêt pour Immich 4)
+Rien ne change à l'écran. Marche avec Immich 3.4 (en service) et avec Immich 4.0.
+
+**Changé**
+- Prêt pour Immich 4 : la recherche des photos d'une personne (portraits) passe à la forme d'Immich 3.2 et après : un filtre (personne, images seulement, hors corbeille écrit explicitement), un tri par date de prise de vue décroissant, et la suite par curseur (`nextCursor`) au lieu des numéros de page. Plus aucun champ à plat (`page`, `personIds`, `type`, `order`, `createdAfter`) : Immich 4 les retirera et refuse déjà de les mélanger avec le curseur.
+- Envois d'images (affiches) : carnet n'envoyait déjà aucun identifiant d'appareil (`deviceAssetId`, `deviceId`) ; un test le garde.
+
+**Inchangé** : liste des personnes (`/people`, page par page), lecture des photos, visages, couverture.
+
+Tests : `tests/test_3241.py` (pagination par curseur, aucun champ à plat, envoi sans identifiant d'appareil) ; le faux Immich des tests refuse (400) tout mélange comme le vrai. **Jamais essayé sur la vraie installation** (Immich 3.4.3 réel, ni Immich 4.0).
+
 ## 3.24.0 — 18 décembre 2026 (lieux à préciser à la main)
 Demande de Julien du 18/12/2026, après le premier vrai calcul (66 lieux : 18 à la maison, 48 à la ville, 2 introuvables). Choix : ville + introuvables, coordonnées ou lien, gardé tant que l'adresse ne change pas, « La commune suffit », hors compteur.
 

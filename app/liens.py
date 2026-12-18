@@ -99,16 +99,16 @@ class Immich:
 
     def photos_de(self, pid: str, limite: int, depuis: str | None = None) -> list[dict]:
         """Photos (pas les vidéos) où la personne apparaît, les plus récentes d'abord."""
-        res, curseur, page = [], None, 1
+        res, curseur = [], None
         while len(res) < limite:
-            corps = {"personIds": [pid], "type": "IMAGE", "size": min(250, limite - len(res)),
-                     "order": "desc", "withExif": True}
+            # Forme structurée d'Immich (3.2 et après, seule gardée en 4) : filter + orderBy + cursor, aucun champ à plat.
+            filtre = {"personIds": {"all": [pid]}, "type": {"eq": "IMAGE"}, "trashedAt": {"eq": None}}
             if depuis:
-                corps["createdAfter"] = depuis
+                filtre["createdAt"] = {"gte": depuis}
+            corps = {"filter": filtre, "orderBy": {"field": "fileCreatedAt", "direction": "desc"},
+                     "size": min(250, limite - len(res)), "withExif": True}
             if curseur:
                 corps["cursor"] = curseur
-            else:
-                corps["page"] = page
             try:
                 r = self.client.post(f"{self.api}/search/metadata", json=corps)
             except httpx.HTTPError as exc:
@@ -121,9 +121,8 @@ class Immich:
                             "hauteur": a.get("height") or exif.get("exifImageHeight"),
                             "type": a.get("originalMimeType") or "", "le": a.get("fileCreatedAt") or ""})
             curseur = bloc.get("nextCursor")
-            if not curseur and not bloc.get("nextPage"):
+            if not curseur:
                 break
-            page += 1
         return res[:limite]
 
     def visages_photo(self, asset_id: str) -> list[dict]:
