@@ -14,6 +14,12 @@ Choix de Julien du 11/12/2026 :
   libre (l'adresse sur une ligne) est tentée avant le repli sur la commune (lieu-dit écrit dans la ligne de la rue) ;
   « Calculer les lieux » (geste de Julien) réessaie tout de suite les adresses en erreur, la nuit attend six heures ;
   le bilan dit la cause de la dernière erreur (type, et code HTTP s'il y en a un), jamais l'adresse ;
+- 3.24 (demande de Julien du 18/12/2026) : tuile « Lieux à préciser » d'À traiter (hors compteur) : les fiches placées
+  au centre de leur commune (« ville ») ou introuvables, avec un lien vers Google Maps ; Julien colle les coordonnées
+  (« 44.15, 0.61 ») ou le lien de la maison → statut « manuel » (précision « maison » pour Douze points) ; « La commune
+  suffit » → statut « ville_ok » (le centre de la commune est gardé, la fiche sort de la tuile). Ces deux statuts sont
+  gardés tant que l'adresse ne change pas (même règle que les autres : même empreinte = inchangé) ; un point donné à la
+  main vaut pour toutes les fiches à la même adresse ;
 - « Ma fiche » (Réglages) dit quelle fiche est celle de Julien : Douze points y fait converger les photos.
 
 Ce qui ne sort jamais : l'adresse écrite (ni dans une réponse, ni dans le journal). Le point ne va qu'à Douze points
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 import unicodedata
 from typing import Callable
@@ -137,8 +144,8 @@ def calculer(c, appeler: Appel | None = None, attendre: Callable[[float], None] 
     deja = {l["uid"]: l for l in c.base.tous("SELECT uid, empreinte, lat, lon, statut, le FROM lieux")}
     # 11/12/2026 : plusieurs fiches à la même adresse → un seul point (Douze points en fait un seul faisceau avec
     # toutes leurs photos) et une seule demande à Nominatim pour cette adresse
-    connus = {l["empreinte"]: ((l["lat"], l["lon"], l["statut"]) if l["statut"] in ("maison", "ville") else None)
-              for l in deja.values() if l["statut"] in ("maison", "ville", "introuvable")}
+    connus = {l["empreinte"]: ((l["lat"], l["lon"], l["statut"]) if l["statut"] in PLACES else None)
+              for l in deja.values() if l["statut"] in (*PLACES, "introuvable")}
     bilan = {"calcules": 0, "maison": 0, "ville": 0, "introuvables": 0, "erreurs": 0, "inchanges": 0, "retires": 0,
              "reportes": 0, "cause": ""}
     fiches = c.fiches()
@@ -167,7 +174,7 @@ def calculer(c, appeler: Appel | None = None, attendre: Callable[[float], None] 
             _ecrire(c, uid, e, p, p[2] if p else "introuvable")
             bilan["inchanges" if l and l["empreinte"] == e else "calcules" if p else "introuvables"] += 1
             if p and not (l and l["empreinte"] == e):
-                bilan[p[2]] += 1
+                bilan[PRECISION[p[2]]] += 1
             continue
         if demandes >= plafond:
             bilan["reportes"] += 1
@@ -209,15 +216,123 @@ def _ecrire(c, uid: str, e: str, p, statut: str) -> None:
                     "statut=excluded.statut, le=excluded.le", (uid, e, lat, lon, statut, iso(maintenant())))
 
 
+# 3.24 : statuts qui portent un point, et la précision que voient les applis (Douze points)
+PRECISION = {"maison": "maison", "ville": "ville", "manuel": "maison", "ville_ok": "ville"}
+PLACES = tuple(PRECISION)
+A_PRECISER = ("ville", "introuvable")
+DISTANCE_MAX_KM = 50          # un point collé à plus de 50 km de sa commune : sans doute la mauvaise maison
+
+
 def points(c) -> dict[str, dict]:
     """uid → {lat, lon, precision} pour les fiches placées (5 décimales, environ un mètre)."""
-    return {l["uid"]: {"lat": round(l["lat"], 5), "lon": round(l["lon"], 5), "precision": l["statut"]}
-            for l in c.base.tous("SELECT uid, lat, lon, statut FROM lieux WHERE statut IN ('maison', 'ville')")}
+    return {l["uid"]: {"lat": round(l["lat"], 5), "lon": round(l["lon"], 5), "precision": PRECISION[l["statut"]]}
+            for l in c.base.tous("SELECT uid, lat, lon, statut FROM lieux WHERE statut IN ('maison', 'ville', 'manuel', 'ville_ok')")}
+
+
+# ---------------------------------------------------------------- 3.24 : lieux à préciser à la main
+
+_NOMBRE = r"[-+]?\d{1,3}(?:\.\d+)?"
+
+
+def lire_point(texte: str) -> tuple[float, float]:
+    """Les coordonnées collées par Julien : « 44.15, 0.61 » (clic droit sur la maison dans Google Maps), ou un lien
+    Google Maps (le repère `!3d…!4d…` d'abord, sinon `q=` / `ll=` / `query=`, sinon le centre de la vue `@…`).
+    ValueError avec une phrase pour l'écran si rien ne s'y lit."""
+    t = (texte or "").strip()
+    if not t:
+        raise ValueError("Colle les coordonnées ou le lien Google Maps.")
+    if re.search(r"(maps\.app\.goo\.gl|goo\.gl/maps)", t):
+        raise ValueError("Lien raccourci : carnet ne peut pas l'ouvrir. Dans Google Maps, fais un clic droit sur la "
+                         "maison et copie les coordonnées (la première ligne du menu).")
+    motifs = [rf"!3d({_NOMBRE})!4d({_NOMBRE})", rf"[?&](?:q|ll|query|destination)=({_NOMBRE}),\s*\+?({_NOMBRE})",
+              rf"/search/({_NOMBRE}),\s*\+?({_NOMBRE})", rf"@({_NOMBRE}),({_NOMBRE})"]
+    if not re.match(r"https?://", t):
+        motifs = [rf"^\s*\(?\s*({_NOMBRE})\s*[,;\s]\s*({_NOMBRE})\s*\)?\s*$"]
+        t = t.replace("%2C", ",")
+    for m in motifs:
+        r = re.search(m, t.replace("%2C", ",").replace("%20", " "))
+        if r:
+            lat, lon = float(r.group(1)), float(r.group(2))
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+                break
+            return round(lat, 6), round(lon, 6)
+    raise ValueError("Je ne lis pas de coordonnées là-dedans. Colle « 44.15, 0.61 » (clic droit sur la maison dans "
+                     "Google Maps) ou le lien de la maison.")
+
+
+def _km(a: tuple[float, float], b: tuple[float, float]) -> float:
+    import math
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def _une_ligne(a: dict) -> str:
+    rue = " ".join((a.get("rue") or "").split())
+    ville = " ".join(x for x in ((a.get("cp") or "").strip(), (a.get("ville") or "").strip()) if x)
+    return ", ".join(x for x in (rue, ville, (a.get("pays") or "").strip()) if x)
+
+
+def a_preciser(c) -> list[dict]:
+    """Les fiches placées au centre de leur commune ou introuvables, adresse actuelle (une fiche dont l'adresse a
+    changé depuis le calcul attend le prochain calcul). Un lien Google Maps par fiche ; triées par nom."""
+    from urllib.parse import quote
+    from .modele import nom_affiche
+    fiches = c.fiches()
+    sortie = []
+    for l in c.base.tous("SELECT uid, empreinte, lat, lon, statut FROM lieux WHERE statut IN ('ville', 'introuvable')"):
+        f = fiches.get(l["uid"])
+        a = adresse_de(f) if f else None
+        if not a or empreinte(a) != l["empreinte"]:
+            continue
+        ligne = _une_ligne(a)
+        sortie.append({"uid": l["uid"], "nom": nom_affiche(f), "adresse": ligne, "statut": l["statut"],
+                       "maps": "https://www.google.com/maps/search/?api=1&query=" + quote(ligne)})
+    sortie.sort(key=lambda x: _plat(x["nom"]))
+    return sortie
+
+
+def _ligne_a_jour(c, uid: str) -> dict:
+    l = c.base.un("SELECT uid, empreinte, lat, lon, statut FROM lieux WHERE uid = ?", (uid,))
+    f = c.fiches().get(uid)
+    a = adresse_de(f) if f else None
+    if not l or not a or empreinte(a) != l["empreinte"] or l["statut"] not in A_PRECISER:
+        raise LookupError("Ce lieu n'est plus à préciser (adresse changée, ou déjà fait) : recharge la tuile.")
+    return l
+
+
+def poser_point(c, uid: str, texte: str, forcer: bool = False) -> dict:
+    """Enregistre le point donné à la main (statut « manuel ») pour la fiche et toutes celles à la même adresse.
+    Plus de DISTANCE_MAX_KM du centre de la commune : refusé sauf `forcer` (Julien confirme)."""
+    l = _ligne_a_jour(c, uid)
+    lat, lon = lire_point(texte)
+    if l["statut"] == "ville" and l["lat"] is not None and not forcer:
+        d = _km((l["lat"], l["lon"]), (lat, lon))
+        if d > DISTANCE_MAX_KM:
+            return {"ok": False, "loin_km": round(d), "message": f"Ce point est à {round(d)} km du centre de la commune "
+                    "de la fiche : est-ce bien la bonne maison ?"}
+    n = 0
+    for r in c.base.tous("SELECT uid FROM lieux WHERE empreinte = ? AND statut IN ('ville', 'introuvable')", (l["empreinte"],)):
+        _ecrire(c, r["uid"], l["empreinte"], (lat, lon, "manuel"), "manuel")
+        n += 1
+    log.info("Lieux : point donné à la main (%d fiche(s))", n)
+    return {"ok": True, "fiches": n, "lat": lat, "lon": lon}
+
+
+def commune_suffit(c, uid: str) -> dict:
+    """Garde le centre de la commune (statut « ville_ok ») : la fiche, et celles à la même adresse, sortent de la tuile."""
+    l = _ligne_a_jour(c, uid)
+    if l["statut"] != "ville":
+        raise LookupError("Adresse introuvable : pas de centre de commune à garder. Colle un point ou corrige l'adresse.")
+    n = len(c.base.tous("SELECT uid FROM lieux WHERE empreinte = ? AND statut = 'ville'", (l["empreinte"],)))
+    c.base.executer("UPDATE lieux SET statut = 'ville_ok', le = ? WHERE empreinte = ? AND statut = 'ville'",
+                    (iso(maintenant()), l["empreinte"]))
+    return {"ok": True, "fiches": n}
 
 
 def compte(c) -> dict:
     """Nombres seulement (fiche Connexion) : placées « maison », « ville », introuvables, en erreur, sans adresse."""
-    n = {"maison": 0, "ville": 0, "introuvable": 0, "erreur": 0}
+    n = {"maison": 0, "ville": 0, "introuvable": 0, "erreur": 0, "manuel": 0, "ville_ok": 0}
     for l in c.base.tous("SELECT statut, COUNT(*) AS n FROM lieux GROUP BY statut"):
         n[l["statut"]] = l["n"]
     placees = {l["uid"] for l in c.base.tous("SELECT uid FROM lieux")}

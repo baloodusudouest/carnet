@@ -11,6 +11,8 @@ from .test_228 import c  # noqa: F401 — fixture réutilisée
 from .test_carnet import services  # noqa: F401
 from .test_39 import RUE_A, FauxNominatim, _horloge, _poser, _vider
 
+VRAI_APPEL = lieux._appel_reel      # pris à l'import, avant la coupure du réseau des tests (conftest)
+
 
 def test_3231_user_agent_ascii_et_vraie_demande_construite(monkeypatch):
     """La vraie fonction d'appel (celle de la vraie installation) doit pouvoir construire et envoyer sa demande."""
@@ -23,7 +25,7 @@ def test_3231_user_agent_ascii_et_vraie_demande_construite(monkeypatch):
 
     vrai_client = httpx.Client
     monkeypatch.setattr(lieux.httpx, "Client", lambda **kw: vrai_client(transport=httpx.MockTransport(repondre), **kw))
-    r = lieux._appel_reel("https://nominatim.essai")({"street": "3 chemin Inventé", "city": "Villessai"})
+    r = VRAI_APPEL("https://nominatim.essai")({"street": "3 chemin Inventé", "city": "Villessai"})
     assert r[0]["place_rank"] == 30
     assert vues[0].headers["User-Agent"] == lieux.USER_AGENT
     assert vues[0].url.params["format"] == "jsonv2"

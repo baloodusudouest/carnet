@@ -30,7 +30,10 @@ def preparer(dossier: Path) -> tuple[Carnet, FauxICloud]:
         # 2.22 : deux personnes notées « frère » sans genre connu (À traiter › Liens et genre)
         proche = {1: "Camille Garnier", 4: "Gaëlle Perrin"}.get(i)
         frere = f"item9.X-ABRELATEDNAMES:{proche}\r\nitem9.X-ABLabel:_$!<Brother>!$_\r\n" if proche else ""
-        vcf += carte_simple(f"F-{i:02d}", nom, f"TEL;type=CELL:+33 6 {10 + i} 20 30 40\r\n" + second + societe + frere)
+        # 3.24 : trois adresses placées au centre de leur commune (tuile « Lieux à préciser »)
+        adr = (f"ADR;type=HOME:;;{i} avenue Fictive Le Hameau d'une longueur assez grande;Bourgessai;;99002;France\r\n"
+               if i in (5, 6, 7) else "")
+        vcf += carte_simple(f"F-{i:02d}", nom, f"TEL;type=CELL:+33 6 {10 + i} 20 30 40\r\n" + second + societe + frere + adr)
     # 2.8 : des groupes, pour que les attentes produisent des manques (photo, naissance, Immich…)
     def groupe(uid, nom, membres):
         return ("BEGIN:VCARD\r\nVERSION:3.0\r\nN:" + nom + "\r\nFN:" + nom + "\r\nX-ADDRESSBOOKSERVER-KIND:group\r\n"
@@ -75,6 +78,11 @@ def preparer(dossier: Path) -> tuple[Carnet, FauxICloud]:
                            "sejour": {"du": "2026-12-01", "au": "2026-12-03"}})
     arbre.recevoir(c, {"id": "demo-prop-lien-1", "personne": "t-paul", "nom": "Paul MARTIN", "type": "lien",
                        "lien": "enfant", "mot": "Il manque Hugo, son fils né en 1990", "invites": ["Léa"]})
+    # 3.24 : lieux « ville » (centre de la commune d'essai), sans Nominatim
+    from app import lieux
+    for uid in ("F-05", "F-06", "F-07"):
+        a = lieux.adresse_de(c.fiches()[uid])
+        lieux._ecrire(c, uid, lieux.empreinte(a), (46.5, 2.5, "ville"), "ville")
     c.transports["logos"] = faux_logos()
     main.LIRE_ANNEAU = faux_anneau()          # 2.26 : sauvegardes simulées pour « Restaurer les réglages »
     return c, ic

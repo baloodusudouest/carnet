@@ -364,8 +364,10 @@ def essai_lieux(c: Carnet) -> tuple[bool, str]:
     """3.9 : essai léger, sans appel à Nominatim (aucune adresse envoyée pour un simple essai) : les nombres gardés."""
     from . import lieux
     n = lieux.compte(c)
-    placees = n["maison"] + n["ville"]
-    texte = f"{placees} fiche(s) placée(s) ({n['maison']} à la maison, {n['ville']} à la ville)"
+    maison, ville = n["maison"] + n["manuel"], n["ville"] + n["ville_ok"]      # 3.24 : points donnés à la main
+    texte = f"{maison + ville} fiche(s) placée(s) ({maison} à la maison"
+    texte += f" dont {n['manuel']} donnée(s) à la main" if n["manuel"] else ""
+    texte += f", {ville} à la ville)"
     if n["introuvable"]:
         texte += f", {n['introuvable']} introuvable(s)"
     if n["erreur"]:

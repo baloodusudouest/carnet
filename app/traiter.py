@@ -54,10 +54,11 @@ TUILES = [
     ("sans_anniversaire", "Sans anniversaire", set()),   # 2.21 : personnes des scans de Millésime sans date de naissance
     ("evenements", "Événements à rattacher", set()),     # 3.1 : personnes envoyées par une appli et non reconnues
     ("propositions", "Propositions d'invités", {"proposition_invite"}),   # 3.6 : arbre de Sillage
+    ("lieux", "Lieux à préciser", set()),                # 3.24 : placés au centre de la commune ou introuvables
 ]
 
 
-HORS_COMPTEUR = ("incomplet", "sans_anniversaire", "genre")     # tuiles qui ne comptent pas dans le chiffre de l'onglet
+HORS_COMPTEUR = ("incomplet", "sans_anniversaire", "genre", "lieux")     # tuiles qui ne comptent pas dans le chiffre de l'onglet
 
 
 def tuile_de(p: dict) -> str:
@@ -84,6 +85,8 @@ def tuiles(c) -> list[dict]:
     par["sans_anniversaire"] = len(millesime.sans_anniversaire(c))
     from . import evenements
     par["evenements"] = len(evenements.a_rattacher(c))
+    from . import lieux
+    par["lieux"] = len(lieux.a_preciser(c))
     return [{"cle": cle, "nom": nom, "nombre": par.get(cle, 0), "compte": cle not in HORS_COMPTEUR}
             for cle, nom, _ in TUILES]
 

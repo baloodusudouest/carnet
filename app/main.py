@@ -957,6 +957,35 @@ def sans_anniversaire(forcer: bool = False):
     return mil.sans_anniversaire(c)
 
 
+@app.get("/api/lieux/a-preciser")
+def lieux_a_preciser():
+    """3.24 : fiches placées au centre de leur commune ou introuvables (tuile « Lieux à préciser »)."""
+    from . import lieux
+    return lieux.a_preciser(carnet())
+
+
+@app.post("/api/lieux/{uid}/point")
+def lieux_point(uid: str, corps: dict = Body(...)):
+    """3.24 : point donné à la main (coordonnées ou lien Google Maps collés)."""
+    from . import lieux
+    try:
+        return lieux.poser_point(carnet(), uid, str(corps.get("texte", "")), bool(corps.get("forcer")))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except LookupError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/api/lieux/{uid}/commune")
+def lieux_commune(uid: str):
+    """3.24 : « La commune suffit » : le centre de la commune est gardé."""
+    from . import lieux
+    try:
+        return lieux.commune_suffit(carnet(), uid)
+    except LookupError as e:
+        raise HTTPException(409, str(e))
+
+
 @app.get("/api/groupes-detail")
 def groupes_detail():
     return groupes_.liste(carnet())

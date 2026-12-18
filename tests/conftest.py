@@ -1,7 +1,9 @@
 """Réglages communs aux tests."""
 import pytest
 
-from app import carddav
+import httpx
+
+from app import carddav, lieux
 
 
 @pytest.fixture(autouse=True)
@@ -18,3 +20,15 @@ def sans_pause_de_refus():
     yield
 
 
+
+
+@pytest.fixture(autouse=True)
+def sans_nominatim(monkeypatch):
+    """3.24 : jamais de vrai Nominatim dans les tests. Jusqu'en 3.23.0 le User-Agent accentué faisait échouer chaque
+    demande avant l'envoi, ce qui cachait que la passe de nuit des tests l'appelait vraiment ; depuis la 3.23.1 elle
+    partait sur Internet. Les tests qui veulent la vraie fonction la prennent avant (`lieux._appel_reel` à l'import)."""
+    def coupe(base):
+        def appeler(params):
+            raise httpx.ConnectError("réseau coupé dans les tests")
+        return appeler
+    monkeypatch.setattr(lieux, "_appel_reel", coupe)

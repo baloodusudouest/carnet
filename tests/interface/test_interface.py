@@ -1071,3 +1071,26 @@ def test_a_traiter_ouvert_sur_une_tuile_par_l_adresse(page):
     page.wait_for_selector(f"nav[aria-label='Types de choses à traiter'] #{ident}")
     assert page.locator("h1.titre", has_text="À traiter").count() == 1
     page.wait_for_selector(f"#{ident}.tuile-visee")
+
+
+def test_324_lieux_a_preciser_coller_un_point(page):
+    """3.24 : la tuile hors compteur liste les fiches placées au centre de leur commune ; un lien Google Maps par
+    fiche ; coller des coordonnées enregistre le point et retire la fiche ; rien ne déborde."""
+    assert ouvrir_tuile(page, "Lieux à préciser")
+    page.wait_for_selector("li.lieu")
+    avant = page.locator("li.lieu").count()
+    premiere = page.locator("li.lieu").first
+    lien = premiere.get_by_role("link", name="Ouvrir dans Google Maps")
+    assert lien.get_attribute("href").startswith("https://www.google.com/maps/search/?api=1&query=")
+    assert lien.get_attribute("target") == "_blank"
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+    import os
+    if os.environ.get("CAPTURES"):
+        page.screenshot(path=f"{os.environ['CAPTURES']}/lieux-{page.viewport_size['width']}.png")
+    champ = premiere.locator("input")
+    champ.fill("43.0, -1.5")                                       # à plus de 50 km : demande confirmation
+    premiere.get_by_role("button", name="Enregistrer le point").click()
+    premiere.locator(".avertissement").wait_for()
+    champ.fill("46.51, 2.49")
+    premiere.get_by_role("button", name="Enregistrer le point").click()
+    page.wait_for_function(f"document.querySelectorAll('li.lieu').length === {avant - 1}")

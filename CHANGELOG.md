@@ -1,5 +1,20 @@
 # Journal des versions
 
+## 3.24.0 — 18 décembre 2026 (lieux à préciser à la main)
+Demande de Julien du 18/12/2026, après le premier vrai calcul (66 lieux : 18 à la maison, 48 à la ville, 2 introuvables). Choix : ville + introuvables, coordonnées ou lien, gardé tant que l'adresse ne change pas, « La commune suffit », hors compteur.
+
+**Ajouté**
+- Tuile **« Lieux à préciser »** dans À traiter (hors compteur, comme « Sans anniversaire ») : les fiches placées au centre de leur commune ou à l'adresse introuvable, avec leur adresse, un bouton **« Ouvrir dans Google Maps »** (recherche de l'adresse, nouvel onglet) et un champ où coller **les coordonnées** (« 44.15, 0.61 », clic droit sur la maison) **ou le lien Google Maps** de la maison (repère `!3d…!4d…` d'abord, sinon `q=`, `query=`, `/search/`, puis le centre de la vue `@…`). Lien raccourci (`maps.app.goo.gl`) refusé avec une phrase : carnet ne l'ouvre pas.
+- Le point donné à la main (statut `manuel`) vaut pour toutes les fiches à la même adresse ; Douze points le voit comme une **maison**. Plus de 50 km du centre de la commune : carnet demande confirmation (« Oui, l'enregistrer »).
+- **« La commune suffit »** (statut `ville_ok`) : le centre de la commune est gardé, la fiche sort de la tuile.
+- Ces deux statuts sont gardés au recalcul (nuit ou bouton) tant que l'adresse ne change pas ; une adresse changée est recalculée et la fiche revient dans la tuile si besoin.
+- API : `GET /api/lieux/a-preciser`, `POST /api/lieux/{uid}/point` {texte, forcer}, `POST /api/lieux/{uid}/commune`. Essai de la fiche Nominatim : compte les points donnés à la main.
+
+**Corrigé (tests)**
+- La passe de nuit des tests appelait le vrai Nominatim (caché jusqu'en 3.23.0 par le User-Agent accentué) : `conftest.sans_nominatim` coupe le réseau de `lieux` dans tous les tests.
+
+Tests : `tests/test_324.py`, `tests/interface` (`test_324_lieux_a_preciser_coller_un_point`, PC et iPhone). **Jamais essayé sur la vraie installation.**
+
 ## 3.23.1 — 18 décembre 2026 (les lieux se calculent enfin)
 Vu sur la vraie installation le 18/12/2026 : Connexion › Nominatim › « Calculer les lieux » rendait « 71 erreur(s) de Nominatim » et aucun lieu ; Douze points posait donc tous les invités chez Julien.
 

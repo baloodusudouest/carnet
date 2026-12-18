@@ -31,6 +31,35 @@
     try { await api.effacer(`/api/evenements/personnes/${p.id}`); dire('Écarté : pas quelqu\'un de carnet.'); await chargerARattacher(); await charger(); rafraichirAccueil() }
     catch (e) { erreur(e) }
   }
+  // 3.24 : lieux placés au centre de leur commune ou introuvables : Julien ouvre Google Maps et colle le point
+  let aPreciser = $state(null)
+  let colle = $state({})           // uid → texte collé
+  let loin = $state({})            // uid → message « à N km de sa commune »
+  let enCoursLieu = $state(null)
+  async function chargerLieux() {
+    try { aPreciser = await api.get('/api/lieux/a-preciser') } catch (e) { erreur(e) }
+  }
+  function lieuFait(l, n, quoi) {
+    aPreciser = aPreciser.filter((x) => x.uid !== l.uid)
+    if (n > 1) chargerLieux()
+    tuiles = tuiles.map((t) => t.cle === 'lieux' ? { ...t, nombre: Math.max(0, t.nombre - n) } : t)
+    dire(quoi + (n > 1 ? ` (${n} fiches à cette adresse).` : '.'))
+    rafraichirAccueil()
+  }
+  async function poserPoint(l, forcer = false) {
+    enCoursLieu = l.uid
+    try {
+      const r = await api.post(`/api/lieux/${encodeURIComponent(l.uid)}/point`, { texte: colle[l.uid] || '', forcer })
+      if (!r.ok) { loin = { ...loin, [l.uid]: r.message }; return }
+      loin = { ...loin, [l.uid]: '' }
+      lieuFait(l, r.fiches, 'Point de la maison enregistré')
+    } catch (e) { erreur(e) } finally { enCoursLieu = null }
+  }
+  async function communeSuffit(l) {
+    enCoursLieu = l.uid
+    try { const r = await api.post(`/api/lieux/${encodeURIComponent(l.uid)}/commune`, {}); lieuFait(l, r.fiches, 'Centre de la commune gardé') }
+    catch (e) { erreur(e) } finally { enCoursLieu = null }
+  }
   const NOMS_TYPES = { sejour: 'Séjour', douze_points: 'Douze points', gazette: 'La Gazette', recidive: 'La Récidive', livre_or: 'Livre d\'or', autre: 'Événement' }
   function ouvrirManque(cle) { etat.manque = cle; aller('contacts') }
 
@@ -52,6 +81,7 @@
     liens: 'Liens à accorder au genre de la personne (frère, sœur, père, mère).',
     evenements: 'Personnes envoyées par Gazette, Douze points ou une autre appli que carnet n\'a pas reconnues sans doute possible. Rattache-les à leur fiche, ou écarte un invité de passage.',
     propositions: 'Corrections proposées par des invités depuis l\'arbre de Sillage. Elles se corrigent dans Racines ; « C\'est fait » les retire ensuite.',
+    lieux: 'Fiches placées au centre de leur commune (Nominatim n\'a pas trouvé le numéro) ou à l\'adresse introuvable. Ouvre Google Maps, fais un clic droit sur la maison, copie les coordonnées (première ligne du menu) et colle-les ici ; un lien Google Maps de la maison marche aussi. Douze points zoomera alors sur la maison. Cette tuile ne compte pas dans le chiffre de l\'onglet.',
     genre: 'Personnes dont carnet ne connaît pas le genre. Il reste dans carnet (dans l\'arbre, il se corrige dans Racines). Cette tuile ne compte pas dans le chiffre de l\'onglet.',
   }
   function ouvrir(t) {
@@ -59,6 +89,7 @@
     tuile = t.cle; aConfirmer = null; choisi = null; limite = TRANCHE
     if (t.cle === 'sans_anniversaire') chargerSansAnniversaire()
     if (t.cle === 'evenements') chargerARattacher()
+    if (t.cle === 'lieux') chargerLieux()
   }
   const ouverte = $derived(tuiles.find((t) => t.cle === tuile))
   // 2.22 : une question « femme ou homme ? » demande une réponse, elle ne part jamais dans un lot « appliquer »
@@ -145,7 +176,7 @@
           </button>
         {/each}
       </nav>
-      <p class="discret">Le chiffre de l'onglet compte ce qui attend une décision. « Contact incomplet » et « Sans anniversaire » n'en font pas partie : ce sont des informations à compléter, à ton rythme.</p>
+      <p class="discret">Le chiffre de l'onglet compte ce qui attend une décision. « Contact incomplet », « Sans anniversaire » et « Lieux à préciser » n'en font pas partie : ce sont des informations à compléter, à ton rythme.</p>
     {/if}
   {:else}
     <div class="retour-tuiles">
@@ -187,6 +218,42 @@
               </li>
             {/each}
           </ul>
+        {/if}
+      </div>
+    {:else if tuile === 'lieux'}
+      <div class="manques feuille">
+        {#if aPreciser === null}
+          <p class="discret">Chargement…</p>
+        {:else if !aPreciser.length}
+          <p class="discret">Plus aucun lieu à préciser.</p>
+        {:else}
+          <ul aria-label="Lieux à préciser">
+            {#each aPreciser as l (l.uid)}
+              <li class="rattacher lieu" data-lieu={l.uid}>
+                <p><a href={'#/contacts/' + encodeURIComponent(l.uid)}><strong>{l.nom}</strong></a>
+                  <span class="discret">— {l.statut === 'ville' ? 'centre de la commune' : 'adresse introuvable'}</span></p>
+                <p class="discret adresse">{l.adresse}</p>
+                <span class="boutons-rattacher">
+                  <a class="bouton" href={l.maps} target="_blank" rel="noopener noreferrer">Ouvrir dans Google Maps</a>
+                  {#if l.statut === 'ville'}
+                    <button class="bouton" disabled={enCoursLieu === l.uid} onclick={() => communeSuffit(l)}>La commune suffit</button>
+                  {/if}
+                </span>
+                <span class="saisie-lieu">
+                  <input type="text" inputmode="text" autocomplete="off" placeholder="44.15, 0.61 ou lien Google Maps"
+                         aria-label={'Point de la maison de ' + l.nom} bind:value={colle[l.uid]}
+                         onkeydown={(e) => { if (e.key === 'Enter' && (colle[l.uid] || '').trim()) poserPoint(l) }} />
+                  <button class="bouton bouton-principal" disabled={enCoursLieu === l.uid || !(colle[l.uid] || '').trim()}
+                          onclick={() => poserPoint(l)}>Enregistrer le point</button>
+                </span>
+                {#if loin[l.uid]}
+                  <p class="avertissement" role="status">{loin[l.uid]}
+                    <button class="bouton" onclick={() => poserPoint(l, true)}>Oui, l'enregistrer</button></p>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          <p class="discret">Le point vaut pour toutes les fiches à la même adresse, et reste tant que l'adresse ne change pas. Douze points le voit dans les dix minutes (ou tout de suite par Connexion › carnet › Essayer).</p>
         {/if}
       </div>
     {:else if tuile === 'sans_anniversaire'}
@@ -297,6 +364,11 @@
   .annonce { flex-basis: 100%; }
   .lot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
   .vide { padding: 3rem 0; }
+  .lieu { display: grid !important; gap: 0.4rem; padding: 0.75rem 0; align-items: stretch !important; }
+  .lieu .adresse { overflow-wrap: anywhere; }
+  .saisie-lieu { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .saisie-lieu input { flex: 1 1 14rem; min-width: 0; }
+  .avertissement { color: var(--color-papier); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .vide .titre { font-size: var(--text-intertitre); font-weight: 500; margin-bottom: 0.25rem; }
   .rattacher { display: grid; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--color-couture); }
   .boutons-rattacher { display: flex; flex-wrap: wrap; gap: 0.5rem; }
