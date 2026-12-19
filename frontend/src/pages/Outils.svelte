@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // Outils de Connexion (3.3 ; écran Connexion de la 2.9) : sous les fiches communes (contrat 3), une icône par
   // service pour le travail de carnet : « Comparer » (relire et comparer, sans rien écrire ; « Vérifier » jusqu'à
   // la 3.2), interrupteurs de nuit, différences, état de Millésime, « Relire quand même », « Forcer la copie »,
@@ -202,7 +203,7 @@
               </table>
             {/if}
             {#if rapport.couples?.length}
-              <h3 class="sous-titre">Mariages, couple par couple</h3>
+              <Repliable titre="Mariages, couple par couple" nombre={rapport.couples.length}>
               <div class="defile">
                 <table class="verif couples">
                   <thead><tr><th scope="col">Couple</th><th scope="col">carnet</th><th scope="col">Racines</th><th scope="col"></th></tr></thead>
@@ -214,11 +215,13 @@
                   </tbody>
                 </table>
               </div>
+              </Repliable>
             {/if}
             {#each rapport.notes as n}<p class="discret">{n}</p>{/each}
             {#if rapport.lignes.some((l) => l.sur) && !rapport.ecarts.length}
               <p class="tout-bon">Aucun écart.</p>
             {:else if rapport.ecarts.length}
+              <Repliable titre="Écarts" nombre={rapport.ecarts.length}>
               <ul class="ecarts">
                 {#each rapport.ecarts as x}
                   <li><span class="discret">{x.libelle} · {x.etat_libelle}</span><br />
@@ -226,6 +229,7 @@
                     <span class="discret">{x.suite}</span></li>
                 {/each}
               </ul>
+              </Repliable>
             {/if}
           </div>
         {/if}
@@ -265,12 +269,14 @@
           <p class="discret">Toutes les fiches de cette sauvegarde sont identiques à iCloud.</p>
         {:else}
           <input type="search" bind:value={filtreSauvegarde} placeholder="Filtrer par nom" aria-label="Filtrer" />
+          <Repliable titre="Fiches différentes" nombre={cartesVisibles.length}>
           <ul class="cartes">
             {#each cartesVisibles as c (c.uid)}
               <li><label><input type="checkbox" value={c.uid} bind:group={choisies} /> {c.nom}
                 <span class="discret">{c.etat === 'absente' ? 'supprimée depuis' : 'différente aujourd\'hui'}</span></label></li>
             {/each}
           </ul>
+          </Repliable>
           <button class="bouton bouton-principal" disabled={!choisies.length || !!attente} onclick={restaurer}>
             Remettre {choisies.length || ''} fiche(s) comme dans la sauvegarde</button>
         {/if}

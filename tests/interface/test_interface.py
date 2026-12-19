@@ -1107,3 +1107,51 @@ def test_3242_adresse_ouvre_google_maps(page):
     assert lien.get_attribute("target") == "_blank" and "noopener" in lien.get_attribute("rel")
     assert "Bourgessai" in lien.inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+
+
+def test_3250_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic(page):
+    """3.25.0 : une liste de plus de 5 éléments (Groupes › Membres) est repliée au départ ; un clic sur
+    son en-tête l'ouvre, un second la referme ; jusqu'à 5 éléments elle est ouverte (aucune mémoire)."""
+    nom = "Repli " + ("PC" if page.viewport_size["width"] >= 900 else "iPhone")   # serveur partagé : un groupe par appareil
+    contacts = page.evaluate("fetch('/api/contacts').then(r => r.json())")
+    noms = [c["nom"] for c in contacts if c.get("nom")][:6]
+    assert len(noms) == 6, "le jeu de démonstration doit avoir au moins 6 contacts"
+    page.click("nav.onglets a[aria-label='Groupes']")
+    page.wait_for_selector("input[aria-label='Nom du nouveau groupe']")
+    page.fill("input[aria-label='Nom du nouveau groupe']", nom)
+    page.get_by_role("button", name="Créer", exact=True).click()
+    page.wait_for_selector(f"h2:has-text('{nom}')")
+    uids = [c["uid"] for c in contacts if c.get("nom")][:6]
+    reponse = page.evaluate("""async ([nom, uids]) => (await fetch('/api/groupes/' + encodeURIComponent(nom) + '/membres',
+        {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({uids, action: 'ajouter'})})).status""",
+                            [nom, uids])
+    assert reponse == 200
+    page.reload()
+    page.click("nav.onglets a[aria-label='Groupes']")
+    page.locator("button.ligne-groupe", has_text=nom).click()
+    bloc = page.locator("details[data-repliable]", has=page.locator("summary", has_text="Membres"))
+    bloc.wait_for()
+    assert int(bloc.locator("summary span[aria-label]").first.inner_text()) == 6
+    assert bloc.get_attribute("open") is None
+    assert not bloc.locator(".membres li").first.is_visible()
+    bloc.locator("summary").click()
+    assert bloc.get_attribute("open") is not None
+    assert bloc.locator(".membres li").first.is_visible()
+    assert bloc.locator("summary").bounding_box()["height"] >= 44
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+    bloc.locator("summary").click()
+    assert bloc.get_attribute("open") is None
+    # retour à 5 membres : la liste s'ouvre d'elle-même au départ
+    page.evaluate("""async ([nom, uid]) => await fetch('/api/groupes/' + encodeURIComponent(nom) + '/membres',
+        {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({uids: [uid], action: 'retirer'})})""",
+                  [nom, uids[0]])
+    page.reload()
+    page.click("nav.onglets a[aria-label='Groupes']")
+    page.locator("button.ligne-groupe", has_text=nom).click()
+    bloc = page.locator("details[data-repliable]", has=page.locator("summary", has_text="Membres"))
+    bloc.wait_for()
+    assert int(bloc.locator("summary span[aria-label]").first.inner_text()) == 5
+    assert bloc.get_attribute("open") is not None
+    page.get_by_role("button", name="Supprimer ce groupe…").click()
+    page.get_by_role("alertdialog", name="Confirmer la suppression du groupe").get_by_role("button", name="Supprimer le groupe").click()
+    page.wait_for_selector(".message >> text=Aucune fiche n'a été supprimée")

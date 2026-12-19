@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { aller, etat, erreur, dire, rafraichirAccueil } from '../lib/etat.svelte.js'
@@ -187,6 +188,7 @@
     {#if tuile === 'incomplet'}
       <div class="manques feuille">
         <p class="discret">Ce que les groupes attendent et qui n'est pas sur la fiche. Rien à décider ici : chaque ligne ouvre la liste des fiches. Les attentes se règlent dans <a href="#/connexion">Connexion</a>, icône Attentes.</p>
+        <Repliable titre="Ce qui manque" nombre={manques.lignes.length}>
         <ul>
           {#each manques.lignes as l (l.cle)}
             <li>
@@ -195,6 +197,7 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
       </div>
     {:else if tuile === 'evenements'}
       <div class="manques feuille">
@@ -203,6 +206,7 @@
         {:else if !aRattacher.length}
           <p class="discret">Plus personne à rattacher.</p>
         {:else}
+          <Repliable titre="Personnes à rattacher" nombre={aRattacher.length}>
           <ul aria-label="Personnes à rattacher">
             {#each aRattacher as p (p.id)}
               <li class="rattacher">
@@ -218,6 +222,7 @@
               </li>
             {/each}
           </ul>
+          </Repliable>
         {/if}
       </div>
     {:else if tuile === 'lieux'}
@@ -227,6 +232,7 @@
         {:else if !aPreciser.length}
           <p class="discret">Plus aucun lieu à préciser.</p>
         {:else}
+          <Repliable titre="Lieux à préciser" nombre={aPreciser.length}>
           <ul aria-label="Lieux à préciser">
             {#each aPreciser as l (l.uid)}
               <li class="rattacher lieu" data-lieu={l.uid}>
@@ -253,6 +259,7 @@
               </li>
             {/each}
           </ul>
+          </Repliable>
           <p class="discret">Le point vaut pour toutes les fiches à la même adresse, et reste tant que l'adresse ne change pas. Douze points le voit dans les dix minutes (ou tout de suite par Connexion › carnet › Essayer).</p>
         {/if}
       </div>
@@ -266,6 +273,7 @@
         {:else if !sansAnniversaire.length}
           <p class="discret">Plus personne : toutes les personnes des scans ont une date de naissance.</p>
         {:else}
+          <Repliable titre="Personnes sans anniversaire" nombre={sansAnniversaire.length}>
           <ul aria-label="Personnes sans anniversaire">
             {#each sansAnniversaire as p (p.person_id)}
               <li>
@@ -280,6 +288,7 @@
               </li>
             {/each}
           </ul>
+          </Repliable>
           <p class="discret">Le nombre est celui des scans où la personne apparaît. Une personne sans fiche reliée se relie dans Connexion › Immich.</p>
         {/if}
         <p><button class="bouton" onclick={() => chargerSansAnniversaire(true)}>Relire Millésime</button></p>

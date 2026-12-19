@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // Groupes (2.9) : voir les groupes et leurs membres, ajouter ou retirer des contacts par lot,
   // créer, renommer, supprimer un groupe. Supprimer un groupe ne supprime aucune fiche.
   import { onMount } from 'svelte'
@@ -112,6 +113,7 @@
           {#if !membres.length}
             <p class="discret">Ce groupe est vide.</p>
           {:else}
+            <Repliable titre="Membres" nombre={membres.length}>
             <div class="outils">
               <button class="bouton" onclick={() => (coches = coches.size ? new Set() : new Set(membres.slice(0, 20).map((m) => m.uid)))}>
                 {coches.size ? 'Tout décocher' : membres.length > 20 ? 'Cocher les 20 premiers' : 'Tout cocher'}</button>
@@ -124,6 +126,7 @@
                   <a href={'#/contacts/' + encodeURIComponent(m.uid)}>{m.nom}</a></label></li>
               {/each}
             </ul>
+            </Repliable>
           {/if}
 
           {#if !groupe.integre && groupe.dans_icloud}

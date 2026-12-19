@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // Réglages (2.9) : la nuit, l'analyse globale, ce que carnet a écrit tout seul, les exceptions,
   // le journal et la session. Les services et les attentes par groupe sont dans Connexion.
   // 2.26 : réglages d'usage (sortis de la stack) et « Restaurer les réglages » (sauvegardes de l'Anneau).
@@ -238,6 +239,7 @@
       {#if !auto.journal.length}
         <p class="discret">Rien encore.</p>
       {:else}
+        <Repliable titre="Écritures" nombre={auto.journal.length}>
         <ul class="journal">
           {#each auto.journal as x (x.id)}
             <li class:defaite={x.defaite}>
@@ -247,6 +249,7 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
       {/if}
     </div>
 
@@ -256,20 +259,24 @@
       {#if !exceptions?.length}
         <p class="discret">Aucune exception.</p>
       {:else}
+        <Repliable titre="Exceptions déclarées" nombre={exceptions.length}>
         <ul class="journal">
           {#each exceptions as x (x.uid + x.info)}
             <li><span><a href={'#/contacts/' + encodeURIComponent(x.uid)}>{x.nom}</a> <span class="discret">— {x.libelle}</span></span>
               <button class="bouton petit" onclick={() => retirerException(x)}>Retirer</button></li>
           {/each}
         </ul>
+        </Repliable>
       {/if}
     </div>
 
     <div class="feuille bloc">
       <h2 class="titre">Journal</h2>
-      <ol class="journal lignes">
-        {#each e.journal as j}<li><span><span class="discret">{date(j.le)}</span> {j.message}</span></li>{/each}
-      </ol>
+      <Repliable titre="Entrées du journal" nombre={e.journal.length}>
+        <ol class="journal lignes">
+          {#each e.journal as j}<li><span><span class="discret">{date(j.le)}</span> {j.message}</span></li>{/each}
+        </ol>
+      </Repliable>
     </div>
 
     <p class="pied discret"><span>carnet {e.version}</span> <button class="bouton" onclick={deconnecter}>Se déconnecter</button></p>

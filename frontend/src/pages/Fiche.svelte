@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   import { lienMaps } from '../lib/maps.js'   // 3.24.2 : adresse cliquable vers Google Maps
   import { onMount, tick } from 'svelte'
   import { api } from '../lib/api.js'
@@ -253,9 +254,11 @@
     {/if}
 
     {#if donnees.a_traiter.length}
-      <div class="points">
-        {#each donnees.a_traiter as p (p.id)}<Point point={p} ontraite={charger} />{/each}
-      </div>
+      <Repliable titre="À traiter pour cette fiche" nombre={donnees.a_traiter.length}>
+        <div class="points">
+          {#each donnees.a_traiter as p (p.id)}<Point point={p} ontraite={charger} />{/each}
+        </div>
+      </Repliable>
     {/if}
 
     {#if brouillon}
@@ -352,22 +355,26 @@
         {:else}
           <p class="discret">Informations attendues par {f.groupes.length > 1 ? 'ses groupes' : 'son groupe'} : {comp.score} sur {comp.total}.</p>
           {#if comp.manques?.length}
+            <Repliable titre="Informations qui manquent" nombre={comp.manques.length}>
             <ul class="manques">
               {#each comp.manques as m}
                 <li><span class="pastille">{donnees.criteres[m]}</span>
                   <button class="bouton petit-bouton" onclick={() => excepter(m, true)}>Normal pour ce contact</button></li>
               {/each}
             </ul>
+            </Repliable>
           {:else}
             <p class="discret">Rien ne manque.</p>
           {/if}
           {#if comp.exceptees?.length}
+            <Repliable titre="Manques déclarés normaux" nombre={comp.exceptees.length}>
             <ul class="manques exceptees">
               {#each comp.exceptees as m}
                 <li><span class="pastille exceptee">{donnees.criteres[m]}</span>
                   <button class="bouton petit-bouton" onclick={() => excepter(m, false)}>Signaler de nouveau</button></li>
               {/each}
             </ul>
+            </Repliable>
           {/if}
         {/if}
         <div class="boutons-gauche">
@@ -475,9 +482,13 @@
       <div class="feuille bloc">
         <h2 class="titre">Réunir avec une autre fiche</h2>
         <input type="search" bind:value={reunir} placeholder="Nom de l'autre fiche" aria-label="Autre fiche" />
-        {#each candidatsReunir as c (c.uid)}
-          <button class="bouton choix" onclick={() => aller('fusion', uid, c.uid)}>{c.nom}</button>
-        {/each}
+        {#if candidatsReunir.length}
+          <Repliable titre="Fiches proposées" nombre={candidatsReunir.length}>
+            {#each candidatsReunir as c (c.uid)}
+              <button class="bouton choix" onclick={() => aller('fusion', uid, c.uid)}>{c.nom}</button>
+            {/each}
+          </Repliable>
+        {/if}
       </div>
     {/if}
   {/if}

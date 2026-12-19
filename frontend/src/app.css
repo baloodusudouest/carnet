@@ -30,6 +30,7 @@
   --color-background: var(--color-cuir);
   --color-foreground: var(--color-papier);
   --color-card: var(--color-reliure);
+  --color-muted: var(--color-couture);
   --color-card-foreground: var(--color-papier);
   --color-border: var(--color-couture);
   --color-input: var(--color-champ);

@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // 3.1 : le dossier d'une personne en grosses tuiles (choix de Julien du 19/11/2026, maquette A « fiche iPhone et
   // tuiles »). Six tuiles en 2 × 3 ; toucher une tuile affiche son contenu juste dessous. Toucher la photo de la fiche
   // ouvre la tuile Photos (section = 'photos', voulue par Fiche.svelte).
@@ -103,6 +104,7 @@
     <div class="feuille bloc">
       <h2 class="titre">Livre d'or</h2>
       {#if j.livre_or?.length}
+        <Repliable titre="Mots du livre d'or" nombre={j.livre_or.length}>
         <ul class="liste">
           {#each j.livre_or as m (m.id)}
             <li class="carte"><p class="discret petit">{dateLisible(m.le)}{m.chambre ? ` · ${m.chambre}` : ''}{m.nom ? ` · signé ${m.nom}` : ''}</p>
@@ -112,6 +114,7 @@
                 {#if aSupprimer === m.id}<button class="bouton petit" onclick={() => (aSupprimer = null)}>Garder</button>{/if}</p></li>
           {/each}
         </ul>
+        </Repliable>
       {:else}<p class="discret">Aucun mot : ceux qu'elle ou il laissera dans le livre d'or de la chambre arriveront ici.</p>{/if}
       {#if j.orphelins?.length}
         <details class="orphelins">
@@ -141,6 +144,7 @@
       </div>
       <h3 class="sous-titre">Numéros parus</h3>
       {#if parusGazette.length}
+        <Repliable titre="Numéros parus" nombre={parusGazette.length}>
         <ul class="liste">
           {#each parusGazette as p (p.cle)}
             <li>
@@ -156,9 +160,11 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
       {:else}<p class="discret petit">Aucun numéro encore.</p>{/if}
       <h3 class="sous-titre">Séjours et soirées</h3>
       {#if sejoursEtSoirees.length}
+        <Repliable titre="Séjours et soirées" nombre={sejoursEtSoirees.length}>
         <ul class="liste">
           {#each sejoursEtSoirees as e (e.appli + e.cle)}
             <li>
@@ -169,6 +175,7 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
       {:else}<p class="discret petit">Rien encore : Gazette et Douze points envoient séjours et soirées à carnet.</p>{/if}
     </div>
 
@@ -176,6 +183,7 @@
     <div class="feuille bloc">
       <h2 class="titre">Famille et proches</h2>
       {#if proches.length}
+        <Repliable titre="Proches" nombre={proches.length}>
         <ul class="liste">
           {#each f.noms_associes as n, i}
             {#if n.valeur}
@@ -189,6 +197,7 @@
             {/if}
           {/each}
         </ul>
+        </Repliable>
       {:else}<p class="discret">Aucun proche sur la fiche. Les liens de l'arbre (Racines) arrivent dans À traiter (Liens familiaux).</p>{/if}
     </div>
 

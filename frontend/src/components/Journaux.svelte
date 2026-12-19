@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // 2.29 : « Pour les journaux » — ce que Julien sait d'une personne (passions, manies, petites histoires),
   // lu et complété par Gazette pour les rumeurs loufoques de La Récidive. Reste dans carnet : jamais dans iCloud.
   // 2.33 : le texte libre devient la « Fiche complète » (pépites par rubriques, composant FicheJournaux).
@@ -32,11 +33,13 @@
   <!-- 2.31 : livre d'or de la maison (envoyé par Home Assistant) -->
   <h3 class="sous-titre">Livre d'or</h3>
   {#if j.livre_or?.length}
+    <Repliable titre="Mots du livre d'or" nombre={j.livre_or.length}>
     <ul class="livre">
       {#each j.livre_or as m (m.id)}
         <li><p class="mot">« {m.message} »</p><p class="discret petit">{dateLisible(m.le)}{m.chambre ? ` · ${m.chambre}` : ''}{m.nom ? ` · signé ${m.nom}` : ''}</p></li>
       {/each}
     </ul>
+    </Repliable>
   {:else}<p class="discret petit">Aucun mot : ceux qu'elle ou il laissera dans le livre d'or de la chambre arriveront ici.</p>{/if}
   {#if j.orphelins?.length}
     <details class="orphelins">
@@ -54,6 +57,7 @@
   <!-- 2.30 : numéros approuvés dans Gazette (lecture seule ici) -->
   <h3 class="sous-titre">Journaux parus</h3>
   {#if j.parus?.length}
+    <Repliable titre="Journaux parus" nombre={j.parus.length}>
     <ul class="parus">
       {#each j.parus as p (p.cle)}
         <li>
@@ -67,6 +71,7 @@
         </li>
       {/each}
     </ul>
+    </Repliable>
   {:else}<p class="discret petit">Aucun numéro encore : Gazette en ajoute un à chaque Récidive approuvée.</p>{/if}
 </div>
 

@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 3.25.0 — 19 décembre 2026 (listes repliables)
+Demande de Julien du 19/12/2026 : toute liste vit dans un bloc qu'on peut replier, pour moins faire défiler. Ouverte au départ jusqu'à 5 éléments, repliée au-delà ; aucune mémoire de l'état (toujours l'état de départ). Socle 0.15.0 (`Repliable.svelte`, copié dans `frontend/src/lib/components/` ; flèche en SVG et fusion de classes minimale à la place de lucide et de `cn`, absents de carnet ; jeton `--color-muted` ajouté dans `app.css`).
+Listes passées dans `Repliable` (écran › liste) :
+- À traiter › tuile Contact incomplet › « Ce qui manque » ; tuile Événements › « Personnes à rattacher » ; tuile Lieux à préciser › « Lieux à préciser » ; tuile Sans anniversaire › « Personnes sans anniversaire ».
+- Fiche › « À traiter pour cette fiche », « Informations qui manquent », « Manques déclarés normaux », « Fiches proposées » (Réunir) ; fiche, dossier › « Mots du livre d'or », « Numéros parus », « Séjours et soirées », « Proches ».
+- Connexion/Outils › « Mariages, couple par couple », « Écarts » (rapport de Vérifier), « Fiches différentes » (sauvegardes).
+- Groupes › « Membres » ; Réglages › « Écritures » (écrit par carnet tout seul), « Exceptions déclarées », « Entrées du journal ».
+Laissées telles quelles : navigation, grilles de tuiles, listes principales d'écran (Contacts, liste des groupes, Photos, points à traiter d'une tuile), listes de choix (cases, radios, `<select>`, propositions de photo), tableau des attentes, rubriques de pépites (déjà en accordéons), « Mots non rattachés » (déjà un `<details>`), petites listes inline.
+Tests : `test_3250_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic` (Groupes › Membres : 6 membres repliés, ouverts au clic, 5 membres ouverts ; PC et iPhone). **Jamais essayé sur la vraie installation** (affichage sur PC et iPhone réels).
+
 ## 3.24.2 — 18 décembre 2026 (adresse cliquable vers Google Maps)
 Demande de Julien du 18/12/2026.
 - Sur la fiche, chaque **adresse est un lien** qui ouvre **Google Maps sur cette adresse** (nouvel onglet ; sur iPhone, l'appli Google Maps si elle est installée). Même chose pour l'adresse de chaque fiche dans la tuile « Lieux à préciser ». Rien n'est envoyé à Google tant qu'on ne clique pas.
