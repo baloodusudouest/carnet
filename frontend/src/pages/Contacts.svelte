@@ -1,11 +1,11 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Liste des contacts. iPhone : en-tête fixé en haut (recherche, tri, groupes) et index fin des
   // lettres sur le bord droit, qu'on peut parcourir du pouce. PC : liste à gauche, fiche à droite.
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { etat, erreur, rafraichirContacts, choisirTri } from '../lib/etat.svelte.js'
   import Avatar from '../components/Avatar.svelte'
-  import Import from '../components/Import.svelte'
   import Jauge from '../components/Jauge.svelte'
   import Plateformes from '../components/Plateformes.svelte'
   import Fiche from './Fiche.svelte'
@@ -14,7 +14,6 @@
   let recherche = $state('')
   let groupe = $state(null)
   let manque = $state(etat.manque)   // filtre de manque (peut venir d'« À traiter »)
-  let importOuvert = $state(false)
   etat.manque = null
   let groupes = $state([])
   let menuGroupes = $state(false)
@@ -104,26 +103,26 @@
     <div class="entete" bind:this={entete} bind:clientHeight={hautEntete}>
       <div class="ligne-titre">
         <h1 class="titre">Contacts <span class="discret nombre">{filtres.length !== (etat.contacts?.length ?? 0) ? `${filtres.length} / ` : ''}{etat.contacts?.length ?? ''}</span></h1>
-        <button class="bouton importer" onclick={() => (importOuvert = true)}>Importer</button>
+        <Button variant="outline" class="co-importer importer" href="#/completer">À compléter</Button>
       </div>
       <input class="recherche" type="search" placeholder="Nom, société, numéro…" bind:value={recherche} aria-label="Chercher un contact" />
       <div class="outils">
         <div class="tri" role="group" aria-label="Trier par">
-          <button aria-pressed={etat.tri === 'prenom'} onclick={() => choisirTri('prenom')}>Prénom</button>
-          <button aria-pressed={etat.tri === 'nom'} onclick={() => choisirTri('nom')}>Nom</button>
+          <Button variant="ghost" class="h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={etat.tri === 'prenom'} onclick={() => choisirTri('prenom')}>Prénom</Button>
+          <Button variant="ghost" class="h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={etat.tri === 'nom'} onclick={() => choisirTri('nom')}>Nom</Button>
         </div>
         {#if groupes.length}
           <div class="menu">
-            <button class="pastille" aria-pressed={!!groupe} aria-expanded={menuGroupes} onclick={() => (menuGroupes = !menuGroupes)}>
+            <Button variant="ghost" class="co-pastille pastille h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={!!groupe} aria-expanded={menuGroupes} onclick={() => (menuGroupes = !menuGroupes)}>
               {groupe || 'Groupes'} <span aria-hidden="true">▾</span>
-            </button>
+            </Button>
             {#if menuGroupes}
               <div class="panneau-groupes feuille" role="menu">
-                <button role="menuitemradio" aria-checked={!groupe} onclick={() => { groupe = null; menuGroupes = false }}>
-                  Tous les contacts <span class="discret">{etat.contacts?.length}</span></button>
+                <Button variant="ghost" class="h-auto min-h-(--hauteur-bouton) whitespace-normal" role="menuitemradio" aria-checked={!groupe} onclick={() => { groupe = null; menuGroupes = false }}>
+                  Tous les contacts <span class="discret">{etat.contacts?.length}</span></Button>
                 {#each groupes as g}
-                  <button role="menuitemradio" aria-checked={groupe === g.nom} onclick={() => { groupe = g.nom; menuGroupes = false }}>
-                    {g.nom} <span class="discret">{g.nombre}</span></button>
+                  <Button variant="ghost" class="h-auto min-h-(--hauteur-bouton) whitespace-normal" role="menuitemradio" aria-checked={groupe === g.nom} onclick={() => { groupe = g.nom; menuGroupes = false }}>
+                    {g.nom} <span class="discret">{g.nombre}</span></Button>
                 {/each}
               </div>
             {/if}
@@ -133,8 +132,8 @@
       {#if etat.contacts?.length}
         <div class="manques" role="group" aria-label="Filtrer par complétude">
           {#each MANQUES.filter((m) => nombres[m.cle] || manque === m.cle) as m}
-            <button class="pastille" aria-pressed={manque === m.cle} onclick={() => (manque = manque === m.cle ? null : m.cle)}>
-              {m.libelle} <span class="discret">{nombres[m.cle]}</span></button>
+            <Button variant="ghost" class="co-pastille pastille h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={manque === m.cle} onclick={() => (manque = manque === m.cle ? null : m.cle)}>
+              {m.libelle} <span class="discret">{nombres[m.cle]}</span></Button>
           {/each}
         </div>
       {/if}
@@ -171,7 +170,7 @@
         {#if etat.large}
           <!-- PC : la tranche du carnet, une lettre par onglet -->
           <nav class="tranche" aria-label="Aller à la lettre">
-            {#each sections as [l]}<button onclick={() => sauter(l)}>{l}</button>{/each}
+            {#each sections as [l]}<Button variant="ghost" class="h-auto min-h-(--hauteur-bouton) whitespace-normal" onclick={() => sauter(l)}>{l}</Button>{/each}
           </nav>
         {:else}
           <!-- iPhone : index fin, à parcourir du pouce comme dans Contacts -->
@@ -179,7 +178,7 @@
                onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); parcourir(e) }}
                onpointermove={(e) => e.buttons && parcourir(e)}>
             {#each ALPHABET as l}
-              <button data-lettre={l} class:absente={!presentes.has(l)} onclick={() => sauter(l)} tabindex={presentes.has(l) ? 0 : -1}>{l}</button>
+              <Button variant="ghost" class={['h-auto min-h-(--hauteur-bouton) whitespace-normal', !presentes.has(l) && 'absente']} data-lettre={l} onclick={() => sauter(l)} tabindex={presentes.has(l) ? 0 : -1}>{l}</Button>
             {/each}
           </nav>
         {/if}
@@ -187,7 +186,6 @@
     {/if}
   </section>
 
-  <Import bind:ouvert={importOuvert} />
 
   {#if etat.large}
     <section class="volet-fiche">
@@ -202,7 +200,7 @@
 
 <style>
   .croix { color: var(--color-mine); font-weight: 400; }
-  .importer { min-height: 2.4rem; }
+  :global(.co-importer) { min-height: 2.4rem; }
   .contacts { max-width: 46rem; }
   .entete {
     position: sticky; z-index: 6; top: env(safe-area-inset-top); background: var(--color-cuir);
@@ -213,18 +211,18 @@
   .nombre { font-family: var(--font-sans); font-size: var(--text-courant); font-weight: 400; }
   .outils { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .tri { display: inline-flex; border: 1px solid var(--color-couture); border-radius: 9999px; padding: 2px; }
-  .tri button { min-height: 2.5rem; padding: 0 1rem; border-radius: 9999px; color: var(--color-mine); font-size: var(--text-secondaire); }
-  .tri button[aria-pressed='true'] { background: color-mix(in srgb, var(--color-onglet) 16%, transparent); color: var(--color-papier); }
+  .tri :global(button) { min-height: 2.5rem; padding: 0 1rem; border-radius: 9999px; color: var(--color-mine); font-size: var(--text-secondaire); }
+  .tri :global(button[aria-pressed='true']) { background: color-mix(in srgb, var(--color-onglet) 16%, transparent); color: var(--color-papier); }
   .menu { position: relative; }
   .panneau-groupes {
     position: absolute; right: 0; top: calc(100% + 0.35rem); z-index: 10; min-width: 15rem; max-height: 60dvh; overflow-y: auto;
     display: grid; padding: 0.25rem; box-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
   }
-  .panneau-groupes button {
+  .panneau-groupes :global(button) {
     display: flex; justify-content: space-between; gap: 1rem; text-align: left; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 6px;
   }
-  .panneau-groupes button[aria-checked='true'] { color: var(--color-onglet); }
-  .panneau-groupes button:hover { background: var(--color-cuir); }
+  .panneau-groupes :global(button[aria-checked='true']) { color: var(--color-onglet); }
+  .panneau-groupes :global(button:hover) { background: var(--color-cuir); }
   .carnet { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; }
   .lettre {
     position: sticky; z-index: 1; top: calc(env(safe-area-inset-top) + var(--haut-entete)); background: var(--color-cuir);
@@ -236,7 +234,7 @@
   .ligne[aria-current] { box-shadow: inset 3px 0 0 var(--color-onglet); }
   .texte { display: grid; min-width: 0; flex: 1; }
   .manques { display: flex; gap: 0.25rem; overflow-x: auto; scrollbar-width: none; margin-right: -0.25rem; }
-  .manques .pastille { flex: none; min-height: 2.25rem; font-size: var(--text-secondaire); }
+  .manques :global(.co-pastille) { flex: none; min-height: 2.25rem; font-size: var(--text-secondaire); }
   .ligne :global(.plateformes) { flex: none; max-width: 5.5rem; justify-content: flex-end; }
   .nom { font-family: var(--font-livre); font-size: var(--text-intertitre); display: flex; align-items: center; gap: 0.5rem; }
   .detail { font-size: var(--text-secondaire); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -249,11 +247,11 @@
     bottom: calc(4.25rem + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center;
     touch-action: none; padding: 0 2px;
   }
-  .index button {
+  .index :global(button) {
     flex: 1 1 0; min-height: 0; max-height: 1.35rem; width: 1.4rem; font-size: var(--text-mini); font-weight: 600; color: var(--color-onglet);
     display: grid; place-items: center;
   }
-  .index button.absente { color: var(--color-tranche); }
+  .index :global(button.absente) { color: var(--color-tranche); }
   .liste { padding-right: 1rem; }
 
   /* PC : deux volets, la liste défile seule */
@@ -265,10 +263,10 @@
   .large .lettre { top: 0; scroll-margin-top: 0; }
   .large .volet-fiche { min-width: 0; }
   .tranche { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
-  .tranche button {
+  .tranche :global(button) {
     width: 2rem; min-height: 1.6rem; font-family: var(--font-livre); font-weight: 600; font-size: var(--text-secondaire);
     color: var(--color-sur-onglet); background: var(--color-onglet); border-radius: 0 6px 6px 0; margin-bottom: 2px;
     box-shadow: inset 3px 0 0 rgb(0 0 0 / 0.18);
   }
-  .tranche button:nth-child(even) { background: color-mix(in srgb, var(--color-onglet) 86%, var(--color-cuir)); }
+  .tranche :global(button:nth-child(even)) { background: color-mix(in srgb, var(--color-onglet) 86%, var(--color-cuir)); }
 </style>

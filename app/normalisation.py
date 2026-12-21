@@ -1,7 +1,6 @@
 """Mise en forme et clés de comparaison des valeurs d'une fiche."""
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from datetime import date
@@ -367,48 +366,6 @@ def note(texte: str) -> str:
     return t if any(c.isalnum() for c in t) else ""
 
 
-# Règles « émoji → groupe » lues dans les réglages (écran Réglages, 2.26), jamais dans le code
-EMOJI_GROUPES: dict[str, str] = {}
-
-
-def configurer_emojis(texte: str) -> None:
-    """« 🍕:Amis;🔧:Artisans et services » → {"🍕": "Amis", "🔧": "Artisans et services"}."""
-    EMOJI_GROUPES.clear()
-    for regle in (texte or "").split(";"):
-        emoji, _, groupe = regle.partition(":")
-        if emoji.strip() and groupe.strip():
-            EMOJI_GROUPES[emoji.strip()] = groupe.strip()
-
-
-CHAMPS_LISIBLES = {"prenom": "prénom", "nom": "nom", "surnom": "surnom", "societe": "société",
-                   "fonction": "fonction", "notes": "notes", "telephones": "téléphones",
-                   "courriels": "courriels", "adresses": "adresses", "sites": "sites",
-                   "noms_associes": "noms associés"}
-
-
-def emojis_sans_groupe(fiche: dict) -> list[dict]:
-    """Émojis configurés présents dans la fiche alors qu'elle n'est pas dans le groupe associé."""
-    manques = []
-    for emoji, groupe in EMOJI_GROUPES.items():
-        if groupe in fiche.get("groupes", []):
-            continue
-        champs = [CHAMPS_LISIBLES.get(k, k) for k, v in fiche.items()
-                  if k != "groupes" and emoji in json.dumps(v, ensure_ascii=False)]
-        if champs:
-            manques.append({"emoji": emoji, "groupe": groupe, "champs": champs})
-    return manques
-
-
-def groupes_par_emoji(fiche: dict) -> dict:
-    """Ajoute le groupe associé quand un émoji configuré apparaît n'importe où dans la fiche."""
-    if EMOJI_GROUPES:
-        texte = json.dumps({k: v for k, v in fiche.items() if k != "groupes"}, ensure_ascii=False)
-        for emoji, groupe in EMOJI_GROUPES.items():
-            if emoji in texte and groupe not in fiche.setdefault("groupes", []):
-                fiche["groupes"].append(groupe)
-    return fiche
-
-
 def nettoyer(fiche: dict) -> dict:
     """Appliqué aussi aux fiches déjà importées, à la lecture : notes et liens parasites."""
     fiche["notes"] = note(fiche.get("notes"))
@@ -422,7 +379,6 @@ def nettoyer(fiche: dict) -> dict:
             sites.append(s)
     fiche["courriels"], fiche["sites"] = courriels, sites
     fiche["telephones"] = [type_telephone_propose(t) for t in fiche.get("telephones", [])]
-    groupes_par_emoji(fiche)
     return fiche
 
 
@@ -551,7 +507,6 @@ def normaliser_fiche(fiche: dict, region: str = "FR") -> dict:
     f["adresses"] = [a for a in (adresse(x.get("rue", ""), x.get("cp", ""), x.get("ville", ""),
                                          x.get("region", ""), x.get("pays", ""),
                                          x.get("type") or "domicile") for x in f["adresses"]) if a]
-    groupes_par_emoji(f)
     f["groupes"] = sorted(set(g for g in f["groupes"] if isinstance(g, str) and g.strip()))
     regle_proches(f)
     return dedoublonner(f)

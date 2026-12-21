@@ -27,7 +27,9 @@ def environnement(monkeypatch):
 
 
 def journal(c) -> list[str]:
-    return [j["message"] for j in c.base.journal("reglages", limite=100)]
+    """Les lignes de réglages : ancienne table, ou Journal commun quand carnet est monté (3.26.0)."""
+    from tests.journal_aide import messages
+    return messages(c, "reglages", 100)
 
 
 def test_reprise_des_anciennes_variables_une_seule_fois(tmp_path, monkeypatch):
@@ -37,21 +39,19 @@ def test_reprise_des_anciennes_variables_une_seule_fois(tmp_path, monkeypatch):
     monkeypatch.setenv("CARNET_SYNOLOGY_VERIFIER_TLS", "non")
     c = Carnet(_config(tmp_path))
     r = reglages.tout(c)
-    assert r["veille_heure"] == "04:15" and r["emoji_groupes"] == "🍕:Amis"
+    assert r["veille_heure"] == "04:15" and "emoji_groupes" not in r     # 3.26.0 : réglage retiré, variable ignorée
     assert r["synology_carnet"] == "Contacts du NAS" and r["synology_verifier_tls"] is False
     assert c.cfg.veille_heure == "04:15" and c.cfg.synology_verifier_tls is False and c.cfg.nuit_active
     assert c.synology().nom_carnet == "Contacts du NAS"
-    from app import normalisation
-    assert normalisation.EMOJI_GROUPES == {"🍕": "Amis"}
     lignes = journal(c)
-    assert len(lignes) == 4 and all("repris de la variable" in l for l in lignes)
+    assert len(lignes) == 3 and all("repris de la variable" in l for l in lignes)
     assert json.loads((tmp_path / "state" / "reglages.json").read_text())["veille_heure"] == "04:15"
     # Second démarrage : les variables (même changées) ne sont plus lues
     monkeypatch.setenv("CARNET_VEILLE_HEURE", "05:00")
     monkeypatch.setenv("CARNET_SYNOLOGY_VERIFIER_TLS", "oui")
     c2 = Carnet(_config(tmp_path))
     assert c2.cfg.veille_heure == "04:15" and c2.cfg.synology_verifier_tls is False
-    assert len(journal(c2)) == 4                                        # aucune nouvelle reprise
+    assert len(journal(c2)) == 3                                        # aucune nouvelle reprise
 
 
 def test_defauts_sans_variable_et_reprise_impossible(tmp_path, monkeypatch):
@@ -62,7 +62,7 @@ def test_defauts_sans_variable_et_reprise_impossible(tmp_path, monkeypatch):
     assert r["veille_heure"] == "03:00" and r["synology_verifier_tls"] is True
     assert r["synology_carnet"] == "My Contacts|Mes contacts"
     assert not journal(c)
-    assert set(r) == {"ma_fiche", "emoji_groupes", "veille_heure", "synology_carnet", "synology_verifier_tls",
+    assert set(r) == {"ma_fiche", "veille_heure", "synology_carnet", "synology_verifier_tls",
                       "auto_fetes", "auto_famille", "nuit_immich", "nuit_synology", "nuit_kit", "nuit_contacts"}
     monkeypatch.setenv("CARNET_VEILLE_HEURE", "25:00")                  # heure impossible : défaut, et c'est dit
     c = Carnet(_config(tmp_path / "b"))
@@ -93,18 +93,17 @@ def test_api_reglages_changer_et_mauvais_types(tmp_path):
         assert d["reglages"]["veille_heure"] == "03:00" and d["lecture_seule"] is False
         c.reveil.clear()
         r = client.put("/api/reglages", json={"veille_heure": "04:30", "synology_verifier_tls": False,
-                                              "emoji_groupes": "🔧:Artisans et services;🍕:Amis", "nuit_kit": False})
+                                              "emoji_groupes": "🔧:Artisans et services;🍕:Amis", "nuit_kit": False})   # ancien : ignoré
         assert r.status_code == 200, r.text
         assert r.json()["reglages"]["veille_heure"] == "04:30" and r.json()["reglages"]["nuit_kit"] is False
         assert c.cfg.veille_heure == "04:30" and c.cfg.synology_verifier_tls is False
         assert c.reveil.is_set()                                         # la nuit recalcule son heure
-        assert any("veille_heure" in l for l in journal(c))
+        assert any("Heure de la nuit" in l for l in journal(c))
         assert c.base.lire("nuit_kit") is False
         # mauvais types et valeurs : 400, message clair, rien n'est changé
         for corps, mot in (({"synology_verifier_tls": "peut-être"}, "oui ou non"),
                            ({"veille_heure": 4}, "texte attendu"),
                            ({"veille_heure": "27:99"}, "HH:MM"),
-                           ({"emoji_groupes": "🍕Amis"}, "émoji:groupe"),
                            ({"nuit_immich": "oui"}, "oui ou non"),
                            ({"inconnu": 1}, "inconnu"),
                            ({"veille_heure": "05:00", "synology_carnet": ["liste"]}, "texte attendu")):
@@ -166,7 +165,8 @@ def test_externe_sauvegarde(tmp_path, monkeypatch):
         assert set(reglages.EXCLUS) >= {"synology_url", "lecture_seule"}
         sante = client.get("/health").json()      # 2.32 : + version_socle, taches, copie_base (socle 0.9.0)
         assert {k: sante[k] for k in ("ok", "version")} == {"ok": True, "version": main.__version__}
-        assert set(sante) == {"ok", "version", "capacites", "version_socle", "taches", "copie_base"}   # 3.13 : + capacites
+        assert set(sante) == {"ok", "version", "capacites", "version_socle", "taches", "copie_base",
+                         "fichiers_communs"}   # 3.13 : + capacites ; 3.26.0 : + fichiers_communs (socle 0.17.0)
 
 
 def faux_anneau(sauvegardes: dict, appels: list | None = None):

@@ -21,7 +21,7 @@ TITRES = {
     "iphone_modifiee": "Modifiée sur l'iPhone", "iphone_nouvelle": "Nouvelle sur l'iPhone",
     "iphone_supprimee": "Supprimée sur l'iPhone", "conflit": "Conflit d'écriture", "import": "Fiche importée",
     "linkedin": "Changement LinkedIn", "doublon": "Doublon possible", "forme": "Mise en forme",
-    "emoji": "Groupe par émoji", "liaison": "Liaison à confirmer", "date": "Date de naissance à trancher",
+    "liaison": "Liaison à confirmer", "date": "Date de naissance à trancher",
     "nom": "Nom à reporter", "relations": "Liens familiaux", "reseau": "Réseau à rattacher",
     "mariage": "Date de mariage manquante", "societe": "Société écrite de plusieurs façons",
     "portables": "Plusieurs portables : lequel est travail, lequel mobile ?",
@@ -45,7 +45,7 @@ TUILES = [
     ("arbre", "Racines non synchronisé", {"relations", "mariage"}),
     ("doublons", "Doublons", {"doublon", "arbre_partage"}),
     ("societes", "Sociétés", {"societe"}),
-    ("forme", "Mise en forme", {"forme", "emoji", "portables"}),
+    ("forme", "Mise en forme", {"forme", "portables"}),
     ("liens", "Liens à corriger", {"lien_genre"}),             # 2.22
     ("genre", "Genre à préciser", {"genre"}),                  # 2.22.3 : toutes les personnes sans genre, hors compteur
     ("reseaux", "Réseaux", {"reseau"}),
@@ -128,8 +128,6 @@ def calcules(c) -> list[dict]:
         ecarts = F.ecarts_de_forme(textes.get(uid, ""), f)
         if ecarts:
             point("forme", uid, f"{uid}|{empreinte(ecarts)}", {"ecarts": ecarts})
-        for m in normalisation.emojis_sans_groupe(f):
-            point("emoji", uid, f"{uid}|{m['groupe']}", m)
         # 2.18 : plusieurs portables sans « travail » ET « mobile » parmi eux : lequel est le pro, lequel le perso ?
         # 2.24 : une Apple Watch, un fax ou un pager ne sont pas « l'autre portable » de la personne
         portables = [t for t in f.get("telephones") or [] if t.get("valide") and

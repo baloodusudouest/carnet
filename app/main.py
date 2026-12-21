@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import hmac
 import json
 import logging
 import os
+import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,7 +20,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from .base import connecter
 from .temps import maintenant
 from . import maison
-from . import (__version__, actions, attentes, completude, connexion, famille, galerie, groupes as groupes_, icloud, liaisons, linkedin, nuit, photos, reseaux, sorties,
+from . import journal as j_commun
+from . import (__version__, actions, historique, attentes, completude, connexion, famille, galerie, groupes as groupes_, icloud, liaisons, linkedin, nuit, photos, reseaux, sorties,
                telegram, traiter, vcard)
 from .auth import COMMUN, DUREE, Sessions, en_https
 from .carddav import ErreurICloud
@@ -30,7 +33,6 @@ from . import alimentation, coffre, evenements, journaux, personnes, rangement
 from . import reglages as reglages_
 from .liens import ErreurLien
 from .modele import groupes_tous, nom_affiche
-from .normalisation import cle_texte
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("carnet")
@@ -113,10 +115,41 @@ async def cycle(app: FastAPI):
     c = carnet()
     declarer_taches(c)
     ETAT["sessions"] = Sessions("carnet", c.cfg.password, c.base.lire("session_generation", 0))   # 3.6.2 : auth.py du socle
+    # 3.26.0 : le Journal commun (journal.db) s'ouvre AVANT tout ce qui y écrit. Base illisible : carnet démarre quand même
+    # (journal absent, routes en 503, anciennes tables gardées, aucun geste refusé).
+    ETAT["journal"] = app.state.journal = None
+    try:
+        j = historique.JournalCarnet(c.cfg.state / "journal.db")
+        historique.installer(c, j)
+        ETAT["journal"] = app.state.journal = j
+    except (OSError, sqlite3.Error) as exc:
+        log.warning("journal indisponible (%s)", maison.message_erreur(exc))
+    reprise = None
+    if ETAT["journal"] is not None:
+        if ETAT.get("reprise_synchrone"):
+            historique.reprendre(c, ETAT["journal"])                 # tests : tout est repris avant la première requête
+        else:
+            reprise = asyncio.create_task(historique.reprendre_en_fond(c, ETAT["journal"]))   # le démarrage n'attend pas
+    # 3.26.0 : le dossier de données s'essaie d'abord (au démarrage puis toutes les heures) ; un refus fait échouer le tour
+    # de la tâche, jamais le démarrage
+    maison.TACHES.declarer(TACHE_DONNEES, PERIODE_DONNEES_S)
+    try:
+        with maison.TACHES.tour(TACHE_DONNEES):
+            verifier_donnees()
+    except OSError:
+        pass                              # déjà dit : ETAT["donnees_ecriture"] vaut False, la tâche est en erreur
+    taches_fond = [asyncio.create_task(surveiller_donnees())]
+    if reprise:
+        taches_fond.append(reprise)
+    if ETAT["journal"] is not None:
+        taches_fond.append(asyncio.create_task(ETAT["journal"].planifier_purge()))
     copie = lancer_copie(c)
     try:
         yield
     finally:
+        for tache in taches_fond:
+            tache.cancel()
+        historique.retirer(c)
         if copie is not None:            # arrêt propre de la boucle de copie
             copie.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -148,6 +181,12 @@ async def garde(request: Request, appel):
         # 2.26 : le jeton commun MAISON_JETON seul (les anciens jetons par paire ne sont plus lus) ; vide : fermé
         return maison.jeton_valide(maison.jeton_propose(request.headers), maison.jetons())
 
+    if chemin.startswith("/api/") and chemin != "/api/connexion" and request.method not in ("GET", "HEAD", "OPTIONS"):
+        # 3.26.0 : toute écriture venue d'un autre site est refusée, quelle que soit la route (session par cookie)
+        try:
+            _origine_permise(request)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     if chemin.startswith("/ha/"):
         if not _jeton_ha(request):
             return JSONResponse({"detail": "Jeton Home Assistant manquant ou invalide."}, status_code=401)
@@ -188,10 +227,33 @@ async def garde(request: Request, appel):
                                              or (chemin == "/api/connexion" and request.method == "POST")):
         if not ETAT["sessions"].connecte(request.cookies):
             return JSONResponse({"detail": "Connexion nécessaire."}, status_code=401)
-    reponse = await appel(request)
+    # 3.26.0 : d'où vient le geste, pour le Journal : l'écran (/api/…), ou une autre appli (/ha, /racines, /externe…)
+    jeton_origine = historique.ORIGINE.set(
+        "externe" if chemin.startswith(("/ha/", "/racines/", "/sillage/", "/gazette/", "/registre/", "/bastide/", "/douze-points/",
+                                        "/evenements/", "/compteurs/", "/externe/")) else "ecran")
+    try:
+        reponse = await appel(request)
+    finally:
+        historique.ORIGINE.reset(jeton_origine)
     if chemin.startswith(("/api/", "/ha/", "/sillage/", "/gazette/", "/douze-points/", "/bastide/", "/racines/", "/externe/", "/evenements/", "/compteurs/")):
         reponse.headers["Cache-Control"] = "no-store"
     return reponse
+
+
+def _origine_permise(request: Request) -> None:
+    """Origin / Sec-Fetch-Site ne doivent pas montrer un autre site (appliqué par la garde à toute écriture sous /api/,
+    sauf /api/connexion). Sec-Fetch-Site est posé par le navigateur lui-même : fiable même derrière Tailscale Serve ou un
+    relais qui réécrit Host. Sans lui (vieux navigateur, programme), on compare Origin et Host."""
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        if site not in ("same-origin", "none"):
+            raise HTTPException(403, "Demande venue d'un autre site : refusée.")
+        return
+    origine = request.headers.get("origin")
+    if origine:
+        hote = origine.split("://", 1)[-1].split("/", 1)[0]
+        if hote != request.headers.get("host"):
+            raise HTTPException(403, "Demande venue d'un autre site : refusée.")
 
 
 @app.exception_handler(ErreurCarnet)
@@ -244,11 +306,19 @@ def _fond(nom: str, travail, *args) -> dict:
         except Exception as exc:  # noqa: BLE001
             log.warning("%s : %s", nom, exc)
             c.tache = {"nom": nom, "etat": "erreur", "message": str(exc)}
-    threading.Thread(target=lancer, daemon=True).start()
+    contexte = contextvars.copy_context()      # 3.26.0 : le fil garde l'origine du geste (Journal commun)
+    threading.Thread(target=contexte.run, args=(lancer,), daemon=True).start()
     return {"lance": True}
 
 
 # ================================================================ public
+
+# ================================================================ Journal commun (3.26.0)
+# Routes du socle : GET /api/journal, POST /api/journal/{id}/annuler… AVANT toute route à « {…:path} » (le socle les prendrait
+# pour la route qui sert l'interface), donc avant « /api/a-traiter/{ident:path} ».
+j_commun.monter(app, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies),
+                lambda quoi="": carnet().exiger_ecriture(quoi or "carnet"))
+
 
 @app.get("/health")
 def sante(request: Request):
@@ -307,7 +377,7 @@ def accueil():
     return {"version": __version__, "a_traiter": traiter.compte(c), "tache": c.tache,
             "contacts": len(c.fiches()), "reference": bool(c.base.lire("reference")),
             "icloud": bool(c.cfg.icloud_user), "nuit": c.base.lire("nuit"), "lecture": c.base.lire("derniere_lecture"),
-            "lecture_seule": c.cfg.lecture_seule}
+            "lecture_seule": c.cfg.lecture_seule, "donnees_ecriture": bool(ETAT.get("donnees_ecriture", True))}
 
 
 @app.get("/api/a-traiter")
@@ -771,7 +841,7 @@ def _bilan_lot(r: dict, quoi: str) -> dict:
 @app.get("/api/connexion")
 def connexion_etat():
     c = carnet()
-    return {"services": connexion.etat(c, sante(c), reseaux.bilan(c)), "lecture_seule": c.cfg.lecture_seule,
+    return {"services": connexion.etat(c, sante_services(c), reseaux.bilan(c)), "lecture_seule": c.cfg.lecture_seule,
             "nuit": c.cfg.veille_heure if c.cfg.nuit_active else None}
 
 
@@ -823,6 +893,7 @@ SERVICES.ajouter(
     ecrit="carnet n'y écrit que ce que tu as validé — plus les fêtes, si tu le veux.",
     regle=lambda: bool(carnet().cfg.icloud_user), reglage="CARNET_ICLOUD_USER et CARNET_ICLOUD_PASSWORD",
     essai=lambda: connexion.essai_carddav(carnet().icloud()), geste=SYNCHRONISER,
+    reglages_lien=[("auto_fetes", "Chaque nuit : écrire les fêtes sur les fiches")],
 ).ajouter(
     "immich", "Immich",
     lit="Le nom, la date de naissance et la photo de chaque fiche reliée à une personne d'Immich.",
@@ -830,15 +901,22 @@ SERVICES.ajouter(
           "portraits manquants.",
     regle=lambda: bool(carnet().cfg.immich_cle), reglage="CARNET_IMMICH_CLE",
     essai=lambda: connexion.essai_immich(carnet()), geste=SYNCHRONISER,
+    reglages_lien=[("nuit_immich", "Chaque nuit : relier les personnes sûres et compléter naissances et portraits")],
 ).ajouter(
-    "arbre", "Arbre (Racines)",
-    lit="L'arbre dans Gramps Web (compte « carnet », en lecture) : le nom, la naissance, le mariage, le décès et les "
-        "liens familiaux de chaque fiche reliée à l'arbre.",
-    ecrit="Rien dans l'arbre : Racines est seul à l'écrire. Synchroniser écrit dans iCloud les mariages et décès de "
-          "l'arbre absents des fiches.",
-    regle=lambda: bool(carnet().cfg.arbre_utilisateur),
-    reglage="CARNET_GRAMPS_PASSWORD (et CARNET_GRAMPS_URL, CARNET_GRAMPS_UTILISATEUR s'ils diffèrent des valeurs par défaut)",
+    # 3.26.0 : « Arbre (Racines) » et « Racines » ne font plus qu'une fiche (décision du 21/12/2026) : l'appli Racines
+    # vient lire carnet, et carnet lit l'arbre de Racines (Gramps Web) pour écrire dans iCloud.
+    "racines", "Racines", genre="maison", cible="racines",
+    lit="L'arbre dans Gramps Web (compte « carnet », en lecture) : le nom, la naissance, le mariage, le décès et les liens "
+        "familiaux de chaque fiche reliée à l'arbre. Et Racines vient lire les contacts qui ont un prénom (nom, date de "
+        "naissance, décès écrit sur la carte ou coché à la main, liens vers l'arbre et Immich, proche), pour son « À traiter » ; "
+        "ni téléphone, ni adresse (/racines/…, jeton dédié RACINES_CARNET_JETON).",
+    ecrit="Rien dans l'arbre : Racines est seul à l'écrire. Synchroniser écrit dans iCloud les mariages et décès de l'arbre "
+          "absents des fiches. Racines relie un contact à une fiche de l'arbre, et écrit dans iCloud la date tranchée à la main.",
+    regle=lambda: bool(carnet().cfg.arbre_utilisateur or carnet().cfg.racines_jeton),
+    reglage="CARNET_GRAMPS_PASSWORD (et CARNET_GRAMPS_URL, CARNET_GRAMPS_UTILISATEUR s'ils diffèrent des valeurs par défaut) "
+            "et RACINES_CARNET_JETON",
     essai=lambda: connexion.essai_arbre(carnet()), geste=SYNCHRONISER,
+    reglages_lien=[("auto_famille", "Chaque nuit : écrire dans iCloud les mariages et décès de l'arbre")],
 ).ajouter(
     "synology-contacts", "Synology Contacts",
     lit="Les cartes déjà copiées, pour les comparer à iCloud (Vérifier, sans rien écrire).",
@@ -846,6 +924,9 @@ SERVICES.ajouter(
     regle=lambda: bool(carnet().cfg.synology_url), reglage="CARNET_SYNOLOGY_URL",
     essai=lambda: connexion.essai_carddav(carnet().synology()), geste={"id": "copier", "nom": "Copier maintenant"},
     derniere_ecriture=lambda: _derniere("synology", sans_erreur=True),
+    reglages_lien=[("nuit_synology", "Chaque nuit : copier vers Synology Contacts"),
+                   ("synology_carnet", "Carnet d'adresses Synology (« nom1|nom2 »)"),
+                   ("synology_verifier_tls", "Vérifier le certificat de Synology")],
 ).ajouter(
     "home-assistant", "Home Assistant",
     lit="Home Assistant vient lire carnet : contacts, anniversaires et mariages (/ha/anniversaires), "
@@ -860,6 +941,7 @@ SERVICES.ajouter(
     reglage="CARNET_KIT_CONFIG (volume ${KIT_DATA_DIR}/config)",
     essai=lambda: connexion.essai_kit(carnet()), geste={"id": "envoyer", "nom": "Envoyer au kit"},
     derniere_ecriture=lambda: _derniere("dernier_envoi_kit"),
+    reglages_lien=[("nuit_kit", "Chaque nuit : envoyer les contacts d'urgence")],
 ).ajouter(
     "millesime", "Millésime", genre="maison", cible="millesime",
     lit="Millésime date les scans de photos papier d'Immich par l'âge des visages. carnet vient lire son état "
@@ -876,19 +958,13 @@ SERVICES.ajouter(
     ecrit="carnet n'y écrit rien.",
     regle=lambda: bool(carnet().cfg.bastide_jeton), reglage="BASTIDE_CARNET_JETON",
 ).ajouter(
-    "racines", "Racines", genre="maison", cible="racines",
-    lit="Racines vient lire les contacts qui ont un prénom (nom, date de naissance, décès écrit sur la carte ou coché "
-        "à la main, liens vers l'arbre et Immich, proche), pour son « À traiter » ; ni téléphone, ni adresse "
-        "(/racines/…, jeton dédié RACINES_CARNET_JETON).",
-    ecrit="Racines relie un contact à une fiche de l'arbre, et écrit dans iCloud la date tranchée par Julien.",
-    regle=lambda: bool(carnet().cfg.racines_jeton), reglage="RACINES_CARNET_JETON",
-).ajouter(
     "coffre-contacts", "Coffre Contacts",
     lit="Les notes déjà là : leur en-tête et ce que tu y as écrit hors du bloc de carnet, gardé tel quel.",
     ecrit="Écrire les notes du coffre Contacts (Nexlore).",
     regle=lambda: bool(carnet().cfg.contacts), reglage="CARNET_CONTACTS (volume /contacts)",
     essai=lambda: connexion.essai_coffre(carnet()), geste=SYNCHRONISER,
     derniere_ecriture=lambda: _derniere("coffre_contacts"),
+    reglages_lien=[("nuit_contacts", "Chaque nuit : écrire les notes du coffre Contacts")],
 )
 SERVICES.ajouter(
     "registre", "Registre", genre="maison", cible="registre",
@@ -911,19 +987,87 @@ SERVICES.ajouter(
     essai=lambda: connexion.essai_lieux(carnet()), geste={"id": "calculer", "nom": "Calculer les lieux"},
     derniere_ecriture=lambda: _derniere("lieux"),
 )
+
+
+def _bilan_reseau(cle: str) -> dict:
+    try:
+        return reseaux.bilan(carnet()).get(cle) or {}
+    except Exception:  # noqa: BLE001 — la fiche se tait plutôt que de casser la liste
+        return {}
+
+
+def _contenu_reseau(cle: str, mot: str):
+    def contenu():
+        b = _bilan_reseau(cle)
+        if not b.get("importe_le") and not b.get("lues"):
+            return None
+        return f"{b.get('lues', 0)} {mot} lu(e)s, {b.get('liees', 0)} reliée(s) à une fiche"
+    return contenu
+
+
+def _importe_reseau(cle: str):
+    def importe():
+        d = _bilan_reseau(cle).get("importe_le")
+        return d if isinstance(d, str) and d else None
+    return importe
+
+
+# 3.26.0 : les réseaux ont leur fiche (un fichier importé = une source ; Telegram se connecte, il n'importe pas de fichier).
+SERVICES.ajouter(
+    "linkedin", "LinkedIn", genre="source",
+    lit="Le fichier « Connections.csv » de LinkedIn (ou, si l'accès est réglé, l'API) : nom, société et adresse du profil de "
+        "chaque relation, pour proposer le rattachement à une fiche et l'ajout du profil.",
+    ecrit="Rien : un rattachement accepté dans À traiter écrit le profil sur la fiche, dans iCloud.",
+    contenu=_contenu_reseau("linkedin", "relation"), importe_le=_importe_reseau("linkedin"),
+).ajouter(
+    "telegram", "Telegram",
+    lit="Les contacts de ton compte Telegram, lus une fois le temps de l'import (numéro, code reçu dans Telegram, et le mot de "
+        "passe si la double vérification est active) ; la session est fermée et effacée aussitôt.",
+    ecrit="Rien : un rattachement accepté dans À traiter écrit le profil sur la fiche, dans iCloud.",
+    regle=lambda: bool(carnet().cfg.telegram_api_id and carnet().cfg.telegram_api_hash) or "telegram" in carnet().transports,
+    reglage="CARNET_TELEGRAM_API_ID et CARNET_TELEGRAM_API_HASH",
+).ajouter(
+    "facebook", "Facebook", genre="source",
+    lit="L'archive « Amis » téléchargée depuis Facebook (format JSON, .zip tel quel) : noms et adresses de profil, pour proposer "
+        "le rattachement à une fiche. L'archive n'est pas gardée.",
+    ecrit="Rien : un rattachement accepté dans À traiter écrit le profil sur la fiche, dans iCloud.",
+    contenu=_contenu_reseau("facebook", "personne"), importe_le=_importe_reseau("facebook"),
+).ajouter(
+    "instagram", "Instagram", genre="source",
+    lit="L'archive « Abonnés et abonnements » téléchargée depuis Instagram (format JSON) : pseudos et adresses de profil, pour "
+        "proposer le rattachement à une fiche. L'archive n'est pas gardée.",
+    ecrit="Rien : un rattachement accepté dans À traiter écrit le profil sur la fiche, dans iCloud.",
+    contenu=_contenu_reseau("instagram", "personne"), importe_le=_importe_reseau("instagram"),
+)
 # Fiche commune ↔ clé de l'écran de travail (routes /api/connexion/{clé}/…)
-FICHE_DE_CLE = {"icloud": "icloud", "immich": "immich", "arbre": "arbre", "synology": "synology-contacts",
+FICHE_DE_CLE = {"icloud": "icloud", "immich": "immich", "arbre": "racines", "synology": "synology-contacts",
                 "kit": "kit-urgence", "contacts": "coffre-contacts", "lieux": "nominatim"}
 # Monté APRÈS la garde : le dernier middleware ajouté passe en premier (la garde ne voit pas ces deux routes).
 maison.monter_services(app, SERVICES, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies))
+
+
+@app.middleware("http")
+async def _meme_origine_des_fiches(request: Request, appel):
+    """3.26.0 : « Vérifier » d'une fiche (POST /api/maison/services/{id}/verifier) est une écriture comme les autres : le
+    contrôle de même origine de la garde passe AVANT la route du socle (ajouté après `monter_services`, donc plus extérieur).
+    L'Anneau appelle depuis son serveur : aucun en-tête de navigateur, donc rien à refuser."""
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith(maison.CHEMIN_SERVICES + "/"):
+        try:
+            _origine_permise(request)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return await appel(request)
 
 
 def _tuiles_a_traiter() -> list[dict]:
     """3.21 (contrat 4) : une entrée par tuile de l'écran « À traiter » qui attend une décision de Julien, avec le
     MÊME calcul que /api/a-traiter-tuiles (traiter.tuiles). Les tuiles d'information (HORS_COMPTEUR : contact
     incomplet, sans anniversaire, genre) ne sont pas publiées. id = clé de la tuile, « _ » devenu « - » (id du DOM)."""
-    return [{"id": t["cle"].replace("_", "-"), "nom": t["nom"], "nombre": t["nombre"]}
-            for t in traiter.tuiles(carnet()) if t["compte"]]
+    tuiles = [{"id": t["cle"].replace("_", "-"), "nom": t["nom"], "nombre": t["nombre"]}
+              for t in traiter.tuiles(carnet()) if t["compte"]]
+    if not ETAT.get("donnees_ecriture", True):      # 3.26.0 : le dossier de données refuse l'écriture
+        tuiles.append({"id": ID_TUILE_DONNEES, "nom": "Dossier de données", "nombre": 1})
+    return tuiles
 
 
 # Après la garde et monter_services, même session_ok ; l'écran est #/a-traiter.
@@ -1115,7 +1259,7 @@ def decede(uid: str, corps: dict = Body(...)):
 @app.get("/api/automatique")
 def automatique():
     c = carnet()
-    return {**famille.apercu(c), "journal": famille.journal(c), "lecture_seule": c.cfg.lecture_seule}
+    return {**famille.apercu(c), "lecture_seule": c.cfg.lecture_seule}
 
 
 @app.post("/api/automatique/verifier")
@@ -1135,11 +1279,6 @@ def automatique_regler(quoi: str, corps: dict = Body(...)):
     return famille.regler(carnet(), quoi, bool(corps.get("actif")))
 
 
-@app.post("/api/automatique/defaire/{ident}")
-def automatique_defaire(ident: int):
-    return famille.defaire(carnet(), ident)
-
-
 # ---------------------------------------------------------------- réglages d'usage, sauvegarde, restauration (2.26)
 
 LIRE_ANNEAU = None      # tests et démonstration : faux Anneau (fonction (adresse, jeton) → dict) ; None : HTTP
@@ -1148,7 +1287,8 @@ LIRE_ANNEAU = None      # tests et démonstration : faux Anneau (fonction (adres
 @app.get("/api/reglages")
 def reglages_lire():
     c = carnet()
-    return {"reglages": reglages_.tout(c), "lecture_seule": c.cfg.lecture_seule,
+    return {"reglages": reglages_.tout(c), "champs": reglages_.CHAMPS, "noms": reglages_.LIBELLES,
+            "lecture_seule": c.cfg.lecture_seule,
             "origine_lecture_seule": maison.origine_lecture_seule("CARNET_LECTURE_SEULE")}
 
 
@@ -1220,6 +1360,76 @@ def fusion(corps: dict = Body(...)):
     return actions.fusionner(carnet(), str(corps.get("garder")), str(corps.get("absorber")), corps.get("fiche") or {})
 
 
+# ================================================================ dossier de données (3.26.0)
+
+def _essai_ecriture(dossier) -> str:
+    """Écrit un fichier d'essai puis l'efface. « ok » ; « ecriture » : l'écriture est refusée (volume plein, en lecture
+    seule, parti) ; « effacement » : l'écriture passe mais le fichier d'essai ne s'efface pas (le dossier reste utilisable)."""
+    essai = dossier / ".essai-ecriture"
+    try:
+        essai.write_text("ok")
+    except OSError:
+        return "ecriture"
+    try:
+        essai.unlink()
+    except OSError:
+        return "effacement"
+    return "ok"
+
+
+def _inscriptible(dossier) -> bool:
+    resultat = _essai_ecriture(dossier)
+    if resultat == "effacement":
+        log.warning("le dossier de données accepte l'écriture mais pas l'effacement du fichier d'essai")
+    return resultat != "ecriture"
+
+
+TACHE_DONNEES = "ecriture-du-dossier"
+PERIODE_DONNEES_S = 3600
+ID_TUILE_DONNEES = "donnees"
+
+
+def verifier_donnees() -> bool:
+    """Essaie d'écrire dans le dossier de données (<state> : la base, les copies, le Journal) avec un fichier d'essai créé
+    puis retiré, et garde le résultat dans ETAT. Au démarrage, puis toutes les heures (tâche « ecriture-du-dossier »). Un
+    refus devient une tuile « À traiter » ET le tour échoue (OSError) : la tâche passe en erreur dans /health."""
+    if "carnet" not in ETAT:
+        return False
+    avant = ETAT.get("donnees_ecriture")
+    ok = _inscriptible(carnet().cfg.state)
+    ETAT["donnees_ecriture"] = ok
+    if avant is not ok and "A_TRAITER" in globals():
+        A_TRAITER.oublier()                  # l'« À traiter » se recalcule à la prochaine lecture
+    if not ok:
+        log.warning("le dossier de données refuse l'écriture")
+        raise OSError("le dossier de données refuse l'écriture")
+    return ok
+
+
+async def surveiller_donnees(dormir=asyncio.sleep, tours: int | None = None) -> None:
+    """Boucle d'une heure (tâche régulière du registre TACHES) ; `dormir` et `tours` servent aux tests."""
+    fait = 0
+    while tours is None or fait < tours:
+        await dormir(PERIODE_DONNEES_S)
+        try:
+            async with maison.TACHES.tour_async(TACHE_DONNEES):
+                await asyncio.to_thread(verifier_donnees)
+        except Exception as exc:                                  # noqa: BLE001 — la boucle ne meurt pas
+            log.warning("essai d'écriture du dossier de données raté (%s)", maison.message_erreur(exc))
+        fait += 1
+
+
+# ================================================================ journal des versions (3.26.0)
+
+CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"    # dans l'image : /app/CHANGELOG.md (Dockerfile)
+
+
+@app.get("/api/changelog")
+def changelog():
+    """Les 10 dernières versions (Markdown brut, jamais d'HTML) : {"version", "versions": [{version, date, titre, texte}]}."""
+    return {"version": __version__, "versions": maison.lire_changelog(CHANGELOG, 10)}
+
+
 # ================================================================ état
 
 @app.get("/api/etat")
@@ -1229,17 +1439,19 @@ def etat():
             "statut": sorties.statut(c), "lecture": c.base.lire("derniere_lecture"),
             "nuit": c.base.lire("nuit"), "reference": c.base.lire("reference"), "reprise": c.base.lire("reprise"),
             "synology": c.base.lire("synology"), "kit": c.base.lire("dernier_envoi_kit"),
-            "sauvegardes": icloud.liste_sauvegardes(c)[:60], "journal": c.base.journal(limite=80),
+            "sauvegardes": icloud.liste_sauvegardes(c)[:60],
+            "donnees_ecriture": bool(ETAT.get("donnees_ecriture")),
+            "origine_lecture_seule": maison.origine_lecture_seule("CARNET_LECTURE_SEULE"),
             "linkedin": {"sans_contact": linkedin.sans_contact(c), "api": bool(c.cfg.linkedin_client_id),
                          "en_attente": bool(c.__dict__.get("_jeton_linkedin"))},
             "services": {"icloud": bool(c.cfg.icloud_user), "immich": bool(c.cfg.immich_cle),
                          "arbre": bool(c.cfg.arbre_utilisateur), "synology": bool(c.cfg.synology_url),
                          "kit": bool(c.cfg.kit_config and c.cfg.kit_config.is_dir()), "ha": bool(c.cfg.ha_token),
                          "nuit": c.cfg.veille_heure if c.cfg.nuit_active else None},
-            "reseaux": reseaux.bilan(c), "telegram": telegram.etat(c), "tache": c.tache, "sante": sante(c)}
+            "reseaux": reseaux.bilan(c), "telegram": telegram.etat(c), "tache": c.tache, "sante": sante_services(c)}
 
 
-def sante(c) -> dict:
+def sante_services(c) -> dict:
     """Chaque service : ok, erreur (avec le message) ou off (non configuré). D'après les dernières
     opérations, sans rien interroger de plus."""
     nuit_ = c.base.lire("nuit") or {}
@@ -1325,7 +1537,10 @@ def export_vcf():
 def restaurer(nom: str, corps: dict = Body(...)):
     c = carnet()
     with c.ecriture(attendre=10):
-        return icloud.restaurer(c, nom, [str(u) for u in corps.get("uids") or []])
+        bilan = icloud.restaurer(c, nom, [str(u) for u in corps.get("uids") or []])
+    if ETAT.get("journal") is not None:
+        historique.verifier_lignes(c, ETAT["journal"])       # 3.26.0 : les lignes qui ne tiennent plus ne s'annulent plus
+    return bilan
 
 
 @app.post("/api/synology")

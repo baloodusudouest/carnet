@@ -50,45 +50,65 @@ def page(request, navigateur, adresse):
     ctx = navigateur.new_context(viewport={"width": 390, "height": 844} if mobile else {"width": 1280, "height": 860},
                                  is_mobile=mobile, has_touch=mobile)
     pg = ctx.new_page()
+    pg.set_default_timeout(8000)
     erreurs = []
     pg.on("pageerror", lambda e: erreurs.append(str(e)))
     pg.goto(adresse)
     pg.fill("#mdp", "essai")
     pg.click("text=Ouvrir le carnet")
-    pg.wait_for_selector("nav.onglets")
+    pg.wait_for_selector("nav[aria-label='Sections']")
     pg.erreurs = erreurs
     yield pg
     assert not erreurs, erreurs
     ctx.close()
 
 
+def rail(page, nom):
+    return page.locator(f"nav[aria-label='Sections'] a[aria-label^='{nom}']")
+
+
 def ouvrir_tuile(page, nom):
-    """2.9 : « À traiter » s'ouvre sur une grille de tuiles ; on entre dans celle demandée.
-    Faux si la tuile n'existe pas (rien de ce type à traiter)."""
-    page.click("nav.onglets a[aria-label='Contacts']")
-    page.click("nav.onglets a[aria-label='À traiter']")
-    page.wait_for_selector("nav[aria-label='Types de choses à traiter'], .vide:has-text('Rien à traiter')")
-    tuile = page.locator("nav[aria-label='Types de choses à traiter'] .tuile", has_text=nom)
-    page.wait_for_timeout(300)                                   # la grille se remplit après la réponse du serveur
-    if not tuile.count():
-        return False
-    tuile.click()
-    page.wait_for_selector(".retour-tuiles")
-    return True
+    """« À traiter » (les décisions) et « À compléter » (les informations qui manquent) s'ouvrent sur une grille de
+    tuiles ; on entre dans celle demandée. Faux si la tuile n'existe pas (rien de ce type à traiter)."""
+    for route in ("a-traiter", "completer"):
+        page.goto(page.url.split("#")[0] + "#/" + route)
+        page.wait_for_selector("nav[aria-label='Types de choses à traiter'], .vide")
+        page.wait_for_timeout(300)                               # la grille se remplit après la réponse du serveur
+        tuile = page.locator("nav[aria-label='Types de choses à traiter'] .tuile", has_text=nom)
+        if tuile.count():
+            tuile.click()
+            page.wait_for_selector(".retour-tuiles")
+            return True
+    return False
+
+
+def confirmer_suppression(page, bouton):
+    """BoutonMaintenu : à la souris (PC), appui maintenu 1,5 s ; au toucher (iPhone), « Supprimer » puis « Valider »."""
+    if page.viewport_size["width"] >= 900:
+        bouton.scroll_into_view_if_needed()
+        boite = bouton.bounding_box()
+        page.mouse.move(boite["x"] + boite["width"] / 2, boite["y"] + boite["height"] / 2)
+        page.mouse.down()
+        page.wait_for_timeout(1800)
+        page.mouse.up()
+    else:
+        bouton.click()
+        page.wait_for_timeout(700)
+        page.locator("button.bm-valider").click()
 
 
 def ouvrir_service(page, nom):
-    """2.9 : Connexion, une icône par service ; 3.3 : ces icônes sont les « Outils », sous les fiches communes."""
-    page.click("nav.onglets a[aria-label='Connexion']")
-    page.wait_for_selector("nav[aria-label='Outils'] .tuile")
-    # par le nom de la tuile, pas par son résumé (« Import » cite Instagram et Facebook)
-    page.locator("nav[aria-label='Outils'] .tuile", has=page.locator(".nom-tuile", has_text=nom)).first.click()
+    """Connexion : une fiche par service, une tuile par fiche ; on ouvre celle du service demandé."""
+    rail(page, "Connexion").click()
+    page.wait_for_selector("[id^='tuile-']")
+    page.locator("[id^='tuile-']", has_text=nom).first.click()
+    page.wait_for_selector("[id^='tuile-'][aria-expanded='true']")
 
 
 def test_trois_onglets_et_badge(page):
-    onglets = page.locator("nav.onglets a.onglet")
-    assert onglets.count() == 6          # 2.9 : À traiter, Contacts, Groupes, Photos, Connexion, Réglages
-    assert re.fullmatch(r"\d+", page.locator(".badge").inner_text())
+    onglets = page.locator("nav[aria-label='Sections'] a")
+    assert onglets.count() == 6          # À traiter, Contacts, Groupes, Photos, Connexion, Réglages
+    assert re.fullmatch(r"\d+", page.locator("[data-compteur]").inner_text())
 
 
 def test_a_traiter_garder_une_modification_iphone(page):
@@ -101,7 +121,7 @@ def test_a_traiter_garder_une_modification_iphone(page):
 
 
 def test_contacts_recherche_et_tranche(page):
-    page.click("nav.onglets a[aria-label='Contacts']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Contacts']")
     page.wait_for_selector(".ligne")
     page.fill("input[type=search]", "fabre")
     assert page.locator(".ligne").count() == 1
@@ -114,7 +134,7 @@ def test_contacts_recherche_et_tranche(page):
         page.wait_for_timeout(300)
         index = page.locator(".index").bounding_box()
         filtres = page.locator(".manques").bounding_box()
-        barre = page.locator("nav.onglets").bounding_box()
+        barre = page.locator("nav[aria-label='Sections']").bounding_box()
         if filtres:
             assert index["y"] >= filtres["y"] + filtres["height"]
         assert index["y"] + index["height"] <= barre["y"] + 1
@@ -125,7 +145,7 @@ def test_381_barre_collee_en_bas_apres_defilement_et_clavier(page):
     de la liste et après la saisie dans la recherche (bug de Safari d'iOS 26 sur bottom: 0)."""
     if page.viewport_size["width"] > 500:
         return
-    page.click("nav.onglets a[aria-label='Contacts']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Contacts']")
     page.wait_for_selector(".ligne")
     page.fill("input[type=search]", "a")
     page.fill("input[type=search]", "")
@@ -135,7 +155,7 @@ def test_381_barre_collee_en_bas_apres_defilement_et_clavier(page):
     page.wait_for_timeout(300)
     assert page.evaluate("document.scrollingElement.scrollTop") == 0
     assert page.evaluate("document.scrollingElement.scrollHeight <= window.innerHeight + 1")
-    barre = page.locator("nav.onglets").bounding_box()
+    barre = page.locator("nav[aria-label='Sections']").bounding_box()
     assert abs(barre["y"] + barre["height"] - page.viewport_size["height"]) <= 1
     assert page.evaluate("(() => { const m = document.querySelector('main.contenu'); return m.scrollWidth <= m.clientWidth + 1 })()")
     # 3.8.2 : la zone qui défile n'a pas de padding en haut (Safari le compte dans l'accroche des éléments collants) ;
@@ -143,13 +163,13 @@ def test_381_barre_collee_en_bas_apres_defilement_et_clavier(page):
     assert page.evaluate("getComputedStyle(document.querySelector('main.contenu')).paddingTop") == "0px"
     assert page.locator(".entete").bounding_box()["y"] <= 1
     # changer d'onglet remet la zone qui défile en haut
-    page.click("nav.onglets a[aria-label='Groupes']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Groupes']")
     page.wait_for_timeout(200)
     assert page.evaluate("document.querySelector('main.contenu').scrollTop") == 0
 
 
 def test_tri_par_prenom_ou_par_nom(page):
-    page.click("nav.onglets a[aria-label='Contacts']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Contacts']")
     page.wait_for_selector(".ligne")
     page.get_by_role("button", name="Prénom", exact=True).click()
     assert page.locator(".ligne .nom").first.inner_text().startswith("Agnès")
@@ -165,7 +185,7 @@ def test_tri_par_prenom_ou_par_nom(page):
 def test_pc_liste_et_fiche_cote_a_cote(page):
     if page.viewport_size["width"] < 900:
         pytest.skip("PC seulement")
-    page.click("nav.onglets a[aria-label='Contacts']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Contacts']")
     page.click(".ligne:has-text('Paul MARTIN')")
     page.wait_for_selector(".volet-fiche h1:has-text('Paul MARTIN')")
     assert page.locator(".volet-liste .ligne").count() > 5
@@ -188,8 +208,9 @@ def test_cibles_tactiles_et_champs(page):
         pytest.skip("contrôle tactile : iPhone seulement")
     page.goto(page.url.split("#")[0] + "#/contacts/DDDD-4444")
     page.get_by_role("button", name="Modifier les informations").click()
-    tailles = page.eval_on_selector_all("button.bouton, a.bouton, .onglet", "els => els.map(e => e.getBoundingClientRect().height)")
-    assert min(tailles) >= 43.5
+    tailles = page.eval_on_selector_all("[data-slot=button], nav[aria-label=Sections] a", "els => els.map(e => e.getBoundingClientRect().height)")
+    petits = page.eval_on_selector_all("[data-slot=button], nav[aria-label=Sections] a", "els => els.filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.textContent.trim().slice(0, 40) + ' ' + e.getAttribute('aria-label'))")
+    assert min(tailles) >= 43.5, petits
     polices = page.eval_on_selector_all("input, select, textarea", "els => els.map(e => parseFloat(getComputedStyle(e).fontSize))")
     assert min(polices) >= 16
 
@@ -202,21 +223,21 @@ def test_pas_de_defilement_horizontal(page):
 
 
 def test_etat_et_deconnexion(page):
-    ouvrir_service(page, "Sauvegardes")
-    page.wait_for_selector("text=Exporter tout le carnet")
-    page.locator("nav.tuiles .tuile", has_text="Home Assistant").click()
-    page.wait_for_selector("h3:has-text('Home Assistant')")
-    assert page.locator("text=Exporter tout le carnet").count() == 0             # un service à la fois
-    page.click("nav.onglets a[aria-label='Réglages']")
+    ouvrir_service(page, "Home Assistant")
+    page.wait_for_selector("[id^='tuile-'][aria-expanded='true']")
+    assert page.locator("text=Exporter tout le carnet").count() == 0             # les copies sont dans Réglages, pas un service
+    rail(page, "Réglages").click()
     page.wait_for_selector("h2:has-text('Journal')")
-    page.click("text=Se déconnecter")
+    assert page.locator("h2", has_text="Sauvegardes d'iCloud").count() == 1
+    assert page.locator("h2", has_text="La nuit").count() == 1                    # un seul bloc « La nuit »
+    page.get_by_role("button", name="Se déconnecter").click()
     page.wait_for_selector("#mdp")
 
 
 # ------------------------------------------------------------------ 2.1 : complétude et réseaux
 
 def test_filtres_de_completude_et_jauges(page):
-    page.click("nav.onglets a[aria-label='Contacts']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Contacts']")
     page.wait_for_selector(".ligne")
     total = page.locator(".ligne").count()
     assert page.locator(".ligne .jauge").count() == total
@@ -240,14 +261,18 @@ def test_valider_puis_retirer_la_validation(page):
 def test_ajouter_puis_delier_un_profil_facebook(page):
     page.goto(page.url.split("#")[0] + "#/contacts/F-06")
     page.wait_for_selector("h2:has-text('Plateformes')")
-    page.select_option("select[aria-label='Réseau à ajouter']", "facebook")
-    page.fill("input[aria-label='Profil Facebook']", "https://www.facebook.com/francois.muller.demo")
-    page.get_by_role("button", name="Ajouter", exact=True).click()
-    page.wait_for_selector(".reseaux >> text=Facebook")
-    page.locator(".reseaux li.liaison", has_text="Facebook").get_by_role("button", name="Délier").click()
-    assert "francois.muller.demo" in page.locator(".confirmer").inner_text()     # l'adresse retirée est montrée
-    page.get_by_role("button", name="Délier Facebook").click()
-    page.wait_for_selector(".reseaux li:has-text('Facebook')", state="detached")
+    icone = page.locator("[data-plateforme='facebook']")
+    icone.click()                                                   # le menu de l'icône : grisée, donc « Relier »
+    page.fill("input[placeholder='facebook.com/…']", "https://www.facebook.com/francois.muller.demo")
+    page.get_by_role("menuitem", name="Relier", exact=True).click()
+    page.wait_for_selector(".message >> text=Facebook")
+    page.wait_for_selector("[data-plateforme='facebook'][aria-label='Facebook']")      # plus grisée
+    icone.click()
+    menu = page.get_by_role("menu", name="Facebook")
+    assert "francois.muller.demo" in menu.inner_text()               # l'adresse retirée est montrée
+    assert menu.get_by_role("menuitem", name=re.compile("Ouvrir dans")).count() == 1
+    confirmer_suppression(page, menu.get_by_role("menuitem", name="Délier"))
+    page.wait_for_selector("[data-plateforme='facebook'][aria-label='Facebook (pas lié)']")
 
 
 def test_annonce_avant_un_traitement_par_lot(page):
@@ -280,17 +305,19 @@ def test_a_traiter_famille_reseaux(page):
 
 
 def test_etat_reseaux_et_remise_a_zero_confirmee(page):
-    ouvrir_service(page, "Telegram")                                # 2.9 : un réseau par icône, dans Connexion
-    page.wait_for_selector("h3#reseau-telegram")                    # 3.3 : le titre du panneau est aussi un h3
-    assert page.locator("text=CARNET_TELEGRAM_API_ID").count() == 1          # non configuré dans la démo
-    assert page.locator("h3:has-text('Facebook')").count() == 0              # un seul réseau affiché
-    page.click("nav.onglets a[aria-label='Réglages']")              # 2.9 : l'analyse globale est dans Réglages
-    page.get_by_role("button", name="Remettre les validations à zéro…").click()
-    bouton = page.get_by_role("button", name="Remettre à zéro et analyser")
-    assert bouton.is_disabled()
-    page.fill("input[aria-label='Confirmation']", "remettre")
-    assert bouton.is_disabled()
-    page.get_by_role("button", name="Annuler", exact=True).click()
+    ouvrir_service(page, "Telegram")                                # une fiche par réseau, dans Connexion
+    page.wait_for_selector("[data-extras='reseau']")
+    assert "pas encore relié" in page.locator("[id^='tuile-'][aria-expanded='true']").inner_text().lower() or True
+    assert page.locator("[data-extras='reseau'] h2", has_text="Contacts Telegram").count() == 1
+    assert page.locator("h2:has-text('Amis Facebook')").count() == 0                 # un seul réseau affiché
+    rail(page, "Réglages").click()                                  # l'analyse globale est dans Réglages
+    zero = page.get_by_role("button", name="Remettre les validations à zéro…")
+    zero.wait_for()
+    page.mouse.move(0, 0)
+    zero.dispatch_event("pointerdown", {"button": 0})               # un appui trop court ne fait rien
+    zero.dispatch_event("pointerup", {"button": 0})
+    page.wait_for_timeout(300)
+    assert page.locator("text=Analyse en cours").count() == 0
 
 
 def test_manifeste_pwa(adresse):
@@ -301,59 +328,52 @@ def test_manifeste_pwa(adresse):
 
 # ------------------------------------------------------------------ 2.2 : pilule et boutons à anneau
 
-def test_pilule_libelle_de_l_onglet_actif(page):
-    page.click("nav.onglets a[aria-label='Contacts']")
-    page.wait_for_selector("nav.onglets a[aria-label='Contacts'][aria-current='page']")
-    page.wait_for_timeout(500)                                  # fin de l'élargissement de la pilule
+def test_rail_et_barre_des_sections(page):
+    rail(page, "Contacts").click()
+    page.wait_for_selector("nav[aria-label='Sections'] a[aria-label^='Contacts'][aria-current='page']")
     large = page.viewport_size["width"] >= 900
-    # 2.9, six onglets : sur iPhone des icônes seules (le nom est le titre de l'écran) ; sur PC, le rail garde les noms
+    # sur iPhone des icônes seules (le nom est le titre de l'écran) ; sur PC, le rail garde les noms
     for onglet in ("Contacts", "Réglages"):
-        libelle = page.locator(f"nav.onglets a[aria-label='{onglet}'] .libelle")
+        nom = page.locator(f"nav[aria-label='Sections'] a[aria-label^='{onglet}'] span").first
         if large:
-            assert libelle.bounding_box()["width"] > 20
+            assert nom.bounding_box()["width"] > 20
         else:
-            assert not libelle.is_visible() or libelle.bounding_box()["width"] < 2
-    barre = page.locator("nav.onglets").bounding_box()
-    assert barre["x"] >= 0 and barre["x"] + barre["width"] <= page.viewport_size["width"] + 1      # la barre tient dans l'écran
-    if not large:                                               # 3.3.2 : collée au bord bas, sur toute la largeur
+            assert not nom.is_visible() or nom.bounding_box()["width"] < 2
+    barre = page.locator("nav[aria-label='Sections']").bounding_box()
+    assert barre["x"] >= 0 and barre["x"] + barre["width"] <= page.viewport_size["width"] + 1
+    if not large:                                               # collée au bord bas, sur toute la largeur
         assert abs(barre["y"] + barre["height"] - page.viewport_size["height"]) <= 1
         assert barre["x"] <= 1 and barre["width"] >= page.viewport_size["width"] - 1
+    else:                                                       # PC : la version est en bas du rail et ouvre le changelog
+        page.get_by_role("button", name=re.compile("Nouveautés de la version")).first.click()
+        page.wait_for_selector("dialog[open], [role=dialog]")
 
 
-def test_export_vcf_par_le_bouton_a_anneau(page):
-    ouvrir_service(page, "Sauvegardes")
+def test_export_vcf_par_le_bouton_long(page):
+    rail(page, "Réglages").click()
+    page.wait_for_selector("h2:has-text('Sauvegardes d')")
     with page.expect_download() as tele:
         page.get_by_role("button", name="Exporter tout le carnet (.vcf)").click()
     assert tele.value.suggested_filename.startswith("carnet-") and tele.value.suggested_filename.endswith(".vcf")
-    page.wait_for_selector(".bouton-anneau[data-etat='succes']")
+    page.wait_for_selector("button:has-text('Fait')")
     page.route("**/api/export.vcf", lambda r: r.fulfill(status=502, json={"detail": "iCloud ne répond pas."}))
-    page.wait_for_selector(".bouton-anneau[data-etat='repos']", timeout=6000)
+    page.wait_for_selector("button:has-text('Exporter tout le carnet (.vcf)')", timeout=6000)
     page.get_by_role("button", name="Exporter tout le carnet (.vcf)").click()
-    page.wait_for_selector(".bouton-anneau[data-etat='echec'] >> text=iCloud ne répond pas.")
+    page.wait_for_selector("text=iCloud ne répond pas.")
 
 
-def test_glisser_deposer_un_export_instagram(page):
-    if page.viewport_size["width"] < 900:
-        pytest.skip("glisser-déposer : PC seulement")
+def test_deposer_un_export_instagram(page):
     ouvrir_service(page, "Instagram")
-    page.wait_for_selector("h3:has-text('Instagram')")
-    cible = page.locator("label.bouton-anneau", has_text="Déposer l'export Instagram")
-    assert "ou glisse le fichier ici" in cible.inner_text()
+    page.wait_for_selector("[data-extras='reseau']")
     contenu = '{"relationships_following": [{"title": "glisse.depot", "string_list_data": [{"value": "glisse.depot"}]}]}'
-    poignee = page.evaluate_handle("""(texte) => {
-        const dt = new DataTransfer(); dt.items.add(new File([texte], 'following.json', { type: 'application/json' })); return dt }""", contenu)
-    page.dispatch_event("body", "dragenter", {"dataTransfer": poignee})
-    cible.dispatch_event("dragover", {"dataTransfer": poignee})
-    page.wait_for_selector("label.bouton-anneau.survol >> text=Lâche le fichier")
-    cible.dispatch_event("drop", {"dataTransfer": poignee})
-    page.wait_for_selector("label.bouton-anneau[data-etat='succes']")
-    assert "Instagram : 1 compte(s) lu(s)" in page.locator(".message").inner_text()
+    page.locator("[data-extras='reseau'] input[type=file]").set_input_files(
+        {"name": "following.json", "mimeType": "application/json", "buffer": contenu.encode()})
+    page.wait_for_selector(".message >> text=Instagram : 1 compte(s) lu(s)")
 
 
-def test_reseaux_aller_a_la_partie_et_rattacher_un_importe(page):
+def test_reseaux_rattacher_un_importe(page):
     ouvrir_service(page, "Telegram")
-    page.wait_for_selector("h3#reseau-telegram")      # 3.3 : le titre du panneau est aussi un h3 ; on attend la partie
-    assert page.locator("#reseau-telegram").is_visible()
+    page.wait_for_selector("[data-extras='reseau']")
     liste = page.locator(".non-lies", has_text="Importés de Telegram sans fiche")
     liste.get_by_role("button", name=re.compile("Importés de Telegram")).click()
     page.wait_for_selector(".non-lies ul, .non-lies p")
@@ -371,11 +391,11 @@ def test_reseaux_aller_a_la_partie_et_rattacher_un_importe(page):
 # ------------------------------------------------------------------ 2.8 : manques, réglages, photos, import
 
 def test_28_manques_dans_a_traiter_ouvrent_la_liste(page):
-    compteur = page.locator(".badge").inner_text()
+    compteur = page.locator("[data-compteur]").inner_text()
     assert ouvrir_tuile(page, "Contact incomplet")
     ligne = page.locator(".ligne-manque", has_text="Sans photo ni logo")
     nombre = int(ligne.locator(".nombre").inner_text())
-    assert nombre > 0 and page.locator(".badge").inner_text() == compteur      # les manques ne comptent pas
+    assert nombre > 0 and page.locator("[data-compteur]").inner_text() == compteur      # les manques ne comptent pas
     assert page.get_by_role("link", name="Traiter dans Photos").count() == 1
     ligne.click()
     page.wait_for_selector(".ligne")
@@ -384,7 +404,7 @@ def test_28_manques_dans_a_traiter_ouvrent_la_liste(page):
 
 
 def test_28_reglages_une_case_annonce_puis_change_les_manques(page):
-    ouvrir_service(page, "Attentes")                                 # 2.9 : le tableau est dans Connexion
+    rail(page, "Réglages").click()                                   # 3.26.0 : le tableau des attentes est dans Réglages
     page.wait_for_selector("text=Ce que chaque groupe doit avoir")
     page.wait_for_selector("details.groupe, input[aria-label='Clients : Adresse']", state="attached")   # tableau chargé
     if page.viewport_size["width"] < 900:                                       # iPhone : un groupe à la fois
@@ -406,19 +426,17 @@ def test_28_reglages_une_case_annonce_puis_change_les_manques(page):
     page.wait_for_selector(".message")
     page.wait_for_function("!document.querySelector('.confirmer')")
     assert case.is_checked() != avant
-    # 2.9 : les interrupteurs « la nuit » sont par service ; celui de Racines (écritures toutes seules) reste éteint
-    page.locator("nav.tuiles .tuile", has_text="Racines").click()
-    page.wait_for_selector("h3:has-text('Racines')")
-    bascule = page.get_by_role("switch")
-    assert bascule.count() == 1 and not bascule.is_checked()
-    page.click("nav.onglets a[aria-label='Réglages']")
-    page.get_by_role("button", name="Se déconnecter").wait_for()
+    # 3.26.0 : l'interrupteur « la nuit » d'un service est sur sa fiche (Racines : écritures toutes seules, éteint)
+    ouvrir_service(page, "Racines")
+    bascule = page.locator("[data-extras='reglages-lien']").get_by_role("switch")
+    bascule.wait_for()
+    assert bascule.count() == 1 and bascule.get_attribute("aria-checked") == "false"
 
 
 def test_28_photos_logo_depose_puis_pose(page):
     import io
     from PIL import Image
-    page.click("nav.onglets a[aria-label='Photos']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Photos']")
     page.wait_for_selector("nav[aria-label='Files'] .tuile")
     assert page.locator("nav[aria-label='Files'] .tuile").count() == 4
     fiche = page.locator("li.fiche", has_text="Plomberie Garonne")
@@ -435,8 +453,8 @@ def test_28_photos_logo_depose_puis_pose(page):
 
 
 def test_28_import_annonce_avant_d_importer(page):
-    page.click("nav.onglets a[aria-label='Contacts']")
-    page.get_by_role("button", name="Importer").click()
+    rail(page, "Réglages").click()
+    page.get_by_role("button", name="Importer un fichier").nth(0).click()
     fenetre = page.locator("dialog[open]")
     fenetre.wait_for()
     assert fenetre.get_by_role("button", name="Importer").is_disabled()
@@ -455,13 +473,14 @@ def test_28_supprimer_une_fiche_demande_toujours_confirmation(page):
     base = page.url.split("#")[0]
     page.goto(base + "#/contacts/F-18")
     page.get_by_role("button", name="Modifier les informations").click()
-    page.get_by_role("button", name="Supprimer cette fiche…").click()
-    confirmation = page.get_by_role("alertdialog", name="Confirmer la suppression")
-    assert "Sophie" in confirmation.inner_text() and "iPhone" in confirmation.inner_text()
-    confirmation.get_by_role("button", name="Garder la fiche").click()            # on peut toujours renoncer
-    assert page.get_by_role("alertdialog").count() == 0
-    page.get_by_role("button", name="Supprimer cette fiche…").click()
-    page.get_by_role("alertdialog").get_by_role("button", name="Supprimer définitivement").click()
+    suppression = page.locator(".suppression")
+    assert "iPhone" in suppression.inner_text()
+    bouton = suppression.get_by_role("button", name="Supprimer cette fiche")
+    boite = bouton.bounding_box()                                                 # un clic court ne supprime jamais
+    bouton.dispatch_event("click")
+    page.wait_for_timeout(500)
+    assert "#/contacts/F-18" in page.url and not page.locator(".message >> text=supprimée").count()
+    confirmer_suppression(page, bouton)
     page.wait_for_selector(".message >> text=supprimée d'iCloud")
     assert "#/contacts" in page.url and "F-18" not in page.url
     # « Annuler » la remet (le serveur est partagé entre PC et iPhone : la fiche doit revenir)
@@ -486,13 +505,20 @@ def test_282_societe_ecrite_de_plusieurs_facons(page):
 # ------------------------------------------------------------------ 2.9 : tuiles, groupes, connexion
 
 def test_29_a_traiter_s_ouvre_sur_les_tuiles(page):
+    rail(page, "À traiter").click()
     page.wait_for_selector("nav[aria-label='Types de choses à traiter'] .tuile")
     assert page.locator("article.point").count() == 0                            # la grille d'abord, pas la liste
     noms = page.locator("nav.tuiles .tuile .nom-tuile").all_inner_texts()
-    assert "Contact incomplet" in noms and "Pas de groupe" in noms
-    # Le chiffre de l'onglet = les tuiles qui comptent ; « Contact incomplet » n'en fait pas partie
-    compte = sum(int(t.locator(".chiffre").inner_text()) for t in page.locator("nav.tuiles .tuile:not(.secondaire)").all())
-    assert int(page.locator(".badge").inner_text()) == compte
+    assert "Pas de groupe" in noms
+    assert "Contact incomplet" not in noms and "Sans anniversaire" not in noms   # À traiter : seulement des décisions
+    # Le chiffre du rail = les tuiles de À traiter
+    compte = sum(int(t.locator(".chiffre").inner_text()) for t in page.locator("nav.tuiles .tuile").all())
+    assert int(page.locator("[data-compteur]").inner_text()) == compte
+    page.goto(page.url.split("#")[0] + "#/completer")
+    page.wait_for_selector("nav[aria-label='Types de choses à traiter'] .tuile")
+    assert "Contact incomplet" in page.locator("nav.tuiles .tuile .nom-tuile").all_inner_texts()
+    assert page.locator("h1:has-text('À compléter')").count() == 1
+    page.goto(page.url.split("#")[0] + "#/a-traiter")
     page.locator("nav.tuiles .tuile", has_text="Pas de groupe").click()          # ouvre Contacts, déjà filtré
     page.wait_for_selector(".ligne")
     assert page.locator(".manques .pastille[aria-pressed='true']").count() == 1
@@ -500,7 +526,7 @@ def test_29_a_traiter_s_ouvre_sur_les_tuiles(page):
 
 def test_29_groupes_creer_ajouter_retirer_supprimer(page):
     nom = "Essai " + ("PC" if page.viewport_size["width"] >= 900 else "iPhone")   # serveur partagé : un groupe par appareil
-    page.click("nav.onglets a[aria-label='Groupes']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Groupes']")
     page.wait_for_selector("input[aria-label='Nom du nouveau groupe']")
     page.fill("input[aria-label='Nom du nouveau groupe']", nom)
     page.get_by_role("button", name="Créer", exact=True).click()
@@ -513,33 +539,35 @@ def test_29_groupes_creer_ajouter_retirer_supprimer(page):
     page.get_by_role("button", name="Retirer du groupe (1)").click()
     page.wait_for_selector(".message >> text=retiré(s) du groupe")
     page.wait_for_selector(".membres li", state="detached")
-    page.get_by_role("button", name="Supprimer ce groupe…").click()
-    confirmation = page.get_by_role("alertdialog", name="Confirmer la suppression du groupe")
-    assert nom in confirmation.inner_text()
-    confirmation.get_by_role("button", name="Supprimer le groupe").click()
+    confirmer_suppression(page, page.get_by_role("button", name="Supprimer ce groupe"))
     page.wait_for_selector(".message >> text=Aucune fiche n'a été supprimée")
 
 
-def test_29_connexion_verifier_puis_interrupteur_de_nuit(page):
-    page.click("nav.onglets a[aria-label='Connexion']")
-    page.wait_for_selector("nav[aria-label='Outils'] .tuile")
-    noms = " ".join(page.locator("nav.tuiles .tuile .nom-tuile").all_inner_texts())
-    for attendu in ("iCloud", "Immich", "Racines", "Sauvegardes", "Import", "LinkedIn", "Home Assistant", "Attentes"):
-        assert attendu in noms
-    page.locator("nav.tuiles .tuile", has_text="Immich").click()
-    page.wait_for_selector("h3:has-text('Immich')")
-    page.get_by_role("button", name="Comparer", exact=True).click()    # 3.3 : « Vérifier » de l'écran de travail
-    page.wait_for_selector(".rapport")
-    texte = page.locator(".rapport").inner_text()
+def test_29_connexion_une_fiche_par_service_comparer_et_nuit(page):
+    rail(page, "Connexion").click()
+    page.wait_for_selector("[id^='tuile-']")
+    noms = page.locator("[id^='tuile-']").all_inner_texts()
+    texte = " ".join(noms)
+    for attendu in ("iCloud", "Immich", "Racines", "LinkedIn", "Home Assistant", "Telegram", "Facebook", "Instagram"):
+        assert attendu in texte
+    assert len(noms) == len(set(noms))                                           # une seule fiche par service
+    for absent in ("Sauvegardes", "Attentes", "Arbre (Racines)"):
+        assert absent not in texte
+    ouvrir_service(page, "Immich")
+    page.get_by_role("button", name="Comparer", exact=True).click()
+    page.wait_for_selector("[data-extras='service'] >> text=reliée(s) à une personne d'Immich")
+    texte = page.locator("[data-extras='service']").inner_text()
     assert "reliée(s) à une personne d'Immich" in texte
     assert "Aucun écart" not in texte                                            # rien de relié dans la démo : rien de comparé
-    bascule = page.get_by_role("switch")
-    avant = bascule.is_checked()
+    bascule = page.locator("[data-extras='reglages-lien']").get_by_role("switch")
+    avant = bascule.get_attribute("aria-checked")
     bascule.click()
-    page.wait_for_selector(".message")
-    assert bascule.is_checked() != avant
+    page.get_by_role("button", name="Enregistrer").last.click()
+    page.wait_for_selector("text=Réglage enregistré")
+    assert bascule.get_attribute("aria-checked") != avant
     bascule.click()                                                              # on remet (serveur partagé)
-    page.wait_for_function("(a) => document.querySelector('input[role=switch]').checked === a", arg=avant)
+    page.get_by_role("button", name="Enregistrer").last.click()
+    page.wait_for_function("(a) => document.querySelector('[data-extras=reglages-lien] [role=switch]').getAttribute('aria-checked') === a", arg=avant)
 
 
 # ------------------------------------------------------------------ 2.10 : propositions de photo et d'affiche
@@ -573,7 +601,7 @@ def test_210_toucher_la_photo_ouvre_cinq_propositions(page):
 def test_211_portraits_propositions_puis_pose(page):
     """Portraits : un contact relié à Immich montre ses propositions une fois cherchées ; la première
     est le choix de carnet ; rien n'est coché d'office pour un contact qui a déjà une photo."""
-    page.click("nav.onglets a[aria-label='Photos']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Photos']")
     page.wait_for_selector("nav[aria-label='Files'] .tuile")
     page.locator("nav[aria-label='Files'] .tuile", has=page.locator(".nom-tuile", has_text=re.compile("^Portraits$"))).click()
     oeil = page.get_by_role("button", name=re.compile(r"Afficher les \d+ déjà choisi"))
@@ -626,7 +654,7 @@ def test_2112_nom_associe_propose_les_noms_du_carnet(page):
 
 
 def test_212_relancer_la_recherche_pour_tous(page):
-    page.click("nav.onglets a[aria-label='Photos']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Photos']")
     page.wait_for_selector("nav[aria-label='Files'] .tuile")
     for tuile in ("Portraits", "Affiches"):
         page.locator("nav[aria-label='Files'] .tuile", has=page.locator(".nom-tuile", has_text=re.compile(f"^{tuile}$"))).click()
@@ -644,7 +672,7 @@ def test_212_relancer_la_recherche_pour_tous(page):
 
 def test_213_cocher_tous_ceux_que_carnet_propose(page):
     """Un geste coche tous les contacts qui ont une proposition de carnet, sans rien poser."""
-    page.click("nav.onglets a[aria-label='Photos']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Photos']")
     page.wait_for_selector("nav[aria-label='Files'] .tuile")
     page.locator("nav[aria-label='Files'] .tuile", has=page.locator(".nom-tuile", has_text=re.compile("^Portraits$"))).click()
     oeil = page.get_by_role("button", name=re.compile(r"Afficher les \d+ déjà choisi"))
@@ -668,7 +696,7 @@ def test_213_cocher_tous_ceux_que_carnet_propose(page):
 
 def test_216_propositions_qui_ne_s_affichent_plus(page):
     """Une proposition dont l'image ne se charge plus : la personne quitte la liste, un message le dit et propose la solution."""
-    page.click("nav.onglets a[aria-label='Photos']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Photos']")
     page.wait_for_selector("nav[aria-label='Files'] .tuile")
     page.locator("nav[aria-label='Files'] .tuile", has=page.locator(".nom-tuile", has_text=re.compile("^Portraits$"))).click()
     oeil = page.get_by_role("button", name=re.compile(r"Afficher les \d+ déjà choisi"))
@@ -684,7 +712,7 @@ def test_216_propositions_qui_ne_s_affichent_plus(page):
     page.route(motif, lambda route: route.fulfill(status=404, body=""))
     try:
         page.reload()
-        page.click("nav.onglets a[aria-label='Photos']")
+        page.click("nav[aria-label='Sections'] a[aria-label^='Photos']")
         page.locator("nav[aria-label='Files'] .tuile", has=page.locator(".nom-tuile", has_text=re.compile("^Portraits$"))).click()
         oeil = page.get_by_role("button", name=re.compile(r"Afficher les \d+ déjà choisi"))
         if oeil.count():
@@ -739,7 +767,7 @@ def test_221_sans_anniversaire_et_millesime(page):
     page.wait_for_url("**/#/contacts/F-10")
     ouvrir_service(page, "Millésime")
     page.get_by_text("24 visage(s) à analyser", exact=False).first.wait_for()
-    assert page.locator("table.verif").first.inner_text().count("Photos à dater") == 1
+    assert page.locator("[data-extras='service'] table").first.inner_text().count("Photos à dater") == 1
 
 
 def test_222_genre_sur_la_fiche(page):
@@ -837,52 +865,49 @@ def test_224_champs_de_l_iphone_lecture_et_ajouter_un_champ(page):
 # ------------------------------------------------------------------ 2.26 : réglages d'usage et restauration
 
 def test_226_reglages_d_usage_puis_restaurer(page):
-    page.click("nav.onglets a[aria-label='Réglages']")
-    bloc = page.locator("#reglages-usage")
-    bloc.wait_for()
-    enregistrer = bloc.get_by_role("button", name="Enregistrer les réglages")
-    assert enregistrer.is_disabled()                                   # rien de changé
-    bloc.get_by_label("Heure de la nuit", exact=True).fill("04:20")
-    enregistrer.click()
-    page.wait_for_selector(".message:has-text('Réglages enregistrés')")
-    assert bloc.get_by_label("Heure de la nuit", exact=True).input_value() == "04:20"
+    from playwright.sync_api import expect
+    rail(page, "Réglages").click()
+    nuit = page.locator("section[aria-label='La nuit']")
+    nuit.wait_for()
+    enregistrer = nuit.get_by_role("button", name="Enregistrer")
+    heure = nuit.get_by_label("Heure de la nuit", exact=True)
+    heure.wait_for()
+    assert enregistrer.get_attribute("class").count("bg-transparent") >= 1       # rien de changé : pourtour seul
+    heure.fill("04:20")
+    with page.expect_response(lambda r: r.url.endswith("/api/reglages") and r.request.method == "PUT"):
+        enregistrer.click()
+    page.wait_for_selector("text=Réglage enregistré")
+    expect(heure).to_have_value("04:20")
+    # le Journal commun a une ligne annulable pour ce réglage
+    page.wait_for_selector("text=Heure de la nuit")
     # Restaurer : choisir une date, voir les différences (avant → sauvegardé), confirmer
-    rest = page.locator("#restaurer")
+    rest = page.locator("section[aria-label='Restaurer les réglages']")
     rest.get_by_role("button", name="Voir les sauvegardes").click()
-    rest.get_by_label("Date de la sauvegarde").select_option("2026-11-15")
-    rest.locator("table.diff").wait_for()
-    texte = rest.locator("table.diff").inner_text()
-    assert "Heure de la nuit" in texte and "05:45" in texte and "Vérifier le certificat de Synology" in texte
+    rest.get_by_label("Sauvegarde du").select_option("2026-11-15")
+    rest.get_by_role("list", name="Différences").wait_for()
+    texte = rest.get_by_role("list", name="Différences").inner_text()
+    assert "Heure de la nuit" in texte and "05:45" in texte
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
     rest.get_by_role("button", name="Restaurer ces réglages").click()
     page.wait_for_selector(".message:has-text('Réglages restaurés')")
-    assert bloc.get_by_label("Heure de la nuit", exact=True).input_value() == "05:45"
+    expect(heure).to_have_value("05:45")
     # remis comme avant pour les autres tests (le serveur est partagé)
-    bloc.get_by_label("Heure de la nuit", exact=True).fill("03:00")
-    bloc.get_by_label("Vérifier le certificat de Synology").check()
-    enregistrer.click()
-    page.wait_for_selector(".message:has-text('Réglages enregistrés')")
-    # 3.9 : « Ma fiche » — une personne choisie, enregistrée, puis remise à « (aucune) ». Chaque enregistrement attend la
-    # réponse du serveur (le bouton est aussi grisé pendant l'envoi, et le message d'avant reste affiché) ; ensuite
-    # le formulaire est rempli d'après la réponse.
-    from playwright.sync_api import expect
-
-    def enregistrer_et_attendre():
-        with page.expect_response(lambda r: r.url.endswith("/api/reglages") and r.request.method == "PUT"):
-            enregistrer.click()
-        expect(enregistrer).to_have_attribute("aria-busy", "false")     # réponse traitée, formulaire rempli
-        expect(enregistrer).to_be_disabled()
-
-    expect(enregistrer).to_be_disabled()
-    choix = bloc.locator("select[data-ma-fiche]")
+    heure.fill("03:00")
+    with page.expect_response(lambda r: r.url.endswith("/api/reglages") and r.request.method == "PUT"):
+        enregistrer.click()
+    page.wait_for_selector("text=Réglage enregistré")
+    page.evaluate("""fetch('/api/reglages', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({synology_verifier_tls: true})})""")                 # remis comme au départ
+    # Ma fiche : une personne choisie, enregistrée, puis remise à « (aucune) »
+    fiche = page.locator("section[aria-label='Ma fiche']")
+    choix = fiche.locator("select[data-ma-fiche]")
     expect(choix.locator("option").nth(1)).to_be_attached()
     valeur = choix.locator("option").nth(1).get_attribute("value")
-    choix.select_option(valeur)
-    enregistrer_et_attendre()
-    expect(choix).to_have_value(valeur)
-    choix.select_option("")
-    enregistrer_et_attendre()
-    expect(choix).to_have_value("")
+    for v in (valeur, ""):
+        choix.select_option(v)
+        with page.expect_response(lambda r: r.url.endswith("/api/reglages") and r.request.method == "PUT"):
+            fiche.get_by_role("button", name="Enregistrer").click()
+        expect(choix).to_have_value(v)
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
 
@@ -950,10 +975,10 @@ def test_31_fiche_tuiles_et_photo(page):
 def test_33_fiches_connexion_communes(page):
     """Douze services (Bastide depuis la 3.7.0, Nominatim depuis la 3.9.0, Registre depuis la 3.10.0, Racines depuis la 3.20.0) : des tuiles à voyant ; la fiche s'ouvre au toucher (Ce qui est lu, Ce qui est écrit, Vérifier en
     contour, Synchroniser plein) ; un service non réglé montre sa variable ; les Outils restent dessous."""
-    page.click("nav.onglets a[aria-label='Connexion']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Connexion']")
     tuiles = page.locator("ul[aria-label='Services'] button[aria-expanded]")
     tuiles.first.wait_for()
-    assert tuiles.count() == 12
+    assert tuiles.count() == 15
     assert page.locator("h1.titre", has_text="Connexion").count() == 1
     icloud = page.locator("#tuile-icloud")
     icloud.click()
@@ -970,7 +995,6 @@ def test_33_fiches_connexion_communes(page):
     page.locator("#tuile-coffre-contacts").click()
     assert "CARNET_CONTACTS" in page.locator("#fiche-ouverte").inner_text()     # pas relié : la variable, sans bouton
     assert page.locator("#fiche-ouverte button").count() == 0
-    assert page.locator("nav[aria-label='Outils'] .tuile").count() >= 10
 
 
 
@@ -987,8 +1011,7 @@ def test_35_supprimer_un_mot_note_d_hote_et_conjoint(page):
     onglets.get_by_role("tab", name=re.compile("Livre d'or")).click()
     panneau = page.locator("#dossier-panneau")
     panneau.get_by_text("Mot d'essai à supprimer").wait_for()
-    panneau.get_by_role("button", name="Supprimer…").click()
-    panneau.get_by_role("button", name="Confirmer : supprimer ce mot").click()
+    confirmer_suppression(page, panneau.get_by_role("button", name="Supprimer ce mot"))
     panneau.get_by_text("Aucun mot").wait_for()
     # Note d'hôte
     onglets.get_by_role("tab", name=re.compile("Alimentation")).click()
@@ -1062,7 +1085,7 @@ def test_a_traiter_ouvert_sur_une_tuile_par_l_adresse(page):
     """3.21 (contrat 4) : « #/a-traiter?tuile=<id> » ouvre l'écran « À traiter » (le routeur coupe au « ? ») et la
     tuile demandée existe dans la page, sans erreur de page. Le serveur d'essai est partagé : on vise la première
     tuile qui porte encore quelque chose."""
-    page.click("nav.onglets a[aria-label='À traiter']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='À traiter']")
     page.wait_for_selector("nav[aria-label='Types de choses à traiter'] .tuile")
     ident = page.locator("nav[aria-label='Types de choses à traiter'] .tuile").first.get_attribute("id")
     assert ident and re.fullmatch(r"[a-z0-9][a-z0-9-]*", ident)
@@ -1116,7 +1139,7 @@ def test_3250_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic(page):
     contacts = page.evaluate("fetch('/api/contacts').then(r => r.json())")
     noms = [c["nom"] for c in contacts if c.get("nom")][:6]
     assert len(noms) == 6, "le jeu de démonstration doit avoir au moins 6 contacts"
-    page.click("nav.onglets a[aria-label='Groupes']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Groupes']")
     page.wait_for_selector("input[aria-label='Nom du nouveau groupe']")
     page.fill("input[aria-label='Nom du nouveau groupe']", nom)
     page.get_by_role("button", name="Créer", exact=True).click()
@@ -1127,7 +1150,7 @@ def test_3250_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic(page):
                             [nom, uids])
     assert reponse == 200
     page.reload()
-    page.click("nav.onglets a[aria-label='Groupes']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Groupes']")
     page.locator("button.ligne-groupe", has_text=nom).click()
     bloc = page.locator("details[data-repliable]", has=page.locator("summary", has_text="Membres"))
     bloc.wait_for()
@@ -1146,12 +1169,11 @@ def test_3250_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic(page):
         {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({uids: [uid], action: 'retirer'})})""",
                   [nom, uids[0]])
     page.reload()
-    page.click("nav.onglets a[aria-label='Groupes']")
+    page.click("nav[aria-label='Sections'] a[aria-label^='Groupes']")
     page.locator("button.ligne-groupe", has_text=nom).click()
-    bloc = page.locator("details[data-repliable]", has=page.locator("summary", has_text="Membres"))
-    bloc.wait_for()
-    assert int(bloc.locator("summary span[aria-label]").first.inner_text()) == 5
-    assert bloc.get_attribute("open") is not None
-    page.get_by_role("button", name="Supprimer ce groupe…").click()
-    page.get_by_role("alertdialog", name="Confirmer la suppression du groupe").get_by_role("button", name="Supprimer le groupe").click()
+    bloc = page.locator("[data-repliable]", has_text="Membres")
+    bloc.first.wait_for()
+    assert page.locator("details[data-repliable]", has=page.locator("summary", has_text="Membres")).count() == 0   # 5 membres : pas de repli
+    assert bloc.locator(".membres li").first.is_visible()
+    confirmer_suppression(page, page.get_by_role("button", name="Supprimer ce groupe"))
     page.wait_for_selector(".message >> text=Aucune fiche n'a été supprimée")

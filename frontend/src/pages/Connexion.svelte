@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   import { api } from '../lib/api.js'
   let { onconnecte } = $props()
   let mot = $state('')
@@ -21,7 +22,7 @@
   <label for="mdp" class="discret">Mot de passe</label>
   <input id="mdp" type="password" autocomplete="current-password" bind:value={mot} required />
   {#if message}<p class="erreur" role="alert">{message}</p>{/if}
-  <button class="bouton bouton-principal" disabled={attente}>{attente ? 'Vérification…' : 'Ouvrir le carnet'}</button>
+  <Button type="submit" disabled={attente}>{attente ? 'Vérification…' : 'Ouvrir le carnet'}</Button>
 </form>
 
 <style>

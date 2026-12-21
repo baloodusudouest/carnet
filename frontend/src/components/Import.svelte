@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Import unique (2.8) : un seul endroit pour tous les fichiers. carnet dit d'abord ce qu'il a
   // reconnu et ce qu'il va en faire ; rien n'est importé avant « Importer ».
   import { api } from '../lib/api.js'
@@ -54,7 +55,7 @@
          ondragover={(e) => { e.preventDefault(); survol = true }} ondragleave={() => (survol = false)}
          ondrop={(e) => { e.preventDefault(); e.stopPropagation(); survol = false; choisir(e.dataTransfer.files[0]) }}>
       <p>{fichier ? fichier.name : 'Dépose un fichier ici, ou choisis-le.'}</p>
-      <button class="bouton" disabled={attente} onclick={() => champ.click()}>{fichier ? 'Choisir un autre fichier' : 'Choisir un fichier'}</button>
+      <Button variant="outline" disabled={attente} onclick={() => champ.click()}>{fichier ? 'Choisir un autre fichier' : 'Choisir un fichier'}</Button>
       <input bind:this={champ} type="file" hidden accept=".vcf,.vcard,.csv,.zip,.json,.html,text/vcard,text/csv,application/zip,application/json"
              onchange={(e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; choisir(f) }} />
     </div>
@@ -74,9 +75,9 @@
     </details>
 
     <div class="boutons">
-      <button class="bouton" onclick={() => (ouvert = false)}>Fermer</button>
-      <button class="bouton bouton-principal" disabled={!reconnu || attente || de('import').etat === 'en_cours'} onclick={importer}>
-        {de('import').etat === 'en_cours' ? 'Import…' : 'Importer'}</button>
+      <Button variant="outline" onclick={() => (ouvert = false)}>Fermer</Button>
+      <Button disabled={!reconnu || attente || de('import').etat === 'en_cours'} onclick={importer}>
+        {de('import').etat === 'en_cours' ? 'Import…' : 'Importer'}</Button>
     </div>
   </div>
 </dialog>

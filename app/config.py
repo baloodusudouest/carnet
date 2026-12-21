@@ -21,7 +21,6 @@ class Config:
     password: str                 # mot de passe de l'interface
     static: Path                  # interface compilée
     region: str = "FR"            # région des numéros sans indicatif
-    emoji_groupes: str = ""       # réglage : règles « émoji:groupe;… » (facultatif)
     veille_heure: str = "03:00"   # réglage : heure de la nuit ; vide ou « off » : nuit désactivée
     icloud_url: str = "https://contacts.icloud.com"
     icloud_user: str = ""

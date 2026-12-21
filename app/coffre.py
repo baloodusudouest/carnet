@@ -313,8 +313,8 @@ def arbre_mermaid(nom: str, lignes: list[Relation]) -> str:
 def frise_mermaid(evts: list[tuple[str, str]]) -> str | None:
     """Bloc ```mermaid « timeline » d'une personne : [(date AAAA-MM-JJ, titre)] → une colonne par année. None si vide."""
     par_annee: dict[str, list[str]] = {}
-    for date, titre in sorted(evts):
-        annee = (date or "")[:4]
+    for jour, titre in sorted(evts):
+        annee = (jour or "")[:4]
         if len(annee) == 4 and annee.isdigit() and _mm_frise(titre):
             par_annee.setdefault(annee, []).append(_mm_frise(titre))
     if not par_annee:

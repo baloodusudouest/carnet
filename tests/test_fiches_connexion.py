@@ -13,13 +13,16 @@ from .test_carnet import _config, c, services  # noqa: F401 — fixtures réutil
 
 RACINE = Path(__file__).resolve().parent.parent
 CLE = "cle-anneau-de-test-1234567890"
-IDS = ['icloud', 'immich', 'arbre', 'synology-contacts', 'home-assistant', 'kit-urgence', 'millesime', 'bastide', 'racines', 'coffre-contacts', 'registre', 'nominatim']
+# 3.26.0 : « Arbre (Racines) » et « Racines » sont une seule fiche ; les réseaux ont chacun la leur
+IDS = ['icloud', 'immich', 'racines', 'synology-contacts', 'home-assistant', 'kit-urgence', 'millesime', 'bastide',
+       'coffre-contacts', 'registre', 'nominatim', 'linkedin', 'telegram', 'facebook', 'instagram']
 
 
 @pytest.fixture
 def client(c):
     """carnet de test (faux iCloud, Immich, Gramps, Synology) servi par l'appli, sans session."""
     main.ETAT["carnet"] = c
+    main.SERVICES._dernier.clear()              # le registre est commun au processus : un autre test a pu noter un essai
     try:
         with TestClient(main.app) as cl:
             yield cl
@@ -32,7 +35,7 @@ def connecter(client):
 
 
 CHAMPS = {"id", "nom", "genre", "cible", "etat", "lit", "ecrit", "reglage", "detail", "verifie_le", "guide",
-          "derniere_ecriture", "gestes"}
+          "derniere_ecriture", "gestes", "contenu", "importe_le", "reglages"}
 
 
 def test_forme_du_contrat_3(client):
@@ -69,7 +72,7 @@ def test_verifier_inconnu_et_pas_relie(client):
 
 
 def test_copies_communes_non_retouchees():
-    assert maison.CONTRAT == 3 and maison.VERSION_SOCLE == "0.12.0"
+    assert maison.CONTRAT == 3 and maison.VERSION_SOCLE.startswith("0.17.")
     assert maison.empreinte_calculee() == maison.empreinte_ecrite()
     for nom in maison.FICHIERS_INTERFACE:
         ecrite, calculee = maison.empreinte_interface(RACINE / "frontend" / "src" / "lib" / "services" / nom)
@@ -90,7 +93,7 @@ def test_propre_a_carnet_gestes_et_essais_legers(client, services):
     assert fiches["coffre-contacts"]["etat"] == "pas_relie"
     assert fiches["icloud"]["etat"] == "relie" and fiches["icloud"]["verifie_le"] is None
     avant = (list(services["icloud"].ecritures), list(services["synology"].ecritures))
-    for sid in ("icloud", "synology-contacts", "immich", "arbre"):
+    for sid in ("icloud", "synology-contacts", "immich", "racines"):
         apres = client.post(f"/api/maison/services/{sid}/verifier").json()
         assert apres["verifie_le"] and apres["etat"] in ("repond", "ne_repond_pas"), apres
     assert client.post("/api/maison/services/icloud/verifier").json()["etat"] == "repond"

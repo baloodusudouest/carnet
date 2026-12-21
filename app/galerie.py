@@ -56,7 +56,6 @@ def files(c: Carnet) -> dict:
     morts = attentes.decedes(c)
     cherches = {l["uid"]: dict(l) for l in c.base.tous("SELECT * FROM logos_cherches")}
     connus = {l["cle"] for l in c.base.tous("SELECT cle FROM logos_societes")}
-    portraits_connus = {l["uid"] for l in c.base.tous("SELECT uid FROM portraits WHERE candidats != '[]'")}
     affiches = {l["uid"]: l["posee"] for l in c.base.tous("SELECT uid, posee FROM affiches")}
     choisis = {(l["uid"], l["sorte"]) for l in c.base.tous("SELECT uid, sorte FROM choisis")}
     res = {"portraits": [], "logos": [], "affiches": [], "a_poser": []}

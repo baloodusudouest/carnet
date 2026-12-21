@@ -95,7 +95,7 @@ flowchart TD
   R -->|Se déconnecter| C
 ```
 
-**Navigation permanente.** Six onglets depuis la 2.9.0 : À traiter (compteur : points à décider et fiches sans groupe), Contacts, Groupes, Photos, Connexion (roue si une opération tourne, point rouge si un service est en erreur), Réglages. Sur iPhone : pilule flottante en bas, six icônes sans nom (le nom est le titre de l'écran). Sur PC : rail à gauche, avec les noms.
+**Navigation permanente.** Depuis la 3.26.0 (charte commune 0.17.0), un rail : À traiter (chiffre : seulement ce qui attend une décision), Contacts, Groupes, Photos, Connexion, Réglages. L'appli s'ouvre sur **Contacts** (écran principal). Les informations à compléter (contact incomplet, sans anniversaire, genre, lieux) sont dans « À compléter » (`#/completer`). Sur iPhone : barre du bas, six icônes sans nom, version en bas de Réglages. Sur PC : rail à gauche avec les noms, version en bas du rail. Connexion : une fiche par service (l'ancien écran Outils est fondu dedans) ; Réglages par blocs avec le Journal commun.
 
 **Message bref.** Après chaque écriture, un message apparaît en bas 4 secondes ; il porte un bouton « Annuler » pendant 10 secondes quand l'écriture est réversible ; une erreur reste 8 secondes.
 

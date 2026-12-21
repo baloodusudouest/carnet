@@ -1,4 +1,13 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Thème de carnet (charte 0.17.0) : minimalisme chaleureux (neutres teintés, ceux de carnet), toujours sombre.
+   UNE SEULE LIGNE À CHANGER PAR APPLI : la couleur --app (et --app-contraste, le texte posé dessus).
+   Couleurs déjà prises : docs/format.md, § 1.
+   ───────────────────────────────────────────────────────────────────────────── */
+
 /* Toujours sombre : « dark: » s'applique partout (comme l'Anneau) */
 @custom-variant dark {
   @media all {
@@ -6,66 +15,111 @@
   }
 }
 
-/* Habillage du socle (2.7.0) : minimalisme chaleureux. Du texte, des filets fins, de l'espace,
-   sur des neutres chauds. L'argent porte l'action attendue (bouton plein),
-   le filtre actif et ce qui demande l'attention (compteur, motif d'un point, valeur modifiée).
-   Sombre par défaut, clair quand l'appareil le demande. Les noms des couleurs sont ceux de
-   l'ancien thème (cuir, papier…) pour ne toucher qu'à leurs valeurs. */
+:root {
+  color-scheme: dark;
+  /* Couleur de l'appli et ses deux dérivées (socle 0.17.0, contrastes WCAG mesurés sur la carte #1f1c19) :
+     --app           la couleur elle-même : fonds pleins, pourtour des boutons (≥ 3:1 sur la carte).
+     --app-texte     la variante pour du TEXTE, un compteur ou l'anneau de focus : ≥ 4,5:1 sur la carte (≥ 3:1 pour l'anneau).
+     --app-contraste le texte posé SUR --app : ≥ 4,5:1 sur --app.
+     Méthode pour une autre appli : garder la teinte (h) et la saturation (C) de --app ; pour --app-texte, monter L par pas
+     de 0.02 jusqu'à ≥ 4,5:1 sur #1f1c19 (une couleur déjà claire reste telle quelle) ; pour --app-contraste, prendre
+     L = 0.2 si --app est clair (L ≥ 0.6), L = 0.97 sinon, puis vérifier ≥ 4,5:1. Ici : 10,1:1 et 10,7:1. */
+  --app: #b7c0cc;                         /* l'argent de carnet (couleur inchangée depuis 2.18.2) */
+  --app-texte: #b7c0cc;                   /* déjà clair : ≥ 4,5:1 sur la carte #1f1c19 (9,4:1) */
+  --app-contraste: #121821;               /* texte posé sur l'argent (9,0:1) */
+
+  --radius: 0.75rem;
+  --background: #151311;
+  --foreground: #f2ece2;
+  --card: #1f1c19;
+  --card-foreground: var(--foreground);
+  --popover: #25211d;
+  --popover-foreground: var(--foreground);
+  --primary: var(--app);
+  --primary-foreground: var(--app-contraste);
+  --secondary: #2a2521;
+  --secondary-foreground: var(--foreground);
+  --muted: #2a2521;
+  --muted-foreground: #a89e91;
+  --accent: #2a2521;
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.72 0.18 22);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.16);
+  --ring: var(--app-texte);
+  --valide: oklch(0.78 0.14 155);              /* famille Valider : vert (format.md § 12) */
+  --valide-foreground: oklch(0.2 0.04 155);
+  --relancer: oklch(0.8 0.15 65);              /* famille Relancer : orange (réservé : alertes et relances) */
+  --relancer-foreground: oklch(0.2 0.04 65);
+  --chart-1: var(--app);
+}
+
+
+/* Échelle commune (socle 0.13.0, audit du 12/12/2026) : on ne choisit plus une taille de texte au jugé.
+   Huit tailles nommées, utilisables en classe (text-petit, text-secondaire…) ou en CSS (var(--text-petit)).
+   Un écran en montre trois ou quatre au plus. Les champs gardent 16 px sur téléphone (Safari ne zoome pas).
+   Espaces : multiples de 4 px seulement — en classe (p-3, gap-4…) ou en CSS calc(var(--spacing) * n). */
 @theme {
-  --color-cuir: #151311;        /* fond : anthracite chaud */
-  --color-reliure: #1f1c19;     /* surfaces discrètes (survol, sélection) */
-  --color-couture: #312c27;     /* filets */
-  --color-tranche: #4b443c;     /* bordures actives */
-  --color-champ: #82776b;       /* bord des champs (contraste ≥ 3:1 sur le fond) */
-  --color-papier: #f2ece2;      /* texte principal */
-  --color-mine: #a89e91;        /* texte secondaire */
-  --color-onglet: #b7c0cc;      /* accent : l'argent de carnet (2.18.2 ; l'ocre avant) */
-  --color-sur-onglet: #121821;  /* texte posé sur l'argent */
-  --color-valide: #7fc493;
-  --color-alerte: #ef7b72;
-  --color-ombre: rgb(0 0 0 / 0.5);
+  /* Bascule rail / barre du bas : 900 px (format.md § 1) */
+  --breakpoint-md: 56.25rem;
 
-  /* 3.3 : jetons attendus par les fichiers communs du socle (frontend/src/lib/services/, fiches « Connexion »),
-     alias vers les couleurs de carnet. Ne pas retoucher les fichiers communs : ajuster ici. */
-  --color-background: var(--color-cuir);
-  --color-foreground: var(--color-papier);
-  --color-card: var(--color-reliure);
-  --color-muted: var(--color-couture);
-  --color-card-foreground: var(--color-papier);
-  --color-border: var(--color-couture);
-  --color-input: var(--color-champ);
-  --color-muted-foreground: var(--color-mine);
-  --color-primary: var(--color-onglet);
-  --color-primary-foreground: var(--color-sur-onglet);
-  --color-destructive: var(--color-alerte);
-
-  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-livre: var(--font-sans);   /* les titres ne sont plus en caractères à empattements */
-  /* 3.12.0 : échelle du socle 0.13.0 (audit du 12/12/2026 : 30 tailles au jugé) ; espaces en multiples de 4 px */
   --text-mini: 0.625rem;        /* 10 px : compteur dans une pastille */
   --text-petit: 0.75rem;        /* 12 px : étiquettes, mentions */
   --text-secondaire: 0.875rem;  /* 14 px : précisions, texte secondaire */
   --text-courant: 0.9375rem;    /* 15 px : le texte du corps */
   --text-intertitre: 1.125rem;  /* 18 px : titre de bloc */
   --text-grand: 1.5rem;         /* 24 px : chiffre de tuile */
-  --text-titre: 2rem;           /* 32 px : titre d'écran */
+  --text-titre: 2rem;           /* 32 px : titre d'écran (.titre) */
   --text-affiche: 2.5rem;       /* 40 px : un seul grand nombre par écran */
 }
 
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-app-texte: var(--app-texte);
+  --color-valide: var(--valide);
+  --color-valide-foreground: var(--valide-foreground);
+  --color-relancer: var(--relancer);
+  --color-relancer-foreground: var(--relancer-foreground);
+  --color-chart-1: var(--chart-1);
+}
+
 @layer base {
-  html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
-    body {
-    background: var(--color-cuir); color: var(--color-papier);
-    font-family: var(--font-sans); font-size: var(--text-courant); line-height: 1.5;
-    -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01";
+  * { border-color: var(--border); }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-courant);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
   }
-  :focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
-  input, select, textarea {
-    background: var(--color-cuir); border: 1px solid var(--color-champ); border-radius: 8px;
-    padding: 0.5rem 0.5rem; color: var(--color-papier); width: 100%;
-  }
-  input[type="checkbox"], input[type="radio"] { width: auto; }
-  input:focus, select:focus, textarea:focus { border-color: var(--color-onglet); outline: none; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   button { cursor: pointer; }
   /* Listes déroulantes (socle 0.12.2) : la liste ouverte est dessinée par le navigateur et, sur PC (Windows),
      garde un fond clair malgré color-scheme: dark tout en reprenant le texte clair de l'appli : illisible.
@@ -73,58 +127,71 @@
   select option, select optgroup { background-color: var(--popover); color: var(--popover-foreground); }
   select optgroup { font-weight: 600; }
   select option:disabled { color: var(--muted-foreground); }
-  /* 3.3 : « border » sans couleur dans les fichiers communs = le filet de carnet (comme shadcn dans le socle) */
-  .services-communs *, .services-communs ::before, .services-communs ::after { border-color: var(--color-border); }
-  .services-communs h1.titre { font-size: var(--text-titre); line-height: 1.15; }
+  /* Animation sobre : rien ne bouge si l'appareil demande de réduire les animations */
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { transition: none !important; animation: none !important; }
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
   }
 }
 
 @layer components {
-  .bouton {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    min-height: 2.25rem; padding: 0.5rem 1rem; border-radius: 8px;
-    border: 1px solid var(--color-tranche); color: var(--color-papier); font-weight: 500;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+  /* Titre d'écran : grand, fin, serré. C'est la signature typographique du socle. */
+  .titre { font-size: var(--text-titre); line-height: 1.1; font-weight: 300; letter-spacing: -0.035em; }
+  .etiquette { font-size: var(--text-petit); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); }
+  .chiffre { font-weight: 300; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  /* Attente (socle 0.13.0) : bloc gris qui respire pendant la lecture ; immobile si l'appareil réduit les animations */
+  .attente { display: block; background: var(--muted); animation: attente 1.4s ease-in-out infinite; }
+}
+
+@keyframes attente { 50% { opacity: 0.45; } }
+
+/* Hauteur de bouton commune (0.17.0, format.md § 12) : 44 px sur écran tactile et iPhone, 40 px sur PC à la souris */
+:root { --hauteur-bouton: 2.75rem; }
+@media (min-width: 56.25rem) and (hover: hover) { :root { --hauteur-bouton: 2.5rem; } }
+
+/* ─── Propre à carnet ───────────────────────────────────────────────────────────────────────────────────────────
+   3.26.0 : les anciens noms de couleurs (cuir, papier, onglet…) restent des alias vers les jetons du socle, pour que
+   le CSS des écrans continue de s'écrire avec eux. Plus de .bouton ni .pastille : tout passe par le composant Button. */
+:root {
+  --color-cuir: var(--background);
+  --color-reliure: var(--card);
+  --color-couture: #312c27;
+  --color-tranche: #4b443c;
+  --color-champ: #82776b;
+  --color-papier: var(--foreground);
+  --color-mine: var(--muted-foreground);
+  --color-onglet: var(--app);
+  --color-sur-onglet: var(--app-contraste);
+  --color-valide: var(--valide);
+  --color-alerte: var(--destructive);     /* 3.26.0 : allergie, champs invalides, erreurs (rouge lisible sur le fond sombre) ; « à connaître » prend --relancer */
+  --color-ombre: rgb(0 0 0 / 0.5);
+  --font-livre: var(--font-sans);
+}
+@layer base {
+  input, select, textarea {
+    background: var(--background); border: 1px solid var(--color-champ); border-radius: 8px;
+    padding: 0.5rem 0.5rem; color: var(--foreground); width: 100%;
   }
-  .bouton:hover { background: var(--color-reliure); }
-  .bouton:disabled { opacity: 0.45; cursor: not-allowed; }
-  /* Le bouton plein est en argent : un seul par bloc, l'action attendue */
-  .bouton-principal { background: var(--color-onglet); border-color: var(--color-onglet); color: var(--color-sur-onglet); font-weight: 600; }
-  .bouton-principal:hover { background: color-mix(in srgb, var(--color-onglet) 88%, var(--color-papier)); border-color: transparent; }
-  .bouton-danger { border-color: color-mix(in srgb, var(--color-alerte) 60%, transparent); color: var(--color-alerte); }
-  .pastille {
-    display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2rem; padding: 0 0.75rem;
-    border-radius: 9999px; border: 1px solid var(--color-couture); color: var(--color-mine); font-size: var(--text-secondaire);
-    transition: background-color 0.15s ease, color 0.15s ease;
-  }
-  .pastille[aria-pressed="true"] { border-color: var(--color-onglet); color: var(--color-papier);
-    background: color-mix(in srgb, var(--color-onglet) 16%, transparent); }
-  /* 2.22.2 : le genre a ses couleurs (rose, bleu, violet), sur les boutons d'« À traiter » et sur la fiche */
-  .genre-femme { --genre: #ec8fb8; }
-  .genre-homme { --genre: #7fb0ee; }
-  .genre-autre { --genre: #c4a5f0; }
-  .bouton.genre-femme, .bouton.genre-homme, .bouton.genre-autre {
-    border-color: color-mix(in srgb, var(--genre) 70%, transparent); color: var(--genre); font-weight: 600;
-    background: color-mix(in srgb, var(--genre) 14%, transparent); }
-  .bouton.genre-femme:hover, .bouton.genre-homme:hover, .bouton.genre-autre:hover {
-    background: color-mix(in srgb, var(--genre) 28%, transparent); border-color: var(--genre); }
-  .pastille.genre-femme[aria-pressed="true"], .pastille.genre-homme[aria-pressed="true"], .pastille.genre-autre[aria-pressed="true"] {
-    border-color: var(--genre); color: var(--genre); background: color-mix(in srgb, var(--genre) 18%, transparent); }
-  /* Titres : fins et serrés en grand (signature du socle), plus fermes en petit */
-  .titre { font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.015em; }
-  h1.titre { font-weight: 300; letter-spacing: -0.035em; }
-  .feuille { background: transparent; border: 1px solid var(--color-couture); border-radius: 12px; }
-  .discret { color: var(--color-mine); }
-  .etiquette { font-size: var(--text-petit); letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-mine); }
-  .avant { color: var(--color-mine); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--color-alerte) 70%, transparent); }
-  .apres { color: var(--color-papier); background: color-mix(in srgb, var(--color-onglet) 22%, transparent); border-radius: 4px; padding: 0 0.25rem; }
-  /* Écran tactile ou petit écran : 16 px dans les champs (Safari ne zoome plus) et aucune
-     cible sous 44 px. Dans cette couche, pour passer devant .bouton et .pastille. */
+  input[type="checkbox"], input[type="radio"] { width: auto; }
+  input:focus, select:focus, textarea:focus { border-color: var(--app-texte); outline: none; }
+  .services-communs *, .services-communs ::before, .services-communs ::after { border-color: var(--border); }
   @media (pointer: coarse), (max-width: 899px) {
     input, select, textarea { font-size: 16px; }
     input[type="checkbox"], input[type="radio"] { width: 1.375rem; height: 1.375rem; }
-    .bouton, .pastille { min-height: 2.75rem; }
   }
+}
+@layer components {
+  .genre-femme { --genre: #ec8fb8; }
+  .genre-homme { --genre: #7fb0ee; }
+  .genre-autre { --genre: #c4a5f0; }
+  [data-slot='button'].genre-femme, [data-slot='button'].genre-homme, [data-slot='button'].genre-autre {
+    border-color: color-mix(in srgb, var(--genre) 70%, transparent); color: var(--genre); font-weight: 600;
+    background: color-mix(in srgb, var(--genre) 14%, transparent); }
+  [data-slot='button'].genre-femme:hover, [data-slot='button'].genre-homme:hover, [data-slot='button'].genre-autre:hover {
+    background: color-mix(in srgb, var(--genre) 28%, transparent); border-color: var(--genre); }
+  [data-slot='button'].genre-femme[aria-pressed="true"], [data-slot='button'].genre-homme[aria-pressed="true"], [data-slot='button'].genre-autre[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--genre) 35%, transparent); border-color: var(--genre); color: var(--genre); }
+  .feuille { background: transparent; border: 1px solid var(--color-couture); border-radius: 12px; }
+  .discret { color: var(--muted-foreground); }
+  .avant { color: var(--muted-foreground); text-decoration: line-through; }
+  .apres { color: var(--foreground); background: color-mix(in srgb, var(--app) 22%, transparent); border-radius: 4px; padding: 0 0.25rem; }
 }

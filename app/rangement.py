@@ -9,8 +9,8 @@ départ + chambre) : il ne bouge plus quand les dates du séjour changent. Les g
 """
 from __future__ import annotations
 
-from . import evenements, journaux, personnes
-from .carnet import Carnet, ErreurCarnet
+from . import journaux, personnes
+from .carnet import Carnet
 from .evenements import SejourInconnu, _Index, _mot_dans, _sejours_registre
 from .temps import iso, maintenant
 

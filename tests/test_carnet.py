@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from . import journal_aide
 from app import actions, icloud, liaisons, linkedin, nuit, photos, sorties, traiter
 from app.carnet import Carnet, ErreurCarnet, Occupe
 from app.config import Config
@@ -40,8 +41,7 @@ def _config(tmp_path: Path, **kw) -> Config:
                 icloud_user="moi@icloud.com", icloud_password="abcd-efgh-ijkl-mnop", immich_cle="cle",
                 immich_url="http://immich:2283", arbre_utilisateur="carnet", arbre_password="gw",
                 arbre_url="http://gramps:5000", synology_url="https://nas:4001/carddav/carnet/",
-                synology_password="syno", ha_token="jeton-ha", kit_config=tmp_path / "kit",
-                emoji_groupes="🔧:Artisans et services")
+                synology_password="syno", ha_token="jeton-ha", kit_config=tmp_path / "kit")
     base.update(kw)
     return Config(**base)
 
@@ -345,15 +345,19 @@ def test_forme_du_nom_et_des_numeros(c, services):
     assert "AAAA-1111" not in {p["uid"] for p in points(c, "forme")}
 
 
-def test_emoji_groupe(c, services):
+def test_plus_de_groupe_par_emoji(c, services, monkeypatch):
+    """3.26.0 : « Émojis → groupes » est retiré. Un émoji dans une fiche ne propose plus de groupe, n'en pose aucun, et
+    n'en retire aucun d'iCloud ; l'ancienne variable de la stack est ignorée sans erreur."""
+    monkeypatch.setenv("CARNET_EMOJI_GROUPES", "🔧:Artisans et services")
     ic = services["icloud"]
+    avant = set(c.fiches()["CCCC-3333"]["groupes"])
     ic.modifier_sur_iphone("CCCC-3333", ic.texte("CCCC-3333").replace("FN:Plomberie Garonne", "FN:Plomberie Garonne 🔧")
                            .replace("ORG:Plomberie Garonne;", "ORG:Plomberie Garonne 🔧;"))
     with c.ecriture():
         icloud.relire(c)
-    [p] = points(c, "emoji")
-    actions.repondre(c, p["id"], "appliquer")
-    assert "Artisans et services" in c.fiches()["CCCC-3333"]["groupes"]
+    assert not points(c, "emoji")
+    assert set(c.fiches()["CCCC-3333"]["groupes"]) == avant
+    assert not hasattr(c.cfg, "emoji_groupes")
 
 
 def test_liaison_proposee_puis_pas_lui(c):
@@ -1337,7 +1341,7 @@ def test_logo_de_reseau_garde_en_cache(c):
 def test_sante_des_services_et_linkedin_dans_le_bilan(c):
     from app import main
     c.base.ecrire("synology", {"erreur": "Synology injoignable"})
-    s = main.sante(c)
+    s = main.sante_services(c)
     assert s["icloud"]["etat"] == "ok" and s["synology"] == {"etat": "erreur", "message": "Synology injoignable"}
     assert s["telegram"]["etat"] == "off"
     assert "linkedin" in reseaux.bilan(c) and list(reseaux.bilan(c))[0] == "linkedin"
@@ -1815,7 +1819,7 @@ def test_28_fetes_eteintes_puis_ecrites(c, services):
     texte = services["icloud"].texte("AAAA-1111")
     assert "X-ABLabel:Fête" in texte and "X-APPLE-OMIT-YEAR=1604:1604-08-11" in texte
     assert "X-ABRELATEDNAMES" in texte and "PHOTO" in texte             # le reste de la carte n'a pas bougé
-    j = famille.journal(c)
+    j = journal_aide.automatiques(c)
     assert [(x["sujet"], x["service"], x["apres"]) for x in j] == [("fete", "icloud", "--08-11")]
     assert famille.fetes_a_ecrire(c) == []
     # Une fête saisie à la main n'est jamais remplacée
@@ -1865,7 +1869,7 @@ def test_28_mariage_rempli_jamais_ecrase(c, services):
     nuit.passer(c, "test")
     assert c.fiche("DDDD-4444")["mariage"] == c.fiche("AAAA-1111")["mariage"] == "2010-06-12"
     assert "X-ABLabel:Mariage" in services["icloud"].texte("DDDD-4444") and "X-PERSO:garder" in services["icloud"].texte("DDDD-4444")
-    assert {(x["service"], x["sujet"]) for x in famille.journal(c)} == {("icloud", "mariage")}
+    assert {(x["service"], x["sujet"]) for x in journal_aide.automatiques(c)} == {("icloud", "mariage")}
     # 2.9.2 : une seule entrée pour le couple, aux deux noms
     m = sorties.ha_anniversaires(c)["mariages"]
     assert len(m) == 1 and m[0]["couple"] and len(m[0]["noms"]) == 2 and m[0]["nom"] == " et ".join(m[0]["noms"])
@@ -2242,7 +2246,7 @@ def test_29_tuiles_d_a_traiter(c, services):
 
 def test_29_connexion_verifier_n_ecrit_rien_synchroniser_ecrit_le_sur(c, services):
     from app import connexion, famille
-    from app.main import sante
+    from app.main import sante_services as sante
     from app import reseaux
     tm, im = services["arbre"], services["immich"]
     liaisons.lier(c, "AAAA-1111", "arbre", "t-claire")

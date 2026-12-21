@@ -44,8 +44,10 @@ def test_rubriques_identiques_au_contrat_et_valides():
     cles = [r["cle"] for f in d["familles"] for r in f["rubriques"]]
     assert len(cles) == len(set(cles)) and "autre" in cles and d["interdits"]["cle"] == "interdits"
     assert {"metier", "conjoint", "enfants", "animaux", "plats-aimes", "ton", "si-c-etait"} <= set(cles)
-    contrat = Path("/home/claude/consignes/rubriques_journaux.json")
-    if contrat.exists():                                     # sur la machine de travail : copie à l'identique
+    import os
+    chemin = os.environ.get("CARNET_CONTRAT_JOURNAUX")        # copie du contrat commun, si on veut la comparer
+    contrat = Path(chemin) if chemin else None
+    if contrat and contrat.exists():                                     # sur la machine de travail : copie à l'identique
         assert contrat.read_bytes() == ici.read_bytes()
 
 

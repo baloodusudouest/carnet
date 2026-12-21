@@ -242,8 +242,22 @@ def sauvegarder(c: Carnet, motif: str = "nuit") -> str:
     textes += [l["texte"] for l in c.base.tous("SELECT texte FROM groupes ORDER BY uid")]
     export.ecrire_atomique(dossier / nom, "".join(t if t.endswith("\n") else t + "\r\n" for t in textes))
     c.base.noter("sauvegarde", f"Sauvegarde d'iCloud : {len(textes)} cartes ({nom})", {"fichier": nom, "cartes": len(textes)})
+    c.base.ecrire("derniere_sauvegarde", {"le": iso(quand), "fichier": nom})    # 3.26.0 : /status la lit ici (le Journal n'est plus relu)
     purger(c)
     return nom
+
+
+def derniere_sauvegarde(c: Carnet) -> str | None:
+    """Date de la dernière sauvegarde d'iCloud, pour /status. Au premier démarrage en 3.26.0, elle est reprise de l'ancienne
+    table `journal` (puis gardée dans `kv`) : Home Assistant ne voit pas une sauvegarde disparaître."""
+    gardee = c.base.lire("derniere_sauvegarde")
+    if isinstance(gardee, dict) and gardee.get("le"):
+        return gardee["le"]
+    ancienne = c.base.journal("sauvegarde", 1)
+    if ancienne:
+        c.base.ecrire("derniere_sauvegarde", {"le": ancienne[0]["le"], "fichier": (ancienne[0].get("details") or {}).get("fichier")})
+        return ancienne[0]["le"]
+    return None
 
 
 def purger(c: Carnet) -> int:
@@ -331,9 +345,10 @@ def _maj_groupes(c: Carnet, dav, uid: str, avant: list[str], apres: list[str]) -
 
 def ecrire(c: Carnet, uid: str, fiche: dict, photo: tuple[bytes, str] | None = None,
            origine: str = "manuel", motif: str = "modification", etag_vu: str | None = None,
-           forcer: set[str] | None = None) -> dict:
+           forcer: set[str] | None = None, sans_conflit: bool = False) -> dict:
     """Écrit une fiche existante dans iCloud (verrou d'écriture déjà pris).
     forcer : champs réécrits même s'ils semblent identiques (mise en forme de la carte).
+    sans_conflit : sur un refus 412 d'iCloud, rien n'est ajouté à « À traiter » (annulation d'une écriture automatique).
     etag_vu : version que l'interface avait affichée ; si la carte a changé depuis (relue la nuit
     après une modification sur l'iPhone), rien n'est écrit et les deux versions vont en conflit.
     Renvoie {etag, jeton} ; jeton sert à « Annuler » pendant 10 s."""
@@ -355,6 +370,8 @@ def ecrire(c: Carnet, uid: str, fiche: dict, photo: tuple[bytes, str] | None = N
         try:
             etag_put = dav.ecrire(ligne["href"], texte, _etag_sur(c, dav, ligne))
         except Conflit:
+            if sans_conflit:                  # 3.26.0 : une annulation refusée par iCloud (412) ne crée aucun conflit dans « À traiter »
+                raise ErreurCarnet("Le contact a changé dans iCloud depuis : rien n'est défait.")
             _signaler_conflit(c, dav, uid, ligne, fiche)
             raise ErreurCarnet("Ce contact vient d'être modifié sur l'iPhone : rien n'a été écrasé. "
                                "Les deux versions t'attendent dans « À traiter ».")

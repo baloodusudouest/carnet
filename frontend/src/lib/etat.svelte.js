@@ -1,6 +1,7 @@
 // État partagé de l'interface : page affichée (adresse #/…), accueil (compteurs, tâche en
 // cours), liste des contacts gardée en mémoire et message bref avec « Annuler ».
 import { api } from './api.js'
+import { ECRAN_PRINCIPAL } from './config.js'
 
 function lireTri() {
   try { return localStorage.getItem('carnet-tri') === 'nom' ? 'nom' : 'prenom' } catch { return 'prenom' }
@@ -27,7 +28,7 @@ export function choisirTri(tri) {
 }
 
 function lireRoute() {
-  const morceaux = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'a-traiter').split('/').map(decodeURIComponent)
+  const morceaux = (location.hash.replace(/^#\/?/, '').split('?')[0] || ECRAN_PRINCIPAL).split('/').map(decodeURIComponent)
   return { page: morceaux[0], args: morceaux.slice(1) }
 }
 

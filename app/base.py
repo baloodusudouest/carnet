@@ -469,6 +469,12 @@ class Base:
         self.cx.execute("PRAGMA foreign_keys=ON")
         self._verrou = threading.RLock()
         self.generation = 0
+        # 3.26.0 : Journal commun (charte § 11). `sortie_journal(type, message, details, le) -> bool` est posée au démarrage
+        # (app/historique.py) : sans elle (tests, outils), les lignes restent dans la table `journal` comme avant.
+        # `sortie_automatique(id)` : une écriture automatique vient d'entrer dans la table `automatiques`.
+        self.journal_commun = None
+        self.sortie_journal = None
+        self.sortie_automatique = None
         with self._verrou:
             self.cx.executescript(SCHEMA)
             self._completer_colonnes()
@@ -587,10 +593,33 @@ class Base:
     def noter(self, type_: str, message: str, details: Any = None, le: str | None = None) -> None:
         """Ligne de journal. Les journaux /ha/… n'y mettent jamais de nom ni de date."""
         from .temps import iso, maintenant
+        if self.sortie_journal is not None:
+            try:
+                if self.sortie_journal(type_, message, details, le):
+                    return
+            except Exception:  # noqa: BLE001 — le Journal commun en panne n'empêche jamais le geste : ancienne table
+                pass
         self.executer("INSERT INTO journal(le, type, message, details) VALUES (?, ?, ?, ?)",
                       (le or iso(maintenant()), type_, message,
                        json.dumps(details, ensure_ascii=False) if details is not None else None))
         self.executer("DELETE FROM journal WHERE id NOT IN (SELECT id FROM journal ORDER BY id DESC LIMIT 2000)")
+
+    def noter_automatique(self, le: str, service: str, sujet: str, cible: str, avant: str | None, apres: str) -> int:
+        """Une écriture faite par carnet tout seul : table `automatiques` (de quoi la défaire) + une ligne au Journal commun."""
+        with self.transaction() as cx:
+            ident = cx.execute("INSERT INTO automatiques(le, service, sujet, cible, avant, apres) VALUES (?,?,?,?,?,?)",
+                               (le, service, sujet, cible, avant or None, apres)).lastrowid
+        if self.sortie_automatique is not None:
+            try:
+                self.sortie_automatique(ident)
+            except Exception:  # noqa: BLE001 — la ligne du journal se rattrape à la reprise
+                pass
+        return ident
+
+    def anciennes_lignes(self) -> list[dict]:
+        """Les lignes de l'ancienne table `journal` (pour la reprise dans le Journal commun), de la plus vieille à la plus récente."""
+        return [{"id": l["id"], "le": l["le"], "type": l["type"], "message": l["message"], "details": l["details"]}
+                for l in self.tous("SELECT * FROM journal ORDER BY id")]
 
     def journal(self, type_: str | None = None, limite: int = 50) -> list[dict]:
         if type_:

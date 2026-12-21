@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Logo fourni à la main : glissé depuis une autre fenêtre (image ou adresse), fichier glissé,
   // image collée, ou choisie dans les fichiers ou les photos de l'iPhone. Rien n'est écrit ici :
   // le logo devient un candidat que l'on voit avant de le poser.
@@ -40,12 +41,13 @@
   }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="depot" class:survol class:compact role="group" aria-label="Déposer un logo" tabindex="0"
      ondragover={(e) => { e.preventDefault(); survol = true }} ondragleave={() => (survol = false)} ondrop={lacher} onpaste={coller}>
   <p class="consigne">{attente ? 'Lecture de l\'image…' : compact ? 'Glisse ou colle un logo ici' : 'Glisse un logo ici depuis une autre fenêtre, ou colle une image.'}</p>
   <div class="actions">
-    <button class="bouton" disabled={attente} onclick={() => champ.click()}>Choisir une image</button>
-    {#if google}<a class="bouton" href={google} target="_blank" rel="noreferrer">Chercher sur Google Images</a>{/if}
+    <Button variant="outline" disabled={attente} onclick={() => champ.click()}>Choisir une image</Button>
+    {#if google}<Button variant="outline" href={google} target="_blank" rel="noreferrer">Chercher sur Google Images</Button>{/if}
   </div>
   <input bind:this={champ} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
          onchange={(e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (f) envoyer(f) }} />
@@ -59,5 +61,5 @@
   .depot.compact { padding: 0.5rem; gap: 0.5rem; }
   .consigne { color: var(--color-mine); font-size: var(--text-secondaire); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .compact .bouton { min-height: 2.1rem; padding: 0 0.75rem; font-size: var(--text-secondaire); }
+  .compact :global(button) { min-height: 2.1rem; padding: 0 0.75rem; font-size: var(--text-secondaire); }
 </style>

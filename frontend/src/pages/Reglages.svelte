@@ -1,93 +1,117 @@
 <script>
-  import Repliable from '$lib/components/Repliable.svelte'
-  // Réglages (2.9) : la nuit, l'analyse globale, ce que carnet a écrit tout seul, les exceptions,
-  // le journal et la session. Les services et les attentes par groupe sont dans Connexion.
-  // 2.26 : réglages d'usage (sortis de la stack) et « Restaurer les réglages » (sauvegardes de l'Anneau).
+  // Réglages (3.26.0, charte commune 0.17.0) : par blocs, un « Enregistrer » par bloc ; puis le commun, toujours dans cet
+  // ordre : Restaurer les réglages, Journal, lignes d'état, version et déconnexion.
+  //  - « La nuit » : un seul bloc (le jour : interrupteur et heure) ; la nuit de chaque service est sur sa fiche, dans Connexion.
+  //  - Ce qui n'est pas un service est ici : Sauvegardes d'iCloud (copies, export), Importer un fichier, Attentes, Exceptions.
+  //  - Le Journal commun remplace « Écrit par carnet tout seul » et « Entrées du journal » : « Annuler » y reprend « Défaire ».
+  //  - Aucun nom de variable, d'identifiant ni de date au format machine à l'écran.
   import { onMount } from 'svelte'
-  import { api } from '../lib/api.js'
-  import { dire, erreur, etat, rafraichirAccueil, rafraichirContacts } from '../lib/etat.svelte.js'
-  import BoutonAnneau from '../components/BoutonAnneau.svelte'
-  import { de, occupe, tache } from '../lib/suivi.svelte.js'
+  import Moon from '@lucide/svelte/icons/moon'
+  import ScanSearch from '@lucide/svelte/icons/scan-search'
+  import Download from '@lucide/svelte/icons/download'
+  import { api } from '$lib/api.js'
+  import { NOM_APPLI } from '$lib/config.js'
+  import { dateCourte, dateHeure } from '$lib/dates.ts'
+  import { Button } from '$lib/components/ui/button/index.js'
+  import Champ from '$lib/components/Champ.svelte'
+  import Interrupteur from '$lib/components/Interrupteur.svelte'
+  import Journal from '$lib/components/Journal.svelte'
+  import Repliable from '$lib/components/Repliable.svelte'
+  import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
+  import BoutonSuivi from '$lib/components/BoutonSuivi.svelte'
+  import Attentes from '../components/Attentes.svelte'
+  import Import from '../components/Import.svelte'
+  import { dire, erreur, etat, rafraichirAccueil, rafraichirContacts } from '$lib/etat.svelte.js'
+  import { occupe, tache, telecharger } from '$lib/suivi.svelte.js'
 
-  let e = $state(null)
-  let auto = $state(null)
+  let { version = '', deconnecter, onversion = () => {} } = $props()
+
+  const CHAMP = 'h-(--hauteur-bouton) min-w-0 rounded-lg border border-input bg-card px-3 text-courant outline-none focus:border-ring'
+  let e = $state(null)                // GET /api/etat
   let exceptions = $state(null)
-  let attente = $state(false)
-  const bloque = $derived(attente || occupe() || etat.accueil?.tache?.etat === 'en_cours')
-  const date = (iso) => iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : 'jamais'
-  const jour = (iso) => iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''
+  let journal = $state(null)          // le Journal est rechargé par journal.lire(), jamais recréé
+  let importOuvert = $state(false)
+  const bloque = $derived(occupe() || etat.accueil?.tache?.etat === 'en_cours')
 
   async function charger() {
-    try { [e, auto, exceptions] = await Promise.all([api.get('/api/etat'), api.get('/api/automatique'), api.get('/api/exceptions')]) }
-    catch (err) { erreur(err) }
+    try { [e, exceptions] = await Promise.all([api.get('/api/etat'), api.get('/api/exceptions')]) } catch (err) { erreur(err) }
   }
   async function fond(cle, chemin, corps, nom) {
     try { await tache(cle, chemin, corps, nom); await rafraichirContacts() } catch (err) { erreur(err) }
-    charger()
+    charger(); journal?.lire()
   }
-  // Analyse globale ; la remise à zéro des validations se confirme deux fois (bouton, puis mot à taper)
-  let zero = $state({ ouvert: false, mot: '' })
-  async function analyser(remettre) {
-    const corps = remettre ? { remettre_a_zero: true, confirmation: zero.mot } : {}
-    zero = { ouvert: false, mot: '' }
-    await fond('analyse', '/api/analyse', corps, 'analyse')
-  }
-  async function defaire(x) {
-    attente = true
-    try {
-      const r = await api.post(`/api/automatique/defaire/${x.id}`)
-      dire(r?.message || 'Défait.')
-      auto = await api.get('/api/automatique'); rafraichirContacts()
-    } catch (err) { erreur(err) } finally { attente = false }
-  }
-  async function retirerException(x) {
-    try {
-      await api.post(`/api/contacts/${encodeURIComponent(x.uid)}/exception`, { info: x.info, oui: false })
-      exceptions = await api.get('/api/exceptions'); rafraichirContacts(); rafraichirAccueil()
-    } catch (err) { erreur(err) }
-  }
-  // ---- 2.26 : réglages d'usage
-  const NOMS = {
-    veille_heure: 'Heure de la nuit', emoji_groupes: 'Émojis → groupes', synology_carnet: 'Carnet d\'adresses Synology',
-    synology_verifier_tls: 'Vérifier le certificat de Synology', auto_fetes: 'Nuit : écrire les fêtes (iCloud)',
-    auto_famille: 'Nuit : mariages et décès de l\'arbre (Racines)', nuit_immich: 'Nuit : Immich', nuit_synology: 'Nuit : copie Synology',
-    nuit_kit: 'Nuit : kit d\'urgence',
-    nuit_contacts: 'Nuit : coffre Contacts',
-    ma_fiche: 'Ma fiche',
-  }
-  const lisible = (v) => v === true ? 'oui' : v === false ? 'non' : (v === '' || v == null) ? '(vide)' : String(v)
-  let r = $state(null)            // réglages enregistrés
-  let f = $state(null)            // formulaire
-  let enregistrement = $state(false)
+
+  // ------------------------------------------------------------ réglages d'usage : la nuit, ma fiche
+  let noms = $state({})
+  const nom = (cle) => noms[cle] ?? 'Un autre réglage'
+  let r = $state(null)                // réglages enregistrés
+  let nuit = $state({ actif: false, heure: '03:00' })
+  let maFiche = $state('')
+  let message = $state({ nuit: '', fiche: '' })
+  let envoi = $state('')
   function remplir(x) {
     r = x
     const active = x.veille_heure && x.veille_heure !== 'off'
-    f = { nuit: !!active, heure: active ? x.veille_heure : (f?.heure || '03:00'), emoji_groupes: x.emoji_groupes,
-          synology_carnet: x.synology_carnet, synology_verifier_tls: x.synology_verifier_tls, ma_fiche: x.ma_fiche ?? '' }
+    nuit = { actif: !!active, heure: active ? x.veille_heure : (nuit.heure || '03:00') }
+    maFiche = x.ma_fiche ?? ''
   }
-  const voulus = $derived(f ? { veille_heure: f.nuit ? f.heure : 'off', emoji_groupes: f.emoji_groupes,
-                                synology_carnet: f.synology_carnet, synology_verifier_tls: f.synology_verifier_tls,
-                                ma_fiche: f.ma_fiche } : {})
-  // 3.9 : « Ma fiche » — la fiche de Julien, point d'arrivée de l'ouverture de Douze points (personnes seulement)
+  const modifieNuit = $derived(!!r && (nuit.actif ? nuit.heure : 'off') !== r.veille_heure)
+  const modifieFiche = $derived(!!r && maFiche !== (r.ma_fiche ?? ''))
   const personnes = $derived((etat.contacts || []).filter((x) => x.prenom || x.nom_famille)
     .slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr')))
-  const modifie = $derived(!!r && Object.entries(voulus).some(([k, v]) => r[k] !== v))
-  async function chargerReglages() {
-    try { remplir((await api.get('/api/reglages')).reglages) } catch (err) { erreur(err) }
+  async function lireReglages() {
+    try { const rep = await api.get('/api/reglages'); noms = rep.noms ?? {}; remplir(rep.reglages) } catch (err) { erreur(err) }
   }
-  async function enregistrer() {
-    enregistrement = true
+  async function enregistrer(bloc, corps) {
+    envoi = bloc; message = { ...message, [bloc]: '' }
     try {
-      remplir((await api.put('/api/reglages', voulus)).reglages)
-      dire('Réglages enregistrés.')
-      e = await api.get('/api/etat')
-    } catch (err) { erreur(err) } finally { enregistrement = false }
+      remplir((await api.put('/api/reglages', corps)).reglages)
+      message = { ...message, [bloc]: 'Réglage enregistré.' }
+      journal?.lire(); charger()
+    } catch (err) { message = { ...message, [bloc]: err.message } }
+    envoi = ''
   }
 
-  // ---- 2.26 : restaurer depuis une sauvegarde de l'Anneau
-  let rest = $state({ ouvert: false, dates: null, le: '', diff: null, message: '', attente: false })
+  // ------------------------------------------------------------ analyse globale
+  async function analyser(remettre) {
+    await fond('analyse', '/api/analyse', remettre ? { remettre_a_zero: true, confirmation: 'REMETTRE' } : {}, 'analyse')
+  }
+
+  // ------------------------------------------------------------ sauvegardes d'iCloud
+  let sauvegarde = $state(null)       // { nom, cartes }
+  let choisies = $state([])
+  let filtre = $state('')
+  let restauration = $state(false)
+  async function ouvrirSauvegarde(nomFichier) {
+    if (!nomFichier) { sauvegarde = null; return }
+    try { sauvegarde = { nom: nomFichier, cartes: await api.get(`/api/sauvegardes/${encodeURIComponent(nomFichier)}`) }; choisies = [] }
+    catch (err) { erreur(err) }
+  }
+  async function remettreFiches() {
+    restauration = true
+    try {
+      const res = await api.post(`/api/sauvegardes/${encodeURIComponent(sauvegarde.nom)}/restaurer`, { uids: choisies })
+      dire(`${res.restaurees} fiche(s) remise(s), ${res.recreees} recréée(s)${res.erreurs.length ? `, ${res.erreurs.length} erreur(s)` : ''}.`)
+      await rafraichirContacts(); journal?.lire(); ouvrirSauvegarde(sauvegarde.nom)
+    } catch (err) { erreur(err) } finally { restauration = false }
+  }
+  const cartesVisibles = $derived((sauvegarde?.cartes || []).filter((c) =>
+    c.etat !== 'identique' && (!filtre || c.nom.toLowerCase().includes(filtre.toLowerCase()))))
+  const chargerFichier = (cle, url, nomFichier) => telecharger(cle, url, nomFichier).catch(erreur)
+
+  // ------------------------------------------------------------ exceptions
+  async function retirerException(x) {
+    try {
+      await api.post(`/api/contacts/${encodeURIComponent(x.uid)}/exception`, { info: x.info, oui: false })
+      exceptions = await api.get('/api/exceptions'); rafraichirContacts(); rafraichirAccueil(); journal?.lire()
+    } catch (err) { erreur(err) }
+  }
+
+  // ------------------------------------------------------------ restaurer depuis une sauvegarde de l'Anneau
+  let rest = $state({ dates: null, le: '', diff: null, message: '', attente: false })
+  const valeur = (v) => v === true ? 'oui' : v === false ? 'non' : (v === '' || v == null) ? '(vide)' : String(v)
   async function voirSauvegardes() {
-    rest = { ouvert: true, dates: null, le: '', diff: null, message: '', attente: true }
+    rest = { dates: null, le: '', diff: null, message: '', attente: true }
     try { rest.dates = (await api.get('/api/restaurer')).dates; if (!rest.dates.length) rest.message = 'L\'Anneau n\'a encore aucune sauvegarde de carnet.' }
     catch (err) { rest.message = err.message }
     finally { rest.attente = false }
@@ -104,218 +128,226 @@
     rest.attente = true
     try {
       const res = await api.post('/api/restaurer', { le: rest.le })
-      remplir(Object.fromEntries(Object.entries(res.reglages)))
+      remplir(res.reglages)
       dire(`Réglages restaurés (${res.changes.length} changement(s)).`)
-      rest = { ouvert: false, dates: null, le: '', diff: null, message: '', attente: false }
-      e = await api.get('/api/etat')
+      rest = { dates: null, le: '', diff: null, message: '', attente: false }
+      charger(); journal?.lire()
     } catch (err) { rest.message = err.message; rest.attente = false }
   }
 
-  async function deconnecter() { await api.post('/api/deconnexion'); etat.connecte = false }
-  const SERVICES_ECRITS = { icloud: 'iCloud', arbre: 'arbre (avant la 3.15)', immich: 'Immich' }
-  onMount(() => { charger(); chargerReglages(); if (!etat.contacts) rafraichirContacts().catch(() => {}) })
+  onMount(() => { charger(); lireReglages(); if (!etat.contacts) rafraichirContacts().catch(() => {}) })
 </script>
 
-<section class="page">
-  <h1 class="titre">Réglages</h1>
-  {#if !e || !auto}
-    <p class="discret">Chargement…</p>
-  {:else}
-    <div class="feuille bloc">
-      <h2 class="titre">La nuit</h2>
-      <dl>
-        <dt>Heure</dt><dd>{e.services.nuit || 'désactivée'}</dd>
-        <dt>Dernière nuit</dt>
-        <dd>{date(e.nuit?.le)}{e.nuit ? `, ${e.nuit.ecrites} écriture(s), ${e.nuit.liaisons} liaison(s)` : ''}
-          {#if e.nuit?.reportees}, {e.nuit.reportees} reportée(s) à la nuit suivante{/if}</dd>
-      </dl>
-      <p class="discret">Chaque nuit : sauvegarde d'iCloud, relecture, puis la synchronisation des services dont l'interrupteur « la nuit » est allumé dans <a href="#/connexion">Connexion</a>.</p>
-      {#if e.nuit?.erreur}<p class="alerte" role="alert">{e.nuit.erreur}</p>{/if}
-      {#each e.nuit?.details || [] as d}<p class="discret">{d}</p>{/each}
-      <div class="boutons">
-        <BoutonAnneau icone="nuit" libelle="Lancer la nuit maintenant" enCours="Nuit en cours…" {...de('nuit')}
-                      disabled={bloque} onclick={() => fond('nuit', '/api/nuit', {}, 'nuit')} />
-      </div>
-    </div>
+<header class="mb-5"><h1 class="titre">Réglages</h1></header>
 
-    {#if f}
-      <div class="feuille bloc" id="reglages-usage">
-        <h2 class="titre">Réglages d'usage</h2>
-        <p class="discret">Ils se changent ici (avant la 2.26, dans la stack). L'Anneau les sauvegarde chaque nuit.</p>
-        <label class="bascule">
-          <input type="checkbox" role="switch" bind:checked={f.nuit} aria-label="La nuit chaque jour" />
-          <span><strong>La nuit chaque jour</strong>
-            <span class="etat-bascule" class:actif={f.nuit}>{f.nuit ? 'allumée' : 'désactivée'}</span></span>
-        </label>
-        {#if f.nuit}
-          <label class="champ"><span>Heure de la nuit</span>
-            <input type="time" bind:value={f.heure} aria-label="Heure de la nuit" required /></label>
+{#if !e || !exceptions}
+  <p class="text-secondaire text-muted-foreground" role="status">Chargement…</p>
+{:else}
+<div class="grid gap-3 md:grid-cols-2 md:gap-4">
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 md:col-span-2" aria-label="La nuit">
+    <div>
+      <h2 class="text-intertitre font-semibold">La nuit</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">
+        Chaque nuit : sauvegarde d'iCloud, relecture, puis la synchronisation des services dont l'interrupteur « la nuit » est allumé sur leur fiche,
+        dans <a class="underline underline-offset-3" href="#/connexion">Connexion</a>.
+      </p>
+    </div>
+    {#if r}
+      <form class="flex flex-col gap-3" onsubmit={(ev) => { ev.preventDefault(); enregistrer('nuit', { veille_heure: nuit.actif ? nuit.heure : 'off' }) }}>
+        <div class="flex items-center justify-between gap-3 text-secondaire">
+          <span id="libelle-nuit" class="min-w-0 font-medium">La nuit chaque jour</span>
+          <Interrupteur bind:coche={nuit.actif} libelleId="libelle-nuit" />
+        </div>
+        {#if nuit.actif}
+          <Champ label="Heure de la nuit"><input class={CHAMP + ' w-40'} type="time" bind:value={nuit.heure} required /></Champ>
         {/if}
-        <label class="champ"><span>Émojis → groupes</span>
-          <input bind:value={f.emoji_groupes} aria-label="Émojis vers groupes" placeholder="🍕:Amis;🔧:Artisans et services" autocomplete="off" />
-          <small class="discret">Un contact qui contient l'émoji rejoint le groupe. Règles « émoji:groupe » séparées par « ; ».</small></label>
-        <label class="champ"><span>Carnet d'adresses Synology</span>
-          <input bind:value={f.synology_carnet} aria-label="Carnet d'adresses Synology" autocomplete="off" />
-          <small class="discret">Nom du carnet de Synology Contacts qui reçoit la copie ; plusieurs noms possibles, séparés par « | ».</small></label>
-        <label class="bascule">
-          <input type="checkbox" role="switch" bind:checked={f.synology_verifier_tls} aria-label="Vérifier le certificat de Synology" />
-          <span><strong>Vérifier le certificat de Synology</strong>
-            <span class="etat-bascule" class:actif={f.synology_verifier_tls}>{f.synology_verifier_tls ? 'oui' : 'non'}</span></span>
-        </label>
-        <label class="champ"><span>Ma fiche</span>
-          <select bind:value={f.ma_fiche} aria-label="Ma fiche" data-ma-fiche>
+        <div class="flex flex-wrap items-center gap-3">
+          <Button type="submit" attente={!modifieNuit} disabled={envoi === 'nuit'}>{envoi === 'nuit' ? 'Enregistrement…' : 'Enregistrer'}</Button>
+          {#if message.nuit}<p class="text-secondaire" role="status">{message.nuit}</p>{/if}
+        </div>
+      </form>
+    {/if}
+    <div class="flex flex-col items-start gap-2 border-t pt-4">
+      <p class="text-secondaire text-muted-foreground">
+        Dernière nuit : {e.nuit?.le ? dateHeure(e.nuit.le) : 'jamais'}{e.nuit ? `, ${e.nuit.ecrites} écriture(s), ${e.nuit.liaisons} liaison(s)` : ''}{#if e.nuit?.reportees}, {e.nuit.reportees} reportée(s) à la nuit suivante{/if}.
+      </p>
+      {#if e.nuit?.erreur}<p class="text-secondaire" role="alert">{e.nuit.erreur}</p>{/if}
+      {#each e.nuit?.details || [] as d}<p class="text-secondaire text-muted-foreground">{d}</p>{/each}
+      <BoutonSuivi cle="nuit" libelle="Lancer la nuit maintenant" icone={Moon} disabled={bloque} onclick={() => fond('nuit', '/api/nuit', {}, 'nuit')} />
+    </div>
+  </section>
+
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5" aria-label="Ma fiche">
+    <div>
+      <h2 class="text-intertitre font-semibold">Ma fiche</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">Ta propre fiche : Douze points y fait converger les photos des invités. Son point est calculé depuis ton adresse, jamais envoyée en clair.</p>
+    </div>
+    {#if r}
+      <form class="flex flex-col gap-3" onsubmit={(ev) => { ev.preventDefault(); enregistrer('fiche', { ma_fiche: maFiche }) }}>
+        <Champ label="Ma fiche">
+          <select class={CHAMP} bind:value={maFiche} data-ma-fiche>
             <option value="">(aucune)</option>
             {#each personnes as x (x.uid)}<option value={x.uid}>{x.nom}</option>{/each}
           </select>
-          <small class="discret">Ta propre fiche : Douze points y fait converger les photos des invités (son point est calculé depuis ton adresse, jamais envoyée en clair).</small></label>
-        <p class="discret">Les interrupteurs « la nuit » de chaque service restent dans <a href="#/connexion">Connexion</a>.</p>
-        <div class="boutons">
-          <button class="bouton bouton-principal" disabled={!modifie || enregistrement} aria-busy={enregistrement} onclick={enregistrer}>Enregistrer les réglages</button>
-          {#if modifie}<button class="bouton" onclick={() => remplir(r)}>Annuler</button>{/if}
+        </Champ>
+        <div class="flex flex-wrap items-center gap-3">
+          <Button type="submit" attente={!modifieFiche} disabled={envoi === 'fiche'}>{envoi === 'fiche' ? 'Enregistrement…' : 'Enregistrer'}</Button>
+          {#if message.fiche}<p class="text-secondaire" role="status">{message.fiche}</p>{/if}
         </div>
-      </div>
+      </form>
     {/if}
+  </section>
 
-    <div class="feuille bloc" id="restaurer">
-      <h2 class="titre">Restaurer les réglages</h2>
-      <p class="discret">Reprend les réglages d'une sauvegarde de l'Anneau (seulement les réglages : ni fiches, ni contacts).</p>
-      {#if !rest.ouvert}
-        <div class="boutons"><button class="bouton" onclick={voirSauvegardes}>Voir les sauvegardes</button></div>
-      {:else}
-        {#if rest.dates?.length}
-          <label class="champ"><span>Sauvegarde du</span>
-            <select aria-label="Date de la sauvegarde" value={rest.le} onchange={(ev) => choisirDate(ev.currentTarget.value)} disabled={rest.attente}>
-              <option value="">Choisir une date…</option>
-              {#each rest.dates as d}<option value={d}>{d}</option>{/each}
-            </select></label>
-        {/if}
-        {#if rest.attente}<p class="discret">Lecture de l'Anneau…</p>{/if}
-        {#if rest.message}<p class="alerte" role="alert">{rest.message}</p>{/if}
-        {#if rest.diff}
-          {#if !rest.diff.differences.length}
-            <p class="discret">Rien à restaurer : les réglages sont déjà ceux du {rest.le}.</p>
-          {:else}
-            <table class="diff">
-              <thead><tr><th scope="col">Réglage</th><th scope="col">Avant</th><th scope="col">Sauvegardé</th></tr></thead>
-              <tbody>
-                {#each rest.diff.differences as d (d.cle)}
-                  <tr><th scope="row">{NOMS[d.cle] || d.cle}</th><td>{lisible(d.actuel)}</td><td>{lisible(d.sauve)}</td></tr>
-                {/each}
-              </tbody>
-            </table>
-            <div class="boutons">
-              <button class="bouton bouton-principal" disabled={rest.attente} onclick={restaurer}>Restaurer ces réglages</button>
-            </div>
-          {/if}
-        {/if}
-        <div class="boutons"><button class="bouton" onclick={() => (rest = { ouvert: false, dates: null, le: '', diff: null, message: '', attente: false })}>Fermer</button></div>
-      {/if}
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5" aria-label="Analyse globale">
+    <div>
+      <h2 class="text-intertitre font-semibold">Analyse globale</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">
+        Relit Immich et l'arbre, recalcule doublons, manques et rapprochements des réseaux. Elle n'écrit rien dans iCloud.
+        {e.statut.completude.validees} fiche(s) validée(s), {e.statut.completude.a_revoir} à revoir.
+      </p>
     </div>
-
-    <div class="feuille bloc">
-      <h2 class="titre">Analyse globale</h2>
-      <p class="discret">Relit Immich et l'arbre, recalcule doublons, manques et rapprochements des réseaux. Elle n'écrit rien dans iCloud.
-        {e.statut.completude.validees} fiche(s) validée(s), {e.statut.completude.a_revoir} à revoir.</p>
-      <div class="boutons">
-        <BoutonAnneau icone="analyse" libelle="Relancer l'analyse globale" enCours="Analyse en cours…" {...de('analyse')}
-                      disabled={bloque} onclick={() => analyser(false)} />
-        {#if !zero.ouvert}
-          <button class="bouton bouton-danger" disabled={bloque} onclick={() => (zero.ouvert = true)}>Remettre les validations à zéro…</button>
-        {/if}
-      </div>
-      {#if zero.ouvert}
-        <div class="zero">
-          <p>Les {e.statut.completude.validees + e.statut.completude.a_revoir} validation(s) seront effacées : chaque fiche devra être revalidée. Tape <strong>REMETTRE</strong> pour confirmer.</p>
-          <span class="rangee"><input bind:value={zero.mot} aria-label="Confirmation" autocapitalize="characters" autocomplete="off" />
-            <button class="bouton bouton-danger" disabled={zero.mot !== 'REMETTRE' || bloque} onclick={() => analyser(true)}>Remettre à zéro et analyser</button>
-            <button class="bouton" onclick={() => (zero = { ouvert: false, mot: '' })}>Annuler</button></span>
-        </div>
-      {/if}
+    <div><BoutonSuivi cle="analyse" libelle="Relancer l'analyse globale" icone={ScanSearch} disabled={bloque} onclick={() => analyser(false)} /></div>
+    <div class="flex flex-col items-start gap-2 border-t pt-4">
+      <p class="text-secondaire text-muted-foreground">
+        À part, parce que cela efface : les {e.statut.completude.validees + e.statut.completude.a_revoir} validation(s) sont remises à zéro,
+        chaque fiche devra être validée de nouveau, puis l'analyse repart. Maintiens le bouton pour confirmer.
+      </p>
+      <BoutonMaintenu nom="Remettre les validations à zéro…" forme="bouton" disabled={bloque} onconfirme={() => analyser(true)} />
     </div>
+  </section>
 
-    <div class="feuille bloc">
-      <h2 class="titre">Écrit par carnet tout seul</h2>
-      <p class="discret">Ce que la synchronisation a écrit sans te demander (fêtes, mariages, décès, naissances), avec la valeur d'avant. « Défaire » la remet.</p>
-      {#if !auto.journal.length}
-        <p class="discret">Rien encore.</p>
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 md:col-span-2" aria-label="Sauvegardes d'iCloud">
+    <div>
+      <h2 class="text-intertitre font-semibold">Sauvegardes d'iCloud</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">Une copie complète avant la première écriture de chaque jour et chaque nuit. Gardées 30 jours, puis une par mois pendant un an.</p>
+    </div>
+    {#if !e.sauvegardes.length}
+      <p class="text-secondaire text-muted-foreground">Aucune sauvegarde pour l'instant.</p>
+    {:else}
+      <Champ label="Sauvegarde à comparer">
+        <select class={CHAMP} onchange={(ev) => ouvrirSauvegarde(ev.currentTarget.value)}>
+          <option value="">Choisir une sauvegarde</option>
+          {#each e.sauvegardes as s}<option value={s.nom}>{s.nom.replace(/^icloud-|\.vcf$/g, '')} ({Math.round(s.taille / 1024)} Ko)</option>{/each}
+        </select>
+      </Champ>
+    {/if}
+    <div class="flex flex-wrap items-start gap-3">
+      {#if sauvegarde}
+        <BoutonSuivi cle="sauvegarde" libelle="Télécharger cette sauvegarde" icone={Download} disabled={bloque}
+                     onclick={() => chargerFichier('sauvegarde', `/api/sauvegardes/${encodeURIComponent(sauvegarde.nom)}/fichier`, sauvegarde.nom)} />
+      {/if}
+      <BoutonSuivi cle="export" libelle="Exporter tout le carnet (.vcf)" icone={Download} disabled={bloque}
+                   onclick={() => chargerFichier('export', '/api/export.vcf', 'carnet.vcf')} />
+    </div>
+    <p class="text-secondaire text-muted-foreground">L'export reprend les cartes d'iCloud telles qu'à la dernière lecture, photos comprises : un seul fichier à ouvrir dans Contacts ou à garder ailleurs.</p>
+    {#if sauvegarde}
+      {#if !sauvegarde.cartes.some((c) => c.etat !== 'identique')}
+        <p class="text-secondaire text-muted-foreground">Toutes les fiches de cette sauvegarde sont identiques à iCloud.</p>
       {:else}
-        <Repliable titre="Écritures" nombre={auto.journal.length}>
-        <ul class="journal">
-          {#each auto.journal as x (x.id)}
-            <li class:defaite={x.defaite}>
-              <span><span class="discret">{jour(x.le)} · {SERVICES_ECRITS[x.service] || x.service}</span> {x.nom} — {x.texte}{x.defaite ? ' (défait)' : ''}</span>
-              {#if x.defaisable}<button class="bouton petit" disabled={attente} onclick={() => defaire(x)}>Défaire</button>
-              {:else if !x.defaite}<span class="discret petit">Se corrige dans Racines.</span>{/if}
+        <Champ label="Filtrer par nom"><input class={CHAMP} type="search" bind:value={filtre} autocomplete="off" /></Champ>
+        <Repliable titre="Fiches différentes" nombre={cartesVisibles.length}>
+          <ul class="flex flex-col gap-1">
+            {#each cartesVisibles as c (c.uid)}
+              <li><label class="flex min-h-10 flex-wrap items-center gap-2 text-secondaire"><input type="checkbox" value={c.uid} bind:group={choisies} /> {c.nom}
+                <span class="text-muted-foreground">{c.etat === 'absente' ? 'supprimée depuis' : 'différente aujourd\'hui'}</span></label></li>
+            {/each}
+          </ul>
+        </Repliable>
+        <div><Button disabled={!choisies.length || restauration || bloque} onclick={remettreFiches}>Remettre {choisies.length || ''} fiche(s) comme dans la sauvegarde</Button></div>
+      {/if}
+    {/if}
+  </section>
+
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 md:col-span-2" aria-label="Importer un fichier">
+    <div>
+      <h2 class="text-intertitre font-semibold">Importer un fichier</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">Cartes de contacts, relations LinkedIn, exports Facebook et Instagram : carnet reconnaît le fichier et annonce ce qu'il en fera avant de l'importer. Chaque réseau a aussi son dépôt sur sa fiche, dans <a class="underline underline-offset-3" href="#/connexion">Connexion</a>.</p>
+    </div>
+    <div><Button variant="outline" disabled={bloque} onclick={() => (importOuvert = true)}>Importer un fichier</Button></div>
+  </section>
+
+  <div class="min-w-0 md:col-span-2"><Attentes /></div>
+
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 md:col-span-2" aria-label="Exceptions">
+    <div>
+      <h2 class="text-intertitre font-semibold">Exceptions</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">Les manques déclarés « normal pour ce contact » sur une fiche. Retirer une exception fait de nouveau signaler le manque.</p>
+    </div>
+    {#if !exceptions.length}
+      <p class="text-secondaire text-muted-foreground">Aucune exception.</p>
+    {:else}
+      <Repliable titre="Exceptions déclarées" nombre={exceptions.length}>
+        <ul class="flex flex-col">
+          {#each exceptions as x (x.uid + x.info)}
+            <li class="flex items-center justify-between gap-3 border-t py-2 text-secondaire">
+              <span class="min-w-0"><a class="underline underline-offset-3" href={'#/contacts/' + encodeURIComponent(x.uid)}>{x.nom}</a> <span class="text-muted-foreground">— {x.libelle}</span></span>
+              <BoutonMaintenu nom="Retirer" onconfirme={() => retirerException(x)} />
             </li>
           {/each}
         </ul>
-        </Repliable>
-      {/if}
-    </div>
-
-    <div class="feuille bloc">
-      <h2 class="titre">Exceptions</h2>
-      <p class="discret">Les manques déclarés « normal pour ce contact » sur une fiche. Retirer une exception fait de nouveau signaler le manque.</p>
-      {#if !exceptions?.length}
-        <p class="discret">Aucune exception.</p>
-      {:else}
-        <Repliable titre="Exceptions déclarées" nombre={exceptions.length}>
-        <ul class="journal">
-          {#each exceptions as x (x.uid + x.info)}
-            <li><span><a href={'#/contacts/' + encodeURIComponent(x.uid)}>{x.nom}</a> <span class="discret">— {x.libelle}</span></span>
-              <button class="bouton petit" onclick={() => retirerException(x)}>Retirer</button></li>
-          {/each}
-        </ul>
-        </Repliable>
-      {/if}
-    </div>
-
-    <div class="feuille bloc">
-      <h2 class="titre">Journal</h2>
-      <Repliable titre="Entrées du journal" nombre={e.journal.length}>
-        <ol class="journal lignes">
-          {#each e.journal as j}<li><span><span class="discret">{date(j.le)}</span> {j.message}</span></li>{/each}
-        </ol>
       </Repliable>
+    {/if}
+  </section>
+
+  <section class="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5 md:col-span-2" aria-label="Restaurer les réglages">
+    <div>
+      <h2 class="text-intertitre font-semibold">Restaurer les réglages</h2>
+      <p class="mt-1 text-secondaire text-muted-foreground">Reprend les réglages d'une sauvegarde de l'Anneau (seulement les réglages : ni fiches, ni contacts).</p>
     </div>
+    {#if rest.dates === null && !rest.message}
+      <div><Button variant="outline" onclick={voirSauvegardes} disabled={rest.attente}>Voir les sauvegardes</Button></div>
+    {:else}
+      {#if rest.dates?.length}
+        <Champ label="Sauvegarde du">
+          <select class={CHAMP} value={rest.le} onchange={(ev) => choisirDate(ev.currentTarget.value)} disabled={rest.attente}>
+            <option value="">Choisir une date…</option>
+            {#each rest.dates as d}<option value={d}>{dateCourte(d)}</option>{/each}
+          </select>
+        </Champ>
+      {/if}
+      {#if rest.attente}<p class="text-secondaire text-muted-foreground" role="status">Lecture de l'Anneau…</p>{/if}
+      {#if rest.message}<p class="text-secondaire" role="status">{rest.message}</p>{/if}
+      {#if rest.diff}
+        {#if !rest.diff.differences.length}
+          <p class="text-secondaire text-muted-foreground">Rien à restaurer : les réglages sont déjà ceux du {dateCourte(rest.le)}.</p>
+        {:else}
+          <ul class="flex flex-col divide-y rounded-xl border" aria-label="Différences">
+            {#each rest.diff.differences as d (d.cle)}
+              <li class="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-secondaire">
+                <span class="font-medium">{nom(d.cle)}</span>
+                <span class="min-w-0 break-words text-muted-foreground">{valeur(d.actuel)} <span aria-hidden="true">→</span><span class="sr-only">devient</span> <span class="text-foreground">{valeur(d.sauve)}</span></span>
+              </li>
+            {/each}
+          </ul>
+          <div><Button disabled={rest.attente} onclick={restaurer}>Restaurer ces réglages</Button></div>
+        {/if}
+      {/if}
+      <div><Button variant="outline" onclick={() => (rest = { dates: null, le: '', diff: null, message: '', attente: false })}>Fermer</Button></div>
+    {/if}
+  </section>
 
-    <p class="pied discret"><span>carnet {e.version}</span> <button class="bouton" onclick={deconnecter}>Se déconnecter</button></p>
-  {/if}
-</section>
+  <div class="min-w-0 md:col-span-2"><Journal bind:this={journal} onchange={() => { lireReglages(); rafraichirContacts(); charger() }} /></div>
 
-<style>
-  .page { display: grid; gap: 1rem; max-width: 46rem; }
-  h1 { font-size: var(--text-titre); }
-  h2 { font-size: var(--text-intertitre); }
-  .bloc { padding: 1rem; display: grid; gap: 0.75rem; }
-  .bloc a { text-decoration: underline; text-underline-offset: 3px; }
-  dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.25rem 1rem; }
-  dt { color: var(--color-mine); }
-  .boutons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .alerte { color: var(--color-alerte); }
-  .journal { display: grid; font-size: var(--text-secondaire); max-height: 22rem; overflow-y: auto; }
-  .journal li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--color-couture); }
-  .journal li.defaite { color: var(--color-champ); }
-  .petit { min-height: 2rem; padding: 0 0.75rem; font-size: var(--text-secondaire); flex: none; }
-  .zero { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in srgb, var(--color-alerte) 50%, transparent); border-radius: 8px; }
-  .rangee { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-  .rangee input { flex: 1; min-width: 12rem; }
-  .champ { display: grid; gap: 0.25rem; }
-  .champ > span { color: var(--color-mine); font-size: var(--text-secondaire); }
-  .champ input, .champ select { max-width: 100%; min-width: 0; }
-  .bascule { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
-  .bascule input { appearance: none; width: 2.9rem; height: 1.7rem; border-radius: 9999px; background: var(--color-tranche); position: relative;
-    border: 0; padding: 0; flex: none; transition: background-color 0.2s ease; cursor: pointer; }
-  .bascule input::after { content: ''; position: absolute; top: 3px; left: 3px; width: calc(1.7rem - 6px); height: calc(1.7rem - 6px); border-radius: 50%;
-    background: var(--color-papier); transition: transform 0.2s ease; }
-  .bascule input:checked { background: var(--color-onglet); }
-  .bascule input:checked::after { transform: translateX(1.2rem); }
-  .bascule input:focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
-  .etat-bascule { color: var(--color-mine); font-size: var(--text-secondaire); margin-left: 0.25rem; }
-  .etat-bascule.actif { color: var(--color-onglet); }
-  .diff { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-secondaire); }
-  .diff th, .diff td { padding: 0.25rem 0.25rem; text-align: left; overflow-wrap: anywhere; border-top: 1px solid var(--color-couture); }
-  .diff thead th { color: var(--color-mine); font-weight: 500; border-top: 0; }
-  @media (prefers-reduced-motion: reduce) { .bascule input, .bascule input::after { transition: none; } }
-  .pied { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-</style>
+  <section class="rounded-2xl border bg-card p-5 md:col-span-2" aria-label="État">
+    <h2 class="text-intertitre font-semibold">État</h2>
+    <dl class="mt-3 grid gap-x-6 gap-y-2 text-secondaire sm:grid-cols-[auto_1fr]">
+      <dt class="text-muted-foreground">Dernière lecture d'iCloud</dt>
+      <dd>{e.lecture?.le ? dateHeure(e.lecture.le) : 'jamais'}</dd>
+      <dt class="text-muted-foreground">Données</dt>
+      <dd>{e.donnees_ecriture ? 'écriture possible' : 'écriture refusée'}</dd>
+      <dt class="text-muted-foreground">Écriture</dt>
+      <dd>{e.lecture_seule ? 'lecture seule' : 'permise'}</dd>
+    </dl>
+    {#if e.lecture_seule}
+      <p class="mt-2 text-secondaire text-muted-foreground">carnet lit tout mais n'écrit nulle part : ni dans iCloud, ni ailleurs. Les réglages restent modifiables : ils sont à l'appli.</p>
+    {/if}
+  </section>
+</div>
+
+<p class="mt-6 flex items-center justify-between gap-3 md:justify-end text-secondaire text-muted-foreground">
+  <Button variant="ghost" class="md:hidden" onclick={onversion} aria-haspopup="dialog" aria-label={`Nouveautés de la version ${version}`}>{NOM_APPLI} {version}</Button>
+  <Button variant="outline" onclick={deconnecter}>Se déconnecter</Button>
+</p>
+{/if}
+
+<Import bind:ouvert={importOuvert} />

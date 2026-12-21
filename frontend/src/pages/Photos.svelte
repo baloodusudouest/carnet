@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Onglet Photos (2.8) : quatre files, traitées par lots. Rien n'est écrit dans iCloud sans que
   // l'image ait été vue : on coche, on regarde, puis on pose.
   // 2.11 : « Portraits » et « Affiches » montrent TOUS les contacts qui peuvent en recevoir une, avec
@@ -168,10 +169,10 @@
   {:else}
     <nav class="tuiles" aria-label="Files">
       {#each FILES as f}
-        <button class="tuile" aria-pressed={file === f.cle} onclick={() => changerFile(f.cle)}>
+        <Button variant="ghost" class="ph-tuile tuile h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={file === f.cle} onclick={() => changerFile(f.cle)}>
           <span class="chiffre">{donnees.nombres[f.cle]}</span>
           <span class="nom-tuile">{f.nom}</span>
-        </button>
+        </Button>
       {/each}
     </nav>
 
@@ -193,39 +194,37 @@
         {#if aChoix}
           <label class="bascule"><input type="checkbox" bind:checked={manque} onchange={() => { coches = new Set(); montrees = 20 }} />
             Seulement {file === 'affiches' ? 'sans affiche' : 'sans photo'}</label>
-          <button class="bouton" onclick={cocherLot}>Cocher ce qui manque ici</button>
+          <Button variant="outline" onclick={cocherLot}>Cocher ce qui manque ici</Button>
           {#if proposables.length}
-            <button class="bouton" onclick={cocherProposes} title="Tous les contacts de cette liste pour qui carnet a une proposition, affichés ou non">
-              Cocher tous ceux que carnet propose ({proposables.length})</button>
+            <Button variant="outline" onclick={cocherProposes} title="Tous les contacts de cette liste pour qui carnet a une proposition, affichés ou non">
+              Cocher tous ceux que carnet propose ({proposables.length})</Button>
           {/if}
           {#if nbChoisis}
-            <button class="bouton oeil" aria-pressed={voirChoisis} onclick={() => { voirChoisis = !voirChoisis; coches = new Set(); montrees = 20 }}
-                    title="Contacts dont tu as déjà choisi {file === 'affiches' ? 'l\'affiche' : 'la photo'} ici">
+            <Button variant="outline" class="ph-oeil oeil" aria-pressed={voirChoisis} onclick={() => { voirChoisis = !voirChoisis; coches = new Set(); montrees = 20 }} title="Contacts dont tu as déjà choisi {file === 'affiches' ? 'l\'affiche' : 'la photo'} ici">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{#if !voirChoisis}<path d="M4 4l16 16" />{/if}</svg>
-              {voirChoisis ? 'Masquer' : 'Afficher'} les {nbChoisis} déjà choisi{nbChoisis > 1 ? 's' : ''}</button>
+              {voirChoisis ? 'Masquer' : 'Afficher'} les {nbChoisis} déjà choisi{nbChoisis > 1 ? 's' : ''}</Button>
           {/if}
         {:else if file !== 'logos' || lignes.some((x) => x.domaine)}
-          <button class="bouton" onclick={cocherLot}>Cocher {lignes.length > lot ? `les ${lot} premières` : 'tout'}</button>
+          <Button variant="outline" onclick={cocherLot}>Cocher {lignes.length > lot ? `les ${lot} premières` : 'tout'}</Button>
         {/if}
-        {#if coches.size}<button class="bouton" onclick={() => (coches = new Set())}>Tout décocher</button>{/if}
+        {#if coches.size}<Button variant="outline" onclick={() => (coches = new Set())}>Tout décocher</Button>{/if}
       </div>
 
       <div class="actions">
         {#if file === 'logos'}
           {#if lignes.some((x) => x.domaine)}
-            <button class="bouton" disabled={attente || !cochees.length} onclick={chercherLogos}>
-              {attente ? 'Recherche…' : `Chercher les logos (${cochees.length})`}</button>
+            <Button variant="outline" disabled={attente || !cochees.length} onclick={chercherLogos}>
+              {attente ? 'Recherche…' : `Chercher les logos (${cochees.length})`}</Button>
           {/if}
-          <button class="bouton bouton-principal" disabled={attente || !logosChoisis.length}
-                  onclick={() => enFond('/api/photos/logos/poser', { choix: logosChoisis })}>Poser les logos ({logosChoisis.length} société{logosChoisis.length > 1 ? 's' : ''})</button>
+          <Button disabled={attente || !logosChoisis.length} onclick={() => enFond('/api/photos/logos/poser', { choix: logosChoisis })}>Poser les logos ({logosChoisis.length} société{logosChoisis.length > 1 ? 's' : ''})</Button>
         {:else if aChoix}
           {#if aChercher.length}
-            <button class="bouton" disabled={attente} onclick={() => enFond('/api/photos/propositions', { uids: aChercher })}>
-              {attente ? 'Recherche…' : `Chercher les propositions (${aChercher.length})`}</button>
+            <Button variant="outline" disabled={attente} onclick={() => enFond('/api/photos/propositions', { uids: aChercher })}>
+              {attente ? 'Recherche…' : `Chercher les propositions (${aChercher.length})`}</Button>
           {/if}
-          <button class="bouton bouton-principal" disabled={attente || !prets.length} onclick={poserLeLot}>
-            {file === 'affiches' ? 'Préparer les affiches cochées' : 'Poser les photos cochées'} ({prets.length > lot ? `${lot} sur ${prets.length}` : prets.length})</button>
+          <Button disabled={attente || !prets.length} onclick={poserLeLot}>
+            {file === 'affiches' ? 'Préparer les affiches cochées' : 'Poser les photos cochées'} ({prets.length > lot ? `${lot} sur ${prets.length}` : prets.length})</Button>
           {#if enLecture}<span class="discret" role="status">Lecture des propositions : encore {enLecture}…</span>{/if}
           {#if remplacees}<span class="discret">dont {remplacees} en remplacement de {file === 'affiches' ? 'l\'affiche' : 'la photo'} actuelle</span>{/if}
           {#if cochees.length > lot}<span class="discret">Par lots de {lot} : les suivants restent cochés.</span>{/if}
@@ -233,15 +232,15 @@
             {#if relance}
               <span class="relance" role="group" aria-label="Relancer la recherche">
                 <span>Relire Immich pour {relies} contact(s) ? Cela peut durer plusieurs minutes. Rien n'est posé : seules les propositions changent, pour les photos et les affiches.</span>
-                <button class="bouton bouton-principal" disabled={attente} onclick={() => { relance = false; enFond('/api/photos/propositions', { tous: true }) }}>Oui, relancer</button>
-                <button class="bouton" onclick={() => (relance = false)}>Non</button>
+                <Button disabled={attente} onclick={() => { relance = false; enFond('/api/photos/propositions', { tous: true }) }}>Oui, relancer</Button>
+                <Button variant="outline" onclick={() => (relance = false)}>Non</Button>
               </span>
             {:else}
-              <button class="bouton" disabled={attente} onclick={() => (relance = true)}>{attente ? 'Recherche…' : `Relancer la recherche pour tous (${relies})`}</button>
+              <Button variant="outline" disabled={attente} onclick={() => (relance = true)}>{attente ? 'Recherche…' : `Relancer la recherche pour tous (${relies})`}</Button>
             {/if}
           {/if}
         {:else}
-          <button class="bouton bouton-principal" disabled={attente || !cochees.length} onclick={marquerPosees}>Marquer comme posées ({cochees.length})</button>
+          <Button disabled={attente || !cochees.length} onclick={marquerPosees}>Marquer comme posées ({cochees.length})</Button>
         {/if}
       </div>
 
@@ -250,8 +249,8 @@
           <p><strong>{lesCasses.length} personne{lesCasses.length > 1 ? 's ont' : ' a'} un problème d'affichage</strong> : une photo proposée n'est plus dans Immich (remplacée par une migration, ou supprimée). {voirCasses ? '' : (lesCasses.length > 1 ? 'Elles sont retirées' : 'Elle est retirée') + ' de la liste en attendant.'}</p>
           <p class="discret">La solution : refaire leur recherche. Carnet relit Immich pour {lesCasses.length > 1 ? 'ces personnes' : 'cette personne'} et propose les photos d'aujourd'hui. Rien n'est posé, et une photo déjà en place n'est pas touchée.</p>
           <div class="actions">
-            <button class="bouton bouton-principal" disabled={attente} onclick={reparer}>{attente ? 'Recherche…' : `Refaire la recherche pour ${lesCasses.length > 1 ? 'ces ' + lesCasses.length + ' personnes' : 'cette personne'}`}</button>
-            <button class="bouton" aria-pressed={voirCasses} onclick={() => (voirCasses = !voirCasses)}>{voirCasses ? 'Les cacher' : 'Les afficher quand même'}</button>
+            <Button disabled={attente} onclick={reparer}>{attente ? 'Recherche…' : `Refaire la recherche pour ${lesCasses.length > 1 ? 'ces ' + lesCasses.length + ' personnes' : 'cette personne'}`}</Button>
+            <Button variant="outline" aria-pressed={voirCasses} onclick={() => (voirCasses = !voirCasses)}>{voirCasses ? 'Les cacher' : 'Les afficher quand même'}</Button>
           </div>
         </div>
       {/if}
@@ -303,13 +302,11 @@
               {:else}
                 <div class="propositions" role="group" aria-label={'Propositions pour ' + x.nom}>
                   {#each liste(x) as pr, i (pr.cle)}
-                    <button class="proposition" class:affiche={file === 'affiches'} aria-pressed={cleDe(x) === pr.cle}
-                            aria-label={`Proposition ${i + 1}` + (i === 0 ? ', choix de carnet' : '') + (pr.seul ? ', seul sur la photo' : '')}
-                            onclick={() => { retenu = { ...retenu, [file + ':' + x.uid]: pr.cle }; if (!coches.has(x.uid)) basculer(x.uid) }}>
+                    <Button variant="ghost" class={['ph-proposition proposition h-auto min-h-(--hauteur-bouton) whitespace-normal', file === 'affiches' && 'affiche']} aria-pressed={cleDe(x) === pr.cle} aria-label={`Proposition ${i + 1}` + (i === 0 ? ', choix de carnet' : '') + (pr.seul ? ', seul sur la photo' : '')} onclick={() => { retenu = { ...retenu, [file + ':' + x.uid]: pr.cle }; if (!coches.has(x.uid)) basculer(x.uid) }}>
                       {#if pr.couleur}<span class="teinte" style:background={pr.couleur}></span>{/if}
                       <img src={`/api/contacts/${encodeURIComponent(x.uid)}/propositions/${sorte}/${encodeURIComponent(pr.cle)}?v=${version}`} alt="" loading="lazy" onerror={() => imageCassee(x)} />
                       {#if i === 0}<span class="marque">carnet</span>{/if}
-                    </button>
+                    </Button>
                   {/each}
                 </div>
               {/if}
@@ -318,8 +315,8 @@
               {#if trouves[x.uid]?.length > 1}
                 <div class="candidats">
                   {#each trouves[x.uid] as l (l.n)}
-                    <button class="candidat" aria-pressed={choix[x.uid] === l.n} onclick={() => (choix = { ...choix, [x.uid]: l.n })} aria-label={'Logo ' + (l.n + 1)}>
-                      <img src={`/api/contacts/${encodeURIComponent(x.uid)}/logos/${l.n}?v=${version}`} alt="" /></button>
+                    <Button variant="ghost" class="ph-candidat candidat h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={choix[x.uid] === l.n} onclick={() => (choix = { ...choix, [x.uid]: l.n })} aria-label={'Logo ' + (l.n + 1)}>
+                      <img src={`/api/contacts/${encodeURIComponent(x.uid)}/logos/${l.n}?v=${version}`} alt="" /></Button>
                   {/each}
                 </div>
               {/if}
@@ -329,7 +326,7 @@
         {/each}
       </ul>
       {#if aChoix && lignes.length > montrees}
-        <button class="bouton" onclick={() => (montrees += 20)}>Voir les 20 suivants ({lignes.length - montrees} restants)</button>
+        <Button variant="outline" onclick={() => (montrees += 20)}>Voir les 20 suivants ({lignes.length - montrees} restants)</Button>
       {/if}
     {/if}
   {/if}
@@ -339,9 +336,9 @@
   .page { display: grid; gap: 1rem; max-width: 56rem; }
   h1 { font-size: var(--text-titre); }
   .tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
-  .tuile { display: grid; gap: 0.25rem; text-align: left; padding: 0.75rem 1rem; border-radius: 12px;
+  :global(.ph-tuile) { display: grid; gap: 0.25rem; text-align: left; padding: 0.75rem 1rem; border-radius: 12px;
     border: 1px solid var(--color-couture); background: var(--color-reliure); }
-  .tuile[aria-pressed='true'] { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, var(--color-reliure)); }
+  :global(.ph-tuile[aria-pressed='true']) { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 10%, var(--color-reliure)); }
   .chiffre { font-size: var(--text-titre); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .nom-tuile { color: var(--color-mine); font-size: var(--text-secondaire); }
   .aide { max-width: 44rem; }
@@ -360,24 +357,24 @@
   .apercu-logo { width: 48px; height: 48px; border-radius: 10px; object-fit: contain; background: #fff; flex: none; }
   .apercu-affiche { width: 36px; height: 78px; border-radius: 6px; object-fit: cover; flex: none; background: var(--color-couture); }
   .candidats { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .candidat { width: 52px; height: 52px; padding: 2px; border-radius: 10px; border: 2px solid transparent; background: #fff; }
-  .candidat[aria-pressed='true'] { border-color: var(--color-onglet); }
-  .candidat img { width: 100%; height: 100%; object-fit: contain; }
+  :global(.ph-candidat) { width: 52px; height: 52px; padding: 2px; border-radius: 10px; border: 2px solid transparent; background: #fff; }
+  :global(.ph-candidat[aria-pressed='true']) { border-color: var(--color-onglet); }
+  :global(.ph-candidat) img { width: 100%; height: 100%; object-fit: contain; }
   .vide { padding: 2rem 0; }
   .bascule { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: var(--text-secondaire); }
   .bascule input { width: 1.15rem; height: 1.15rem; accent-color: var(--color-onglet); }
-  .oeil { display: inline-flex; align-items: center; gap: 0.5rem; }
+  :global(.ph-oeil) { display: inline-flex; align-items: center; gap: 0.5rem; }
   .relance { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; flex-basis: 100%; }
   .casses { margin: 0.5rem 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--attention, #c9a227); border-radius: 12px; display: grid; gap: 0.5rem; }
   .casses p { margin: 0; }
   .propositions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  .proposition { position: relative; width: 64px; height: 64px; padding: 0; border-radius: 12px; overflow: hidden;
+  :global(.ph-proposition) { position: relative; width: 64px; height: 64px; padding: 0; border-radius: 12px; overflow: hidden;
     border: 2px solid transparent; outline: 1px solid var(--color-couture); background: var(--color-reliure); }
-  .proposition.affiche { width: 54px; height: 117px; border-radius: 9px; }
-  .proposition[aria-pressed='true'] { border-color: var(--color-onglet); outline-color: var(--color-onglet); }
-  .proposition img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .proposition .teinte { position: absolute; inset: 0; }
-  .proposition .teinte + img { position: relative; }
+  :global(.ph-proposition.affiche) { width: 54px; height: 117px; border-radius: 9px; }
+  :global(.ph-proposition[aria-pressed='true']) { border-color: var(--color-onglet); outline-color: var(--color-onglet); }
+  :global(.ph-proposition) img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  :global(.ph-proposition) .teinte { position: absolute; inset: 0; }
+  :global(.ph-proposition) .teinte + img { position: relative; }
   .marque { position: absolute; left: 0; right: 0; bottom: 0; font-size: var(--text-mini); line-height: 1.5; text-align: center;
     background: var(--color-onglet); color: var(--color-sur-onglet); font-weight: 600; }
   @media (min-width: 900px) {

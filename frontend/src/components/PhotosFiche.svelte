@@ -1,4 +1,6 @@
 <script>
+  import { dateCourte } from '$lib/dates.ts'
+  import { Button } from '$lib/components/ui/button/index.js'
   // Photo, affiche et logo d'une fiche
   import { api } from '../lib/api.js'
   import { apresEcriture, dire, erreur } from '../lib/etat.svelte.js'
@@ -70,8 +72,8 @@
     <div>
       <div class="ligne-titre">
         <h3>Photo depuis Immich</h3>
-        <button class="bouton" disabled={!!attente} onclick={() => chercher(candidats !== null)}>
-          {attente === 'portraits' ? 'Recherche…' : candidats === null ? 'Chercher les photos' : 'Chercher à nouveau'}</button>
+        <Button variant="outline" disabled={!!attente} onclick={() => chercher(candidats !== null)}>
+          {attente === 'portraits' ? 'Recherche…' : candidats === null ? 'Chercher les photos' : 'Chercher à nouveau'}</Button>
       </div>
       {#if candidats?.length}
         <div class="grille">
@@ -79,8 +81,8 @@
             <figure class:choisi={portraits?.asset === cand.asset}>
               <img src={`/api/immich/${cand.asset}/apercu`} alt="" loading="lazy" />
               <figcaption class="actions">
-                <button class="bouton" disabled={!!attente} onclick={() => poser(cand.asset)}>{attente === cand.asset ? 'Pose…' : 'Photo'}</button>
-                <button class="bouton" disabled={!!attente} onclick={() => preparerAffiche(cand.asset)}>Affiche</button>
+                <Button variant="outline" disabled={!!attente} onclick={() => poser(cand.asset)}>{attente === cand.asset ? 'Pose…' : 'Photo'}</Button>
+                <Button variant="outline" disabled={!!attente} onclick={() => preparerAffiche(cand.asset)}>Affiche</Button>
               </figcaption>
             </figure>
           {/each}
@@ -96,14 +98,14 @@
   {#if affiche}
     <div class="affiche">
       <h3>Affiche</h3>
-      <p class="discret">{affiche.posee ? `Posée sur l'iPhone le ${affiche.posee.slice(0, 10)}.` : 'Pas encore posée sur l\'iPhone.'}</p>
+      <p class="discret">{affiche.posee ? `Posée sur l'iPhone le ${dateCourte(affiche.posee)}.` : 'Pas encore posée sur l\'iPhone.'}</p>
       <div class="actions">
         {#if fichierAffiche}
-          <button class="bouton bouton-principal" onclick={enregistrer}>Enregistrer dans Photos</button>
+          <Button onclick={enregistrer}>Enregistrer dans Photos</Button>
         {:else}
-          <button class="bouton" disabled={!!attente} onclick={preparerEnvoi}>{attente === 'envoi' ? 'Préparation…' : 'Préparer l\'envoi'}</button>
+          <Button variant="outline" disabled={!!attente} onclick={preparerEnvoi}>{attente === 'envoi' ? 'Préparation…' : 'Préparer l\'envoi'}</Button>
         {/if}
-        <button class="bouton" onclick={() => posee(!affiche.posee)}>{affiche.posee ? 'Pas encore posée' : 'Marquer posée'}</button>
+        <Button variant="outline" onclick={() => posee(!affiche.posee)}>{affiche.posee ? 'Pas encore posée' : 'Marquer posée'}</Button>
       </div>
     </div>
   {/if}
@@ -112,7 +114,7 @@
     <div>
       <div class="ligne-titre">
         <h3>Logo de la société</h3>
-        <button class="bouton" disabled={!!attente} onclick={chercherLogos}>{attente === 'logos' ? 'Recherche…' : 'Chercher le logo'}</button>
+        <Button variant="outline" disabled={!!attente} onclick={chercherLogos}>{attente === 'logos' ? 'Recherche…' : 'Chercher le logo'}</Button>
       </div>
       {#if logos?.length}
         <div class="grille">
@@ -120,8 +122,8 @@
             <figure>
               <img class="logo" src={`/api/contacts/${e}/logos/${l.n}?v=${version}`} alt="" />
               <figcaption class="actions">
-                <button class="bouton" disabled={!!attente} onclick={() => choisirLogo(l.n, 'photo')}>Photo</button>
-                <button class="bouton" disabled={!!attente} onclick={() => choisirLogo(l.n, 'affiche')}>Affiche</button>
+                <Button variant="outline" disabled={!!attente} onclick={() => choisirLogo(l.n, 'photo')}>Photo</Button>
+                <Button variant="outline" disabled={!!attente} onclick={() => choisirLogo(l.n, 'affiche')}>Affiche</Button>
               </figcaption>
             </figure>
           {/each}
@@ -145,5 +147,5 @@
   figure.choisi img { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
   img.logo { object-fit: contain; padding: 0.75rem; background: #efe6d8; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-  figcaption .bouton { flex: 1; padding: 0.25rem 0.5rem; }
+  figcaption :global(button) { flex: 1; padding: 0.25rem 0.5rem; }
 </style>

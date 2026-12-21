@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from . import journal_aide
 from app import actions, base as base_, coffre, famille, liaisons, maison, traiter
 from app.base import Base
 
@@ -138,11 +139,11 @@ def test_323_anciens_gestes_repondent_se_corrige_dans_racines(c, services):  # n
     assert [x for x in traiter.liste(c) if x["motif"] == "nom"]                 # le point reste (ou « Ignorer »)
     c.base.executer("INSERT INTO automatiques(le, service, sujet, cible, avant, apres) VALUES "
                     "('2026-11-01', 'arbre', 'mariage', 't-claire|t-paul', NULL, '2010-06-12')")
-    j = next(x for x in famille.journal(c) if x["service"] == "arbre")
+    j = next(x for x in journal_aide.automatiques(c) if x["service"] == "arbre")
     assert j["defaisable"] is False
     r = famille.defaire(c, j["id"])
     assert r["message"] == "Se corrige dans Racines." and r["defaite"] is False
-    assert tm.ecrits == [] and not next(x for x in famille.journal(c) if x["service"] == "arbre")["defaite"]
+    assert tm.ecrits == [] and not next(x for x in journal_aide.automatiques(c) if x["service"] == "arbre")["defaite"]
 
 
 # ================================================================ échanges avec les autres applis
@@ -222,8 +223,9 @@ def test_323_note_du_coffre_ouvrir_dans_racines(c, services, monkeypatch):  # no
 
 def test_323_fiche_connexion_racines(c):  # noqa: F811
     from app import connexion, main
-    assert main.FICHE_DE_CLE["arbre"] == "arbre" and ANCIEN not in main.FICHE_DE_CLE
+    # 3.26.0 : « Arbre (Racines) » et « Racines » ne font plus qu'une fiche
+    assert main.FICHE_DE_CLE["arbre"] == "racines" and ANCIEN not in main.FICHE_DE_CLE
     assert connexion.SERVICES["arbre"][0] == "Arbre (Racines)" and ANCIEN not in connexion.SERVICES
     assert connexion.SERVICES["contacts"][1] == "Écrire les notes du coffre Contacts (Nexlore)"
-    fiche = next(f for f in main.SERVICES.ids() if f == "arbre")
-    assert main.SERVICES._def[fiche]["nom"] == "Arbre (Racines)" and "CARNET_GRAMPS_PASSWORD" in main.SERVICES._def[fiche]["reglage"]
+    fiche = next(f for f in main.SERVICES.ids() if f == "racines")
+    assert "arbre" not in main.SERVICES.ids() and main.SERVICES._def[fiche]["nom"] == "Racines" and "CARNET_GRAMPS_PASSWORD" in main.SERVICES._def[fiche]["reglage"]

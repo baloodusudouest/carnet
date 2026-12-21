@@ -9,7 +9,9 @@ export const PLATEFORMES = {
   x: { court: 'X', nom: 'X (Twitter)', teinte: '#d6d0c8' },
   whatsapp: { court: 'Wa', nom: 'WhatsApp', teinte: '#7fcf98' },
   telegram: { court: 'Tg', nom: 'Telegram', teinte: '#76c0e6' },
+  sillage: { court: 'Si', nom: 'Sillage', teinte: '#d9b98a' },     // 3.26.0 : n'est jamais « liée » : montrée sur la fiche seulement
 }
-export const ORDRE = Object.keys(PLATEFORMES)
+export const ORDRE = Object.keys(PLATEFORMES).filter((p) => p !== 'sillage')
+export const ORDRE_FICHE = Object.keys(PLATEFORMES)
 // Réseaux qu'on rattache depuis la fiche
 export const RESEAUX = ['facebook', 'instagram', 'x', 'telegram', 'whatsapp']

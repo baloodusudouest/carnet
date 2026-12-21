@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Ce que chaque groupe doit avoir (tableau des attentes). Dans Connexion depuis la 2.9.
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
@@ -40,8 +41,8 @@
       <p><strong>{enAttente.groupe}</strong> {enAttente.attendue ? 'attendra' : 'n\'attendra plus'} « {nomInfo(enAttente.info)} » :
         « {enAttente.apercu.libelle} » passera de {enAttente.apercu.avant} à {enAttente.apercu.apres} fiche(s).</p>
       <span class="boutons">
-        <button class="bouton bouton-principal" disabled={attente} onclick={enregistrer}>Enregistrer</button>
-        <button class="bouton" onclick={() => (enAttente = null)}>Annuler</button></span>
+        <Button disabled={attente} onclick={enregistrer}>Enregistrer</Button>
+        <Button variant="outline" onclick={() => (enAttente = null)}>Annuler</Button></span>
     </div>
   {/if}
 

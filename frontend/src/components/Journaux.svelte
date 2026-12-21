@@ -1,4 +1,6 @@
 <script>
+  import { dateCourte } from '$lib/dates.ts'
+  import { Button } from '$lib/components/ui/button/index.js'
   import Repliable from '$lib/components/Repliable.svelte'
   // 2.29 : « Pour les journaux » — ce que Julien sait d'une personne (passions, manies, petites histoires),
   // lu et complété par Gazette pour les rumeurs loufoques de La Récidive. Reste dans carnet : jamais dans iCloud.
@@ -11,9 +13,7 @@
   const j = $derived(journaux)
 
   const NOMS = { recidive: 'La Récidive', gazette: 'La Gazette' }
-  function dateLisible(v) {
-    return v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : ''
-  }
+  const dateLisible = dateCourte
   async function rattacher(m) {
     try {
       await api.put(`/api/livre-or/${m.id}/rattacher`, { uid })
@@ -48,7 +48,7 @@
         {#each j.orphelins as m (m.id)}
           <li><p class="mot">« {m.message} »</p>
             <p class="discret petit">{dateLisible(m.le)} · signé « {m.nom} »{m.chambre ? ` · ${m.chambre}` : ''}
-              <button class="bouton petit" onclick={() => rattacher(m)}>C'est cette personne</button></p></li>
+              <Button variant="outline" size="sm" onclick={() => rattacher(m)}>C'est cette personne</Button></p></li>
         {/each}
       </ul>
     </details>

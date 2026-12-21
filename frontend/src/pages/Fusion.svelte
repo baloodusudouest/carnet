@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { aller, apresEcriture, erreur } from '../lib/etat.svelte.js'
@@ -52,8 +53,8 @@
     <p class="discret">La fiche gardée reçoit ce qui suit. Liaisons, photo choisie, affiche et relation LinkedIn de l'autre passent sur elle.</p>
     <div class="feuille bloc"><Editeur bind:fiche groupesConnus={groupes} /></div>
     <div class="boutons">
-      <a class="bouton" href="#/a-traiter">Abandonner</a>
-      <button class="bouton bouton-principal" disabled={attente} onclick={reunir}>{attente ? 'Réunion…' : 'Réunir en une fiche'}</button>
+      <Button variant="outline" href="#/a-traiter">Abandonner</Button>
+      <Button disabled={attente} onclick={reunir}>{attente ? 'Réunion…' : 'Réunir en une fiche'}</Button>
     </div>
   {:else}
     <p class="discret">Chargement…</p>

@@ -16,6 +16,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - run: python tools/controle_boutons.py
+      - run: python -m pyflakes app
       - run: python -m pytest -q
 
   interface:

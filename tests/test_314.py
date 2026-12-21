@@ -323,8 +323,9 @@ def test_314_gestes_au_journal_sans_le_texte(c, monkeypatch):  # noqa: F811
         client.put(f"/registre/livre-or/{cle}/signataire", headers=COMMUN, json={
             "ancien_personne_id": ids["paul"], "personne_id": ids["claire"], "auteur": "maitre"})
         client.delete(f"/registre/livre-or/{cle}", headers=COMMUN)
-    lignes = c.base.journal("registre", 50)
-    gestes = [l["message"].split(" : ")[1] for l in lignes if l["message"].startswith("Livre d'or rangé")]
+    from tests.journal_aide import lignes as _lignes
+    lignes = _lignes(c, "registre", 50)
+    gestes = [l["message"].split(" : ")[1].rstrip(".") for l in lignes if l["message"].startswith("Livre d'or rangé")]
     assert gestes == ["supprimé", "signataire changé", "retour à la règle automatique", "hors séjour"]
     assert TEXTE not in json.dumps(lignes, ensure_ascii=False) and "secret" not in json.dumps(lignes)
     assert {l["details"]["auteur"] for l in lignes} >= {"hote", "maitre"}
@@ -407,7 +408,7 @@ def test_314_suppression_avec_cles_vues_et_auteur(c, monkeypatch):  # noqa: F811
         assert len(c.base.tous("SELECT id FROM livre_or")) == 2 and c.base.tous("SELECT * FROM livre_or_supprimes") == []
         r = client.delete(url, headers=COMMUN, params={"cles": ",".join(reversed(m["cles"])), "auteur": "maitre"})
         assert r.status_code == 200 and r.json()["supprimes"] == 2
-        assert [l["details"]["auteur"] for l in c.base.journal("registre", 5)][0] == "maitre"
+        assert [l["details"]["auteur"] for l in __import__("tests.journal_aide", fromlist=["x"]).lignes(c, "registre", 5)][0] == "maitre"
         # sans `cles` : comportement d'avant
         _mot(c, "Paul MARTIN", message="Autre")
         cle = _sans(client)[0]["cle"]
@@ -416,7 +417,7 @@ def test_314_suppression_avec_cles_vues_et_auteur(c, monkeypatch):  # noqa: F811
         _mot(c, "Paul MARTIN", message="Un troisième")
         cle = _sans(client)[0]["cle"]
         assert client.delete(f"/registre/livre-or/{cle}/sejour", headers=COMMUN, params={"auteur": "hote"}).status_code == 200
-        assert c.base.journal("registre", 1)[0]["details"]["auteur"] == "hote"
+        assert __import__("tests.journal_aide", fromlist=["x"]).lignes(c, "registre", 1)[0]["details"]["auteur"] == "hote"
         assert client.delete(f"/registre/livre-or/{cle}/sejour", headers=COMMUN, params={"auteur": "x"}).status_code == 422
 
 

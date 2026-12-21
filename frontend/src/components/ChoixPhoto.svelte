@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // 2.10 : fenêtre ouverte en touchant la photo d'une fiche en modification.
   // Cinq propositions pour la photo du contact, cinq pour son affiche. Contact relié à Immich :
   // ses visages. Sinon : le logo de sa société, et cinq couleurs de page tirées de ce logo.
@@ -59,11 +60,10 @@
         <ul class="propositions photos" aria-label="Propositions de photo">
           {#each p.photos as x (x.cle)}
             <li>
-              <button class="proposition" disabled={!!attente} onclick={() => choisirPhoto(x)}
-                      aria-label={p.mode === 'immich' ? `Poser la photo ${x.le || ''}` : `Poser le logo ${x.origine}`}>
+              <Button variant="ghost" class="cp-proposition proposition h-auto min-h-(--hauteur-bouton) whitespace-normal" disabled={!!attente} onclick={() => choisirPhoto(x)} aria-label={p.mode === 'immich' ? `Poser la photo ${x.le || ''}` : `Poser le logo ${x.origine}`}>
                 <img src={image('photo', x.cle)} alt="" loading="lazy" />
                 <span class="legende">{attente === 'photo' + x.cle ? 'Pose…' : p.mode === 'immich' ? (x.le || 'sans date') : x.origine}</span>
-              </button>
+              </Button>
             </li>
           {/each}
         </ul>
@@ -79,11 +79,10 @@
         <ul class="propositions affiches" aria-label="Propositions d'affiche">
           {#each p.affiches as x (x.cle)}
             <li>
-              <button class="proposition" disabled={!!attente} onclick={() => choisirAffiche(x)}
-                      aria-label={p.mode === 'immich' ? `Préparer l'affiche ${x.le || ''}` : `Préparer l'affiche, couleur ${Number(x.cle) + 1}`}>
+              <Button variant="ghost" class="cp-proposition proposition h-auto min-h-(--hauteur-bouton) whitespace-normal" disabled={!!attente} onclick={() => choisirAffiche(x)} aria-label={p.mode === 'immich' ? `Préparer l'affiche ${x.le || ''}` : `Préparer l'affiche, couleur ${Number(x.cle) + 1}`}>
                 <img src={image('affiche', x.cle)} alt="" loading="lazy" />
                 <span class="legende">{attente === 'affiche' + x.cle ? 'Préparation…' : p.mode === 'immich' ? (x.le || 'sans date') : x.cle === '0' ? 'couleur de la société' : `couleur ${Number(x.cle) + 1}`}</span>
-              </button>
+              </Button>
             </li>
           {/each}
         </ul>
@@ -96,14 +95,14 @@
 
       <div class="outils">
         {#if p.mode === 'immich'}
-          <button class="bouton" disabled={!!attente} onclick={() => charger(true)}>{attente === 'chargement' ? 'Recherche…' : 'Chercher d\'autres photos dans Immich'}</button>
+          <Button variant="outline" disabled={!!attente} onclick={() => charger(true)}>{attente === 'chargement' ? 'Recherche…' : 'Chercher d\'autres photos dans Immich'}</Button>
         {:else}
           <DepotLogo {uid} google={p.google} compact onpret={() => charger()} />
-          {#if p.domaine}<button class="bouton" disabled={!!attente} onclick={() => charger(true)}>{attente === 'chargement' ? 'Recherche…' : 'Chercher le logo sur le site'}</button>{/if}
+          {#if p.domaine}<Button variant="outline" disabled={!!attente} onclick={() => charger(true)}>{attente === 'chargement' ? 'Recherche…' : 'Chercher le logo sur le site'}</Button>{/if}
         {/if}
       </div>
     {/if}
-    <div class="pied"><button class="bouton" onclick={() => (ouvert = false)}>Fermer</button></div>
+    <div class="pied"><Button variant="outline" onclick={() => (ouvert = false)}>Fermer</Button></div>
   </div>
   {/if}
 </dialog>
@@ -115,11 +114,11 @@
   .dedans { display: grid; gap: 0.75rem; padding: 1.25rem; }
   h3 { font-size: var(--text-courant); font-weight: 600; margin-top: 0.25rem; }
   .propositions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
-  .proposition { display: grid; gap: 0.25rem; width: 100%; padding: 0.25rem; border-radius: 10px; border: 1px solid var(--color-couture);
+  :global(.cp-proposition) { display: grid; gap: 0.25rem; width: 100%; padding: 0.25rem; border-radius: 10px; border: 1px solid var(--color-couture);
                  background: transparent; color: inherit; cursor: pointer; text-align: center; }
-  .proposition:hover:not(:disabled), .proposition:focus-visible { border-color: var(--color-onglet); }
-  .proposition:disabled { opacity: 0.5; cursor: wait; }
-  .proposition img { width: 100%; border-radius: 7px; display: block; background: var(--color-cuir-2, rgb(127 127 127 / 0.15)); }
+  :global(.cp-proposition:hover:not(:disabled)), :global(.cp-proposition:focus-visible) { border-color: var(--color-onglet); }
+  :global(.cp-proposition:disabled) { opacity: 0.5; cursor: wait; }
+  :global(.cp-proposition) img { width: 100%; border-radius: 7px; display: block; background: var(--color-cuir-2, rgb(127 127 127 / 0.15)); }
   .photos img { aspect-ratio: 1; object-fit: cover; }
   .affiches img { aspect-ratio: 354 / 768; object-fit: cover; }
   .legende { font-size: var(--text-petit); color: var(--color-mine); overflow-wrap: anywhere; line-height: 1.2; }

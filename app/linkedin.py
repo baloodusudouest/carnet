@@ -147,7 +147,11 @@ def rattacher(c, url: str, uid: str | None) -> None:
         c.fiche(uid)
         c.base.executer("UPDATE linkedin SET uid = ?, detachee = 0 WHERE url = ?", (uid, url))
     else:
+        avant = c.base.un("SELECT uid FROM linkedin WHERE url = ?", (url,))
         c.base.executer("UPDATE linkedin SET uid = NULL, detachee = 1 WHERE url = ?", (url,))
+        if avant and avant["uid"]:
+            from . import historique
+            historique.noter_deliaison(c, avant["uid"], "linkedin")      # 3.26.0 : une ligne au Journal (non annulable ici)
     c.oublier()
 
 

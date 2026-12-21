@@ -284,8 +284,7 @@ def _naissances_immich(c: Carnet, d: dict, bilan: dict) -> None:
             finally:
                 client.fermer()
             liaisons._maj_cache(c, "immich", ext, naissance=date)
-            c.base.executer("INSERT INTO automatiques(le, service, sujet, cible, avant, apres) VALUES (?,?,?,?,?,?)",
-                            (famille.iso(famille.maintenant()), "immich", "naissance", ext, None, date))
+            c.base.noter_automatique(famille.iso(famille.maintenant()), "immich", "naissance", ext, None, date)
             bilan["immich"] = bilan.get("immich", 0) + 1
         except (ErreurLien, ErreurCarnet) as exc:
             bilan["details"].append(str(exc))

@@ -68,7 +68,8 @@ def test_aliments_lecture_et_modification(c, monkeypatch):  # noqa: F811
                          json={"operation": "registre-0003", "personne_id": ident, "confirme": True,
                                "retraits": {"allergies": ["kiwi"]}})
         assert ok.status_code == 200 and ok.json()["allergies"] == []
-    journal = str([dict(l) for l in c.base.tous("SELECT * FROM journal")])
+    from tests.journal_aide import lignes as _lignes
+    journal = str(_lignes(c))
     assert "Alimentation modifiée depuis Registre" in journal and "kiwi" not in journal
 
 

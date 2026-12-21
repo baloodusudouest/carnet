@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Liste repliable des personnes importées qui ne sont liées à aucune fiche.
   // Filtre, affichage par paquets de 30 ; « Rattacher » ouvre une recherche de fiche
   // pré-remplie avec le nom (un seul champ ouvert à la fois, pas un menu par ligne).
@@ -48,11 +49,11 @@
 </script>
 
 <div class="non-lies">
-  <button class="entete" aria-expanded={ouvert} onclick={basculer}>
+  <Button variant="ghost" class="ln-entete entete h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-expanded={ouvert} onclick={basculer}>
     <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
     <span>{titre}{#if nombre !== null}{' '}({nombre}){/if}</span>
     <span class="action">{ouvert ? 'Réduire' : 'Développer'}</span>
-  </button>
+  </Button>
 
   {#if ouvert}
     {#if source === null}
@@ -76,24 +77,24 @@
                 <input type="search" bind:value={recherche} placeholder="Chercher la fiche…" aria-label="Fiche à rattacher" />
                 <ul class="fiches" role="listbox" aria-label="Fiches trouvées">
                   {#each fiches as f (f.uid)}
-                    <li><button class="bouton" disabled={attente} onclick={() => lier(x, f.uid)}>{f.nom}</button></li>
+                    <li><Button variant="outline" disabled={attente} onclick={() => lier(x, f.uid)}>{f.nom}</Button></li>
                   {:else}
                     <li class="discret">{recherche.length < 2 ? 'Tape au moins 2 lettres.' : 'Aucune fiche à ce nom.'}</li>
                   {/each}
                 </ul>
-                <button class="bouton" onclick={() => (choix = null)}>Fermer</button>
+                <Button variant="outline" onclick={() => (choix = null)}>Fermer</Button>
               </div>
             {:else}
               <span class="boutons">
-                <button class="bouton" disabled={attente} onclick={() => ouvrirChoix(x)}>Rattacher…</button>
-                {#if detacher}<button class="bouton" disabled={attente} onclick={() => enlever(x)}>Détacher</button>{/if}
+                <Button variant="outline" disabled={attente} onclick={() => ouvrirChoix(x)}>Rattacher…</Button>
+                {#if detacher}<Button variant="outline" disabled={attente} onclick={() => enlever(x)}>Détacher</Button>{/if}
               </span>
             {/if}
           </li>
         {/each}
       </ul>
       {#if visibles.length > limite}
-        <button class="bouton plus" onclick={() => (limite += 30)}>Afficher 30 de plus ({visibles.length - limite} restantes)</button>
+        <Button variant="outline" class="ln-plus plus" onclick={() => (limite += 30)}>Afficher 30 de plus ({visibles.length - limite} restantes)</Button>
       {/if}
     {/if}
   {/if}
@@ -101,15 +102,15 @@
 
 <style>
   .non-lies { display: grid; gap: 0.5rem; }
-  .entete {
+  :global(.ln-entete) {
     display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 8px;
     border: 1px solid var(--color-couture); font-weight: 600; text-align: left;
   }
-  .entete:hover { border-color: var(--color-tranche); }
-  .entete:focus-visible { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
+  :global(.ln-entete:hover) { border-color: var(--color-tranche); }
+  :global(.ln-entete:focus-visible) { outline: 2px solid var(--color-onglet); outline-offset: 2px; }
   .chevron { width: 1.1rem; height: 1.1rem; fill: none; stroke: var(--color-onglet); stroke-width: 2.2; stroke-linecap: round;
     stroke-linejoin: round; transition: transform 0.2s ease; flex: none; }
-  [aria-expanded='true'] .chevron { transform: rotate(90deg); }
+  :global([aria-expanded='true']) .chevron { transform: rotate(90deg); }
   .action { margin-left: auto; font-size: var(--text-secondaire); font-weight: 500; color: var(--color-mine); }
   ul { display: grid; gap: 0.25rem; }
   li { display: grid; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--color-couture); }
@@ -120,6 +121,6 @@
   .choix { display: grid; gap: 0.5rem; padding: 0.5rem; border-radius: 8px; background: color-mix(in srgb, var(--color-papier) 4%, transparent); }
   .fiches { display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .fiches li { border: 0; padding: 0; }
-  .plus, .choix > .bouton { justify-self: start; }
+  :global(.ln-plus), .choix > :global(button) { justify-self: start; }
   @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
 </style>

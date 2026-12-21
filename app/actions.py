@@ -191,11 +191,6 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
         res = valider(c, uid, f, origine="À traiter", motif="portables pro / perso", etag_vu=_etag(c, uid))
         traiter.ignorer(c, motif, cle)
         return res
-    if motif == "emoji" and action == "appliquer":
-        f = c.fiche(uid)
-        f["groupes"] = sorted(set(f.get("groupes", [])) | {d["groupe"]})
-        res = valider(c, uid, f, origine="À traiter", motif=f"groupe « {d['groupe']} »", etag_vu=_etag(c, uid))
-        return res
     if motif == "liaison":
         if action == "lier":
             liaisons.lier(c, uid, "immich", d["immich"]["id"])

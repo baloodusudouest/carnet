@@ -20,7 +20,6 @@ from __future__ import annotations
 import re
 import os
 import shutil
-import sqlite3
 import sys
 import tempfile
 from collections import Counter

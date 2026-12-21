@@ -409,8 +409,7 @@ def verifier(c: Carnet, rafraichir: bool = True) -> dict:
 # ----------------------------------------------------------------- écritures
 
 def _noter(c: Carnet, a: dict) -> None:
-    c.base.executer("INSERT INTO automatiques(le, service, sujet, cible, avant, apres) VALUES (?,?,?,?,?,?)",
-                    (iso(maintenant()), a["service"], a["sujet"], a["cible"], a["avant"] or None, a["apres"]))
+    c.base.noter_automatique(iso(maintenant()), a["service"], a["sujet"], a["cible"], a["avant"] or None, a["apres"])
 
 
 def _en_revue(c: Carnet) -> set[str]:
@@ -525,27 +524,7 @@ def sans_union_declaree(c: Carnet) -> set[str]:
     return res
 
 
-# ----------------------------------------------------------------- écrit par carnet tout seul
-
-def journal(c: Carnet, limite: int = 200) -> list[dict]:
-    fiches = c.fiches()
-    res = []
-    for l in c.base.tous("SELECT * FROM automatiques ORDER BY id DESC LIMIT ?", (limite,)):
-        f = fiches.get(l["cible"])
-        quoi = {"fete": "Fête", "mariage": "Mariage", "deces": "Décès", "naissance": "Naissance"}.get(l["sujet"], l["sujet"])
-        if not f and l["sujet"] == "naissance":       # écrite dans Immich (ou l'arbre, avant la 3.15) : retrouver la fiche reliée
-            uid = next((u for u, v in c.liaisons().items() if v.get(l["service"]) == l["cible"]), None)
-            f = fiches.get(uid) if uid else None
-        res.append({"id": l["id"], "le": l["le"], "service": l["service"], "sujet": l["sujet"],
-                    "nom": nom_affiche(f) if f else ("un couple de l'arbre" if "|" in l["cible"] else "une personne de l'arbre"),
-                    "uid": l["cible"] if f else None, "avant": l["avant"] or "", "apres": l["apres"] or "",
-                    "texte": f"{quoi} : {date_lisible(l['apres'] or '')}"
-                             + (f" (avant : {date_lisible(l['avant'])})" if l["avant"] else ""),
-                    "defaite": l["defaite"],
-                    # 3.23 : une écriture faite dans l'arbre avant la 3.15 ne se défait plus ici (Racines)
-                    "defaisable": l["service"] in ("icloud", "immich") and not l["defaite"]})
-    return res
-
+# ----------------------------------------------------------------- annuler une écriture automatique
 
 def defaire(c: Carnet, ident: int) -> dict:
     """Remet la valeur d'avant. Refusé si la valeur a changé depuis : carnet ne défait que ce
@@ -558,35 +537,49 @@ def defaire(c: Carnet, ident: int) -> dict:
         # 3.23 : écriture faite dans l'arbre avant la 3.15 : carnet n'écrit plus l'arbre
         return {"ok": True, "defaite": False, "message": DANS_RACINES}
     if sujet == "naissance":
-        # Naissance écrite dans Immich par « Synchroniser » : la date y est retirée
+        # Naissance écrite dans Immich par « Synchroniser » : la date y est retirée, sauf si elle n'est plus celle écrite
         from . import liaisons
         c.exiger_ecriture("Immich")
-        try:
-            im = c.immich()
+        with c.ecriture(attendre=5):
             try:
-                im.maj_naissance(l["cible"], None)
-            finally:
-                im.fermer()
-        except ErreurLien as exc:
-            raise ErreurCarnet(str(exc))
-        liaisons._maj_cache(c, "immich", l["cible"], naissance="")
-        c.base.executer("UPDATE automatiques SET defaite = ? WHERE id = ?", (iso(maintenant()), ident))
+                im = c.immich()
+                try:
+                    actuelle = next((p for p in im.personnes() if p["id"] == l["cible"]), None)
+                    if actuelle is None:
+                        raise ErreurCarnet("Cette personne n'existe plus dans Immich : rien n'est défait.")
+                    if (actuelle.get("naissance") or "")[:10] != apres[:10]:
+                        raise ErreurCarnet("Cette date de naissance a changé dans Immich depuis : rien n'est défait.")
+                    im.maj_naissance(l["cible"], None)
+                finally:
+                    im.fermer()
+            except ErreurLien as exc:
+                raise ErreurCarnet(str(exc))
+            liaisons._maj_cache(c, "immich", l["cible"], naissance="")
+            c.base.executer("UPDATE automatiques SET defaite = ? WHERE id = ?", (iso(maintenant()), ident))
         c.oublier()
         return {"ok": True}
+    interrupteur = "fetes" if sujet == "fete" else "famille"
     with c.ecriture(attendre=5):
         f = c.fiche(l["cible"])
         if (f.get(sujet) or "") != apres:
             raise ErreurCarnet("Cette date a changé depuis : rien n'est défait. Corrige-la sur la fiche.")
         fiche = {k: v for k, v in f.items() if k != "a_photo"}
         fiche[sujet] = avant
-        icloud.ecrire(c, l["cible"], fiche, origine="État", motif="écriture automatique défaite")
+        # 3.26.0 : l'interrupteur est coupé AVANT d'écrire, sous le verrou : la nuit ne peut pas réécrire la date entre les deux.
+        # Si l'écriture est refusée, il revient comme il était.
+        etait = actif(c, interrupteur)
+        regler(c, interrupteur, False)
+        try:
+            icloud.ecrire(c, l["cible"], fiche, origine="État", motif="écriture automatique défaite", sans_conflit=True)
+        except BaseException:
+            c.base.ecrire(f"auto_{interrupteur}", etait)      # refusée : l'interrupteur revient comme il était
+            c.oublier()
+            raise
     c.base.executer("UPDATE automatiques SET defaite = ? WHERE id = ?", (iso(maintenant()), ident))
-    # Défaire une fête ou une date de famille coupe son interrupteur : sinon la nuit la réécrirait
-    regler(c, "fetes" if sujet == "fete" else "famille", False)
     c.oublier()
     return {"ok": True}
 
 
 __all__ = ["INTERRUPTEURS", "actif", "regler", "apercu", "appliquer", "examiner", "memoriser", "fetes_a_ecrire",
            "conjoint_nomme", "lier_conjoint",
-           "ecrire_partout", "verifier", "sans_union", "sans_union_declaree", "divorces", "marquer_decede", "journal", "defaire"]
+           "ecrire_partout", "verifier", "sans_union", "sans_union_declaree", "divorces", "marquer_decede", "defaire"]

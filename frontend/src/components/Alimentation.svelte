@@ -1,4 +1,6 @@
 <script>
+  import { dateCourte } from '$lib/dates.ts'
+  import { Button } from '$lib/components/ui/button/index.js'
   // 2.28 : alimentation d'une personne (allergies, intolérances, « aucune connue », vérifiée le,
   // aliments non aimés, plaisirs coupables). Reste dans carnet : jamais écrite dans iCloud.
   // 3.5 : note d'hôte ; Home Assistant reçoit les listes et la note pendant un séjour (champs de la chambre) et
@@ -18,9 +20,7 @@
   let attente = $state(false)
   const a = $derived(alimentation)
 
-  function dateLisible(v) {
-    return v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : ''
-  }
+  const dateLisible = dateCourte
   function modifier() {
     brouillon = { ...Object.fromEntries(LISTES.map((k) => [k, a[k].join(', ')])), note: a.note || '', aucune: a.aucune, verifiee: false }
   }
@@ -67,8 +67,8 @@
       <p class="discret petit">Rangé dans carnet seulement : rien n'est écrit dans iCloud. Pendant un séjour, Home Assistant reçoit
         ces listes et la note pour la chambre (les plaisirs et la note ne sont jamais montrés aux invités) et renvoie ce qui y est modifié.</p>
       <div class="boutons-gauche">
-        <button type="submit" class="bouton bouton-principal" disabled={attente}>{attente ? 'Enregistrement…' : 'Enregistrer'}</button>
-        <button type="button" class="bouton" disabled={attente} onclick={() => (brouillon = null)}>Abandonner</button>
+        <Button type="submit" disabled={attente}>{attente ? 'Enregistrement…' : 'Enregistrer'}</Button>
+        <Button variant="outline" disabled={attente} onclick={() => (brouillon = null)}>Abandonner</Button>
       </div>
     </form>
   {:else}
@@ -79,7 +79,7 @@
     </dl>
     {#if a.statut === 'inconnu'}<p class="discret">Rien n'est connu : à demander avant un repas ou un séjour.</p>{/if}
     <div class="boutons-gauche">
-      <button class="bouton" onclick={modifier}>{a.statut === 'inconnu' && !a.non_aimes.length && !a.plaisirs.length && !a.note ? 'Renseigner' : 'Modifier'}</button>
+      <Button variant="outline" onclick={modifier}>{a.statut === 'inconnu' && !a.non_aimes.length && !a.plaisirs.length && !a.note ? 'Renseigner' : 'Modifier'}</Button>
     </div>
   {/if}
 </div>
@@ -89,7 +89,7 @@
   .statut { font-size: var(--text-secondaire); padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid currentColor; }
   .statut-inconnu { color: var(--color-mine); opacity: 0.85; }
   .statut-aucune { color: var(--color-valide); }
-  .statut-a_connaitre { color: var(--color-alerte); font-weight: 600; }
+  .statut-a_connaitre { color: var(--relancer); font-weight: 600; }
   .formulaire { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
   .formulaire label { display: grid; gap: 0.25rem; }
   .formulaire .case { display: flex; align-items: center; gap: 0.5rem; }

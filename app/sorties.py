@@ -527,7 +527,7 @@ ERREUR_REDUITE = "Erreur : le détail est dans carnet."
 
 
 def statut(c: Carnet, complet: bool = True) -> dict:
-    from . import traiter
+    from . import icloud, traiter
 
     def err(texte):
         return texte if complet or not texte else ERREUR_REDUITE
@@ -535,7 +535,7 @@ def statut(c: Carnet, complet: bool = True) -> dict:
     nuit = c.base.lire("nuit") or {}
     syno = c.base.lire("synology") or {}
     compte = traiter.compte(c)
-    sauvegardes = [j for j in c.base.journal("sauvegarde", 1)]
+    derniere_sauvegarde = icloud.derniere_sauvegarde(c)
     total = len(c.fiches())
     par = compte["par_motif"]
     return {
@@ -554,7 +554,7 @@ def statut(c: Carnet, complet: bool = True) -> dict:
         "synchro": {"mode": "auto" if c.cfg.nuit_active else "arret", "le": nuit.get("le"), "ok": not nuit.get("erreur"),
                     "crees": 0, "modifies": nuit.get("ecrites", 0), "groupes": 0, "suppressions_en_attente": 0,
                     "en_revision": compte["total"], "alerte": nuit.get("alerte"), "erreur": err(nuit.get("erreur"))} if nuit else None,
-        "sauvegarde": {"le": sauvegardes[0]["le"] if sauvegardes else None, "ok": not (syno.get("erreur")),
+        "sauvegarde": {"le": derniere_sauvegarde, "ok": not (syno.get("erreur")),
                        "erreur": err(syno.get("erreur")), "contacts": total,
                        "synology": {k: syno.get(k) for k in ("crees", "modifies", "supprimes")} if syno else None},
         "dernier_envoi_kit": c.base.lire("dernier_envoi_kit"),

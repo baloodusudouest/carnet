@@ -1,4 +1,6 @@
 <script>
+  import { dateCourte } from '$lib/dates.ts'
+  import { Button } from '$lib/components/ui/button/index.js'
   // Un point de la boîte « À traiter » : ce qui s'est passé, puis les décisions possibles
   import { api } from '../lib/api.js'
   import { aller, apresEcriture, erreur, dire } from '../lib/etat.svelte.js'
@@ -110,14 +112,12 @@
           <li class="portable">
             <span class="numero">{n.affichage} <span class="discret">(aujourd'hui : {n.type})</span></span>
             <span class="roles" role="group" aria-label={'Type de ' + n.affichage}>
-              <button type="button" class="role" aria-pressed={roles[n.valeur] === 'pro'} title="Travail"
-                      onclick={() => (roles = { ...roles, [n.valeur]: 'pro' })}>
+              <Button variant="ghost" class="pt-role role h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={roles[n.valeur] === 'pro'} title="Travail" onclick={() => (roles = { ...roles, [n.valeur]: 'pro' })}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/></svg>
-                <span>Travail</span></button>
-              <button type="button" class="role" aria-pressed={roles[n.valeur] === 'perso'} title="Mobile"
-                      onclick={() => (roles = { ...roles, [n.valeur]: 'perso' })}>
+                <span>Travail</span></Button>
+              <Button variant="ghost" class="pt-role role h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={roles[n.valeur] === 'perso'} title="Mobile" onclick={() => (roles = { ...roles, [n.valeur]: 'perso' })}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-                <span>Mobile</span></button>
+                <span>Mobile</span></Button>
             </span>
           </li>
         {/each}
@@ -125,7 +125,7 @@
     {:else if point.motif === 'emoji'}
       <p>{d.emoji} dans {d.champs.join(', ')}, mais pas dans le groupe {d.groupe}.</p>
     {:else if point.motif === 'liaison'}
-      <p>Personne Immich proche : <strong>{d.immich.nom}</strong> ({d.immich.score} %{d.immich.naissance ? `, née le ${d.immich.naissance.slice(0, 10)}` : ''}).</p>
+      <p>Personne Immich proche : <strong>{d.immich.nom}</strong> ({d.immich.score} %{d.immich.naissance ? `, née le ${dateCourte(d.immich.naissance)}` : ''}).</p>
     {:else if point.motif === 'date'}
       <fieldset class="choix">
         <legend class="discret">Date à garder partout</legend>
@@ -182,77 +182,76 @@
 
   <footer>
     {#if point.motif === 'iphone_modifiee'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('garder', null, 'Modification gardée.')}>Garder</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('revenir', null, 'Fiche remise comme avant.')}>Revenir à avant</button>
+      <Button disabled={attente} onclick={() => faire('garder', null, 'Modification gardée.')}>Garder</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('revenir', null, 'Fiche remise comme avant.')}>Revenir à avant</Button>
     {:else if point.motif === 'iphone_nouvelle'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('garder', null, 'Fiche gardée.')}>Garder</button>
-      <button class="bouton" onclick={() => aller('contacts', point.uid)}>Corriger</button>
+      <Button disabled={attente} onclick={() => faire('garder', null, 'Fiche gardée.')}>Garder</Button>
+      <Button variant="outline" onclick={() => aller('contacts', point.uid)}>Corriger</Button>
     {:else if point.motif === 'iphone_supprimee'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('confirmer', null, 'Suppression confirmée.')}>Confirmer la suppression</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('recreer', null, 'Fiche remise dans iCloud.')}>Remettre la fiche</button>
+      <Button disabled={attente} onclick={() => faire('confirmer', null, 'Suppression confirmée.')}>Confirmer la suppression</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('recreer', null, 'Fiche remise dans iCloud.')}>Remettre la fiche</Button>
     {:else if point.motif === 'conflit'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('garder', null, 'Version de l\'iPhone gardée.')}>Garder l'iPhone</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('reprendre', null, 'Ta version est écrite.')}>Écrire ma version</button>
+      <Button disabled={attente} onclick={() => faire('garder', null, 'Version de l\'iPhone gardée.')}>Garder l'iPhone</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('reprendre', null, 'Ta version est écrite.')}>Écrire ma version</Button>
     {:else if point.motif === 'import'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('creer', null, 'Fiche créée dans iCloud.')}>Créer dans iCloud</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+      <Button disabled={attente} onclick={() => faire('creer', null, 'Fiche créée dans iCloud.')}>Créer dans iCloud</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {:else if point.motif === 'arbre_partage'}
-      <button class="bouton bouton-principal" onclick={() => aller('fusion', d.a, d.b)}>Comparer et réunir</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer', null, 'Gardés tous les deux.')}>Garder les deux</button>
+      <Button onclick={() => aller('fusion', d.a, d.b)}>Comparer et réunir</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer', null, 'Gardés tous les deux.')}>Garder les deux</Button>
     {:else if point.motif === 'doublon'}
-      <button class="bouton bouton-principal" onclick={() => aller('fusion', d.a, d.b)}>Comparer et réunir</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('distincts', null, 'Gardées séparées.')}>Pas la même personne</button>
+      <Button onclick={() => aller('fusion', d.a, d.b)}>Comparer et réunir</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('distincts', null, 'Gardées séparées.')}>Pas la même personne</Button>
     {:else if point.motif === 'liaison'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('lier', null, 'Lié à Immich.')}>Lier</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('pas_lui', null, 'Plus proposé.')}>Pas lui</button>
+      <Button disabled={attente} onclick={() => faire('lier', null, 'Lié à Immich.')}>Lier</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('pas_lui', null, 'Plus proposé.')}>Pas lui</Button>
     {:else if point.motif === 'date'}
-      <button class="bouton bouton-principal" disabled={attente || !date} onclick={() => faire('choisir', date, 'Date écrite partout.')}>Écrire partout</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+      <Button disabled={attente || !date} onclick={() => faire('choisir', date, 'Date écrite partout.')}>Écrire partout</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {:else if point.motif === 'nom'}
       {#if d.service === 'immich'}
-        <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('renommer', null, `Nom écrit dans ${SERVICE[d.service]}.`)}>Renommer dans {SERVICE[d.service]}</button>
+        <Button disabled={attente} onclick={() => faire('renommer', null, `Nom écrit dans ${SERVICE[d.service]}.`)}>Renommer dans {SERVICE[d.service]}</Button>
       {/if}
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {:else if point.motif === 'reseau'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('lier', null, `Lié à ${SERVICE[d.service]}.`)}>Lier</button>
+      <Button disabled={attente} onclick={() => faire('lier', null, `Lié à ${SERVICE[d.service]}.`)}>Lier</Button>
       {#if d.telephone}
-        <button class="bouton" disabled={attente} onclick={() => faire('lier_numero', null, 'Lié, numéro ajouté à la fiche.')}>Lier et ajouter le numéro</button>
+        <Button variant="outline" disabled={attente} onclick={() => faire('lier_numero', null, 'Lié, numéro ajouté à la fiche.')}>Lier et ajouter le numéro</Button>
       {/if}
-      <button class="bouton" disabled={attente} onclick={() => faire('pas_lui', null, 'Plus proposé.')}>Pas lui</button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('pas_lui', null, 'Plus proposé.')}>Pas lui</Button>
     {:else if point.motif === 'relations'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('ajouter', null, 'Liens familiaux ajoutés.')}>Ajouter à la fiche</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+      <Button disabled={attente} onclick={() => faire('ajouter', null, 'Liens familiaux ajoutés.')}>Ajouter à la fiche</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {:else if point.motif === 'societe'}
-      <button class="bouton bouton-principal" disabled={attente || !retenue || !aChanger} onclick={() => faire('choisir', retenue)}>
-        {attente ? 'Écriture…' : `Écrire sur ${aChanger} fiche${aChanger > 1 ? 's' : ''}`}</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer', null, 'Noté : ces écritures ne seront plus rapprochées.')}>Pas la même société</button>
+      <Button disabled={attente || !retenue || !aChanger} onclick={() => faire('choisir', retenue)}>
+        {attente ? 'Écriture…' : `Écrire sur ${aChanger} fiche${aChanger > 1 ? 's' : ''}`}</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer', null, 'Noté : ces écritures ne seront plus rapprochées.')}>Pas la même société</Button>
     {:else if point.motif === 'portables'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('choisir', roles, 'Types des portables écrits dans iCloud.')}>Écrire dans iCloud</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</button>
+      <Button disabled={attente} onclick={() => faire('choisir', roles, 'Types des portables écrits dans iCloud.')}>Écrire dans iCloud</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</Button>
     {:else if point.motif === 'genre'}
-      <button class="bouton genre-femme" disabled={attente} onclick={() => faire('choisir', 'femme', 'Genre enregistré.')}>Femme</button>
-      <button class="bouton genre-homme" disabled={attente} onclick={() => faire('choisir', 'homme', 'Genre enregistré.')}>Homme</button>
-      <button class="bouton genre-autre" disabled={attente} onclick={() => faire('choisir', 'autre', 'Genre enregistré.')}>Autre</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+      <Button variant="outline" class="pt-genre-femme genre-femme" disabled={attente} onclick={() => faire('choisir', 'femme', 'Genre enregistré.')}>Femme</Button>
+      <Button variant="outline" class="pt-genre-homme genre-homme" disabled={attente} onclick={() => faire('choisir', 'homme', 'Genre enregistré.')}>Homme</Button>
+      <Button variant="outline" class="pt-genre-autre genre-autre" disabled={attente} onclick={() => faire('choisir', 'autre', 'Genre enregistré.')}>Autre</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {:else if point.motif === 'lien_genre'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('appliquer', null, 'Lien corrigé dans iCloud.')}>Corriger</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</button>
+      <Button disabled={attente} onclick={() => faire('appliquer', null, 'Lien corrigé dans iCloud.')}>Corriger</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</Button>
     {:else if point.motif === 'proposition_invite'}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('fait', null, 'Noté.')}>C'est fait</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer', null, 'Proposition rejetée.')}>Rejeter</button>
+      <Button disabled={attente} onclick={() => faire('fait', null, 'Noté.')}>C'est fait</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer', null, 'Proposition rejetée.')}>Rejeter</Button>
     {:else if point.motif === 'mariage'}
-      <button class="bouton bouton-principal" disabled={attente || !saisie.trim()} onclick={() => faire('ecrire', saisie, 'Date de mariage écrite dans iCloud.')}>Écrire la date</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('sans', null, 'Noté : la question ne sera plus posée pour ce couple.')}>Pas de mariage ni PACS</button>
+      <Button disabled={attente || !saisie.trim()} onclick={() => faire('ecrire', saisie, 'Date de mariage écrite dans iCloud.')}>Écrire la date</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('sans', null, 'Noté : la question ne sera plus posée pour ce couple.')}>Pas de mariage ni PACS</Button>
     {:else}
-      <button class="bouton bouton-principal" disabled={attente} onclick={() => faire('appliquer', null, 'Écrit dans iCloud.')}>
-        {point.motif === 'emoji' ? `Ajouter à ${d.groupe}` : 'Appliquer'}</button>
-      <button class="bouton" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</button>
+      <Button disabled={attente} onclick={() => faire('appliquer', null, 'Écrit dans iCloud.')}>
+        {point.motif === 'emoji' ? `Ajouter à ${d.groupe}` : 'Appliquer'}</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {/if}
   </footer>
 </article>
 
 <style>
-  .propose { color: var(--genre); font-weight: 600; }
   .autre { display: inline-block; width: 14rem; max-width: 100%; margin-left: 0.5rem; }
   .saisie-date { display: grid; gap: 0.25rem; max-width: 16rem; }
   .mot { margin: 0.5rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--color-tranche, rgba(255,255,255,.2)); font-style: italic; }
@@ -273,10 +272,10 @@
   .portable:first-child { border-top: 0; }
   .portable .numero { flex: 1 1 12rem; font-variant-numeric: tabular-nums; }
   .roles { display: inline-flex; gap: 0.5rem; }
-  .role { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 999px;
+  :global(.pt-role) { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 999px;
           border: 1px solid var(--color-filet, rgba(255,255,255,.15)); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-  .role svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .role[aria-pressed='true'] { background: var(--color-mine, #e2c98a); border-color: var(--color-mine, #e2c98a); color: #1a1714; font-weight: 600; }
+  :global(.pt-role) svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  :global(.pt-role[aria-pressed='true']) { background: var(--color-mine, #e2c98a); border-color: var(--color-mine, #e2c98a); color: #1a1714; font-weight: 600; }
   .choix { display: grid; gap: 0.25rem; }
   .choix label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; }
   a { color: var(--color-papier); text-decoration-color: var(--color-tranche); }

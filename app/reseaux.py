@@ -16,7 +16,7 @@ import re
 import zipfile
 from datetime import timedelta
 
-from . import normalisation, traiter
+from . import historique, normalisation, traiter
 from .carnet import Carnet, ErreurCarnet
 from .modele import nom_affiche
 from .normalisation import cle_texte
@@ -256,6 +256,7 @@ def delier(c: Carnet, uid: str, service: str, etag_vu: str | None = None) -> dic
             cx.execute("INSERT OR IGNORE INTO refus(uid, service, ext_id) VALUES (?,?,?)", (uid, service, ligne["ext_id"]))
         cx.execute("DELETE FROM liaisons WHERE uid = ? AND service = ?", (uid, service))
     c.oublier()
+    historique.noter_deliaison(c, uid, service)               # 3.26.0 : une ligne au Journal (non annulable ici)
     return res
 
 
@@ -321,8 +322,6 @@ _verrou_logos = __import__("threading").Lock()
 def logo(c: Carnet, service: str) -> bytes | None:
     """Icône du réseau (PNG 96 px), cherchée une fois sur son site puis gardée en base. Un échec
     est retenté au plus une fois par jour ; None : la pastille garde ses deux lettres."""
-    from base64 import b64decode, b64encode
-    from . import logos
     adresse = adresse_logo(c, service)
     if not adresse:
         return None

@@ -1,5 +1,9 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   import Repliable from '$lib/components/Repliable.svelte'
+  import Icone from '$lib/components/Icone.svelte'
+  import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
+  import { dateCourte } from '$lib/dates.ts'
   // 3.1 : le dossier d'une personne en grosses tuiles (choix de Julien du 19/11/2026, maquette A « fiche iPhone et
   // tuiles »). Six tuiles en 2 × 3 ; toucher une tuile affiche son contenu juste dessous. Toucher la photo de la fiche
   // ouvre la tuile Photos (section = 'photos', voulue par Fiche.svelte).
@@ -21,7 +25,7 @@
   const sejoursEtSoirees = $derived(evts.filter((e) => ['sejour', 'douze_points', 'gazette', 'recidive', 'autre'].includes(e.type)))
   const proches = $derived((f.noms_associes || []).filter((n) => n.valeur))
 
-  function dateLisible(v) { return v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '' }
+  const dateLisible = dateCourte
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
   function moisAnnee(v) { return v ? `${MOIS[Number(v.slice(5, 7)) - 1]} ${v.slice(0, 4)}` : '' }
   const NOMS = { recidive: 'La Récidive', gazette: 'La Gazette' }
@@ -49,13 +53,10 @@
       sous: donnees.liaisons?.immich ? 'contact et affiche' : 'pas liée à Immich' },
   ])
 
-  // 3.5 : supprimer un mot du livre d'or (un essai…) : deux touchers, rien ne part sans le second
-  let aSupprimer = $state(null)
+  // 3.5 : supprimer un mot du livre d'or (un essai…) ; 3.26.0 : BoutonMaintenu, le geste confirmé suffit
   async function supprimerMot(m) {
-    if (aSupprimer !== m.id) { aSupprimer = m.id; return }
     try {
       const res = await api.effacer(`/api/livre-or/${m.id}`)
-      aSupprimer = null
       dire(res?.message || 'Mot supprimé de carnet.')
       onchange()
     } catch (err) { erreur(err) }
@@ -71,16 +72,14 @@
 
 <div class="tuiles" role="tablist" aria-label="Dossier de la personne">
   {#each tuiles as t (t.cle)}
-    <button type="button" role="tab" class="tuile" class:actif={section === t.cle} aria-selected={section === t.cle}
-            aria-controls="dossier-panneau" onclick={() => (section = t.cle)}>
+    <Button variant="ghost" class={['do-tuile tuile h-auto min-h-(--hauteur-bouton) whitespace-normal', section === t.cle && 'actif']} role="tab" aria-selected={section === t.cle} aria-controls="dossier-panneau" onclick={() => (section = t.cle)}>
       <span class="haut">
         <span class="nombre" class:alerte={t.alerte}>{t.nombre}</span>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICONES[t.cle]}</svg>
+        <Icone d={ICONES[t.cle]} taille={20} />
       </span>
       <span class="nom">{t.titre}</span>
       <span class="sous discret">{t.sous}</span>
-    </button>
+    </Button>
   {/each}
 </div>
 
@@ -109,9 +108,7 @@
           {#each j.livre_or as m (m.id)}
             <li class="carte"><p class="discret petit">{dateLisible(m.le)}{m.chambre ? ` · ${m.chambre}` : ''}{m.nom ? ` · signé ${m.nom}` : ''}</p>
               <p class="mot">« {m.message} »</p>
-              <p><button class="bouton petit" class:bouton-danger={aSupprimer === m.id} onclick={() => supprimerMot(m)}>
-                {aSupprimer === m.id ? 'Confirmer : supprimer ce mot' : 'Supprimer…'}</button>
-                {#if aSupprimer === m.id}<button class="bouton petit" onclick={() => (aSupprimer = null)}>Garder</button>{/if}</p></li>
+              <p><BoutonMaintenu nom="Supprimer ce mot" forme="bouton" onconfirme={() => supprimerMot(m)} /></p></li>
           {/each}
         </ul>
         </Repliable>
@@ -123,10 +120,8 @@
             {#each j.orphelins as m (m.id)}
               <li class="carte"><p class="mot">« {m.message} »</p>
                 <p class="discret petit">{dateLisible(m.le)} · signé « {m.nom} »{m.chambre ? ` · ${m.chambre}` : ''}
-                  <button class="bouton petit" onclick={() => rattacher(m)}>C'est cette personne</button>
-                  <button class="bouton petit" class:bouton-danger={aSupprimer === m.id} onclick={() => supprimerMot(m)}>
-                    {aSupprimer === m.id ? 'Confirmer : supprimer ce mot' : 'Supprimer…'}</button>
-                  {#if aSupprimer === m.id}<button class="bouton petit" onclick={() => (aSupprimer = null)}>Garder</button>{/if}</p></li>
+                  <Button variant="outline" size="sm" onclick={() => rattacher(m)}>C'est cette personne</Button>
+                  <BoutonMaintenu nom="Supprimer ce mot" forme="bouton" onconfirme={() => supprimerMot(m)} /></p></li>
             {/each}
           </ul>
         </details>
@@ -204,7 +199,7 @@
   {:else if section === 'photos'}
     <div class="feuille bloc">
       <div class="ligne-titre"><h2 class="titre">Photos</h2>
-        <button class="bouton bouton-principal" onclick={onpropositions}>Choisir la photo et l'affiche</button></div>
+        <Button onclick={onpropositions}>Choisir la photo et l'affiche</Button></div>
       <PhotosFiche {uid} nom={donnees.nom} lieImmich={!!donnees.liaisons.immich} portraits={donnees.portraits}
                    affiche={donnees.affiche} societe={f.societe} google={donnees.google_logo} {onchange} />
     </div>
@@ -215,12 +210,12 @@
   .test { text-decoration: line-through; }   /* 3.13 : séjour marqué « test » dans Registre : barré, jamais supprimé */
   .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
   @media (min-width: 700px) { .tuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  .tuile {
+  :global(.do-tuile) {
     min-height: 6.5rem; border-radius: 16px; padding: 0.75rem; display: flex; flex-direction: column; align-items: flex-start;
     gap: 0.25rem; text-align: left; background: var(--color-reliure); border: 2px solid transparent; color: var(--color-papier); cursor: pointer;
   }
-  .tuile:hover { border-color: var(--color-tranche); }
-  .tuile.actif { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 8%, var(--color-reliure)); }
+  :global(.do-tuile:hover) { border-color: var(--color-tranche); }
+  :global(.do-tuile.actif) { border-color: var(--color-onglet); background: color-mix(in srgb, var(--color-onglet) 8%, var(--color-reliure)); }
   .haut { display: flex; align-items: center; justify-content: space-between; width: 100%; color: var(--color-mine); }
   .nombre { font-size: var(--text-grand); font-weight: 300; color: var(--color-papier); line-height: 1.1; }
   .nombre.alerte { color: var(--color-alerte); font-weight: 500; }

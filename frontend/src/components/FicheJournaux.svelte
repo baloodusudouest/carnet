@@ -1,4 +1,7 @@
 <script>
+  import { dateCourte } from '$lib/dates.ts'
+  import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
+  import { Button } from '$lib/components/ui/button/index.js'
   // 2.33 : « Fiche complète » pour les journaux (Gazette, La Récidive) — toutes les rubriques en amorces repliables,
   // des suggestions à toucher, une ligne « vrac » rangée par mots-clés (côté carnet, sans IA), une jauge en nombre
   // de pépites (5, 15, 30) et les sujets interdits masqués. Chaque détail est une pépite écrite une par une, avec
@@ -46,7 +49,7 @@
   function exemples(cle) { const deja = new Set(pepites.filter((p) => p.rubrique === cle).map((p) => plier(p.texte))); return (SUGGESTIONS[cle] ?? []).filter((s) => !deja.has(plier(s))) }
   function proposees(cle) { return (fiche?.suggestions ?? []).filter((s) => s.rubrique === cle) }
   function compte(f) { return f.rubriques.reduce((n, r) => n + dans(r.cle).length, 0) }
-  function dateLisible(v) { return v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '' }
+  const dateLisible = dateCourte
 
   // Écriture refusée parce que la fiche a bougé (409 : changée ailleurs, 404 : effacée) : on relit.
   async function rate(err) {
@@ -91,7 +94,6 @@
     } catch (err) { await rate(err) } finally { attente = false }
   }
   async function effacer(p) {
-    if (!confirm(`Effacer « ${p.texte} » ?`)) return
     attente = true
     try {
       await api.effacer(`${chemin}/pepites/${encodeURIComponent(p.id)}`, { le: p.le })
@@ -116,17 +118,17 @@
     {#if edition?.id === p.id}
       <form class="ligne" onsubmit={(ev) => { ev.preventDefault(); enregistrer(p) }}>
         <input type="text" maxlength="200" bind:value={edition.texte} aria-label="Texte de la pépite" />
-        <button type="submit" class="bouton bouton-principal petit" disabled={attente || !edition.texte.trim()}>OK</button>
-        <button type="button" class="bouton petit" onclick={() => (edition = null)}>Annuler</button>
+        <Button size="sm" type="submit" disabled={attente || !edition.texte.trim()}>OK</Button>
+        <Button variant="outline" size="sm" onclick={() => (edition = null)}>Annuler</Button>
       </form>
     {:else}
       <span class="texte">{p.texte}</span>
       {#if SOURCES[p.source]}<span class="marque">{SOURCES[p.source]}</span>{/if}
       {#if p.parue_le}<span class="marque parue" title="Déjà utilisée dans un numéro approuvé">parue le {dateLisible(p.parue_le)}</span>{/if}
       <span class="actions">
-        <button class="bouton petit" disabled={attente} onclick={() => (edition = { id: p.id, texte: p.texte })}>Modifier</button>
+        <Button variant="outline" size="sm" disabled={attente} onclick={() => (edition = { id: p.id, texte: p.texte })}>Modifier</Button>
         {@render choixRubrique(p)}
-        <button class="bouton bouton-danger petit" disabled={attente} onclick={() => effacer(p)} aria-label="Effacer">Effacer</button>
+        <BoutonMaintenu nom="Effacer" disabled={attente} onconfirme={() => effacer(p)} />
       </span>
     {/if}
   </li>
@@ -135,7 +137,7 @@
 <section class="fiche-journaux" aria-label="Fiche complète pour les journaux">
   {#if echec && !fiche}
     <p class="discret">Fiche complète illisible : {echec}</p>
-    <button class="bouton" onclick={charger}>Réessayer</button>
+    <Button variant="outline" onclick={charger}>Réessayer</Button>
   {:else if !fiche}
     <p class="discret">Lecture de la fiche…</p>
   {:else}
@@ -152,7 +154,7 @@
     <!-- Vrac : texte libre, rangé dans la rubrique la plus probable (modifiable juste après) -->
     <form class="ligne vrac" onsubmit={(ev) => { ev.preventDefault(); ajouterVrac() }}>
       <input type="text" maxlength="200" placeholder="En vrac : un détail, carnet le range" bind:value={vrac} aria-label="Détail en vrac" />
-      <button type="submit" class="bouton bouton-principal" disabled={attente || !vrac.trim()}>Ranger</button>
+      <Button type="submit" disabled={attente || !vrac.trim()}>Ranger</Button>
     </form>
     {#if rangee}
       <p class="petit rangee">« {rangee.texte} » rangé dans <b>{titres[rangee.rubrique] ?? rangee.rubrique}</b>.
@@ -173,20 +175,20 @@
               <ul class="proposees">
                 {#each carnet as s}
                   <li><span class="texte">{s.texte}</span> <span class="marque">{SOURCES[s.source] ?? s.source}</span>
-                    <button class="bouton petit" disabled={attente} onclick={() => ajouter(s.rubrique, s.texte, s.source)}>Ajouter</button></li>
+                    <Button variant="outline" size="sm" disabled={attente} onclick={() => ajouter(s.rubrique, s.texte, s.source)}>Ajouter</Button></li>
                 {/each}
               </ul>
             {/if}
             {#if exemples(r.cle).length}
               <div class="suggestions" role="group" aria-label="Suggestions">
                 {#each exemples(r.cle) as s}
-                  <button type="button" class="pastille petit" onclick={() => (saisies[r.cle] = s)}>{s}</button>
+                  <Button variant="ghost" class="fj-pastille pastille fj-petit petit h-auto min-h-(--hauteur-bouton) whitespace-normal" onclick={() => (saisies[r.cle] = s)}>{s}</Button>
                 {/each}
               </div>
             {/if}
             <form class="ligne" onsubmit={(ev) => { ev.preventDefault(); ajouterSaisie(r.cle) }}>
               <input type="text" maxlength="200" placeholder="Un détail…" bind:value={saisies[r.cle]} aria-label={`Ajouter dans ${r.titre}`} />
-              <button type="submit" class="bouton" disabled={attente || !(saisies[r.cle] || '').trim()}>Ajouter</button>
+              <Button variant="outline" type="submit" disabled={attente || !(saisies[r.cle] || '').trim()}>Ajouter</Button>
             </form>
           </details>
         {/each}
@@ -197,14 +199,14 @@
     <div class="interdits">
       <div class="ligne-titre">
         <h3 class="titre">{titres[interditCle]} <span class="discret petit">({interdits.length})</span></h3>
-        <button class="bouton petit" aria-expanded={voirInterdits} onclick={() => (voirInterdits = !voirInterdits)}>{voirInterdits ? 'Masquer' : 'Afficher'}</button>
+        <Button variant="outline" size="sm" aria-expanded={voirInterdits} onclick={() => (voirInterdits = !voirInterdits)}>{voirInterdits ? 'Masquer' : 'Afficher'}</Button>
       </div>
       <p class="discret petit">Jamais envoyés à l'IA ; une proposition qui en parle est écartée. Un détail à ne pas utiliser se déplace ici.</p>
       {#if voirInterdits}
         {#if interdits.length}<ul class="pepites">{#each interdits as p (p.id)}{@render pepite(p)}{/each}</ul>{/if}
         <form class="ligne" onsubmit={(ev) => { ev.preventDefault(); ajouterSaisie(interditCle) }}>
           <input type="text" maxlength="200" placeholder="Un sujet à ne jamais aborder" bind:value={saisies[interditCle]} aria-label="Ajouter un sujet interdit" />
-          <button type="submit" class="bouton" disabled={attente || !(saisies[interditCle] || '').trim()}>Ajouter</button>
+          <Button variant="outline" type="submit" disabled={attente || !(saisies[interditCle] || '').trim()}>Ajouter</Button>
         </form>
       {/if}
     </div>
@@ -236,7 +238,7 @@
   .marque { font-size: var(--text-petit); padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid var(--color-couture); color: var(--color-mine); }
   .parue { border-color: color-mix(in srgb, var(--color-valide) 50%, transparent); }
   .proposees li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--color-mine); font-style: italic; }
-  .proposees .bouton { font-style: normal; }
+  .proposees :global(button) { font-style: normal; }
   .suggestions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .deplacer { max-width: 11rem; }
   .interdits { border-top: 1px solid var(--color-couture); padding-top: 0.5rem; }

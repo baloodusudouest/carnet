@@ -1,4 +1,5 @@
 <script>
+  import { Button } from '$lib/components/ui/button/index.js'
   // Formulaire d'une fiche. Les formats (Prénom NOM, +33 6 …) sont appliqués par carnet à
   // l'aperçu : on peut saisir librement.
   // 2.11.2 : un nom associé se choisit parmi les contacts du carnet, ou s'écrit à la main.
@@ -146,13 +147,13 @@
           {:else}
             <input type={m.saisie} bind:value={item.valeur} aria-label={m.nom} />
           {/if}
-          <button class="bouton retirer" onclick={() => retirer(m.cle, i)} aria-label="Retirer">✕</button>
+          <Button variant="outline" class="ed-retirer retirer" onclick={() => retirer(m.cle, i)} aria-label="Retirer">✕</Button>
           {#if m.cle === 'dates_autres' && erreurs[`dates_autres.${i}`]}
             <span id={`erreur-dates_autres-${i}`} class="erreur-champ rangee-erreur">{erreurs[`dates_autres.${i}`]}</span>
           {/if}
         </div>
       {/each}
-      <button class="bouton ajouter" onclick={() => ajouter(m.cle, m.vide)}>Ajouter</button>
+      <Button variant="outline" class="ed-ajouter ajouter" onclick={() => ajouter(m.cle, m.vide)}>Ajouter</Button>
     </fieldset>
   {/each}
 
@@ -170,17 +171,17 @@
           <input bind:value={a.ville} placeholder="Ville" aria-label="Ville" />
         </div>
         <input bind:value={a.pays} placeholder="Pays" aria-label="Pays" />
-        <button class="bouton retirer" onclick={() => retirer('adresses', i)}>Retirer cette adresse</button>
+        <Button variant="outline" class="ed-retirer retirer" onclick={() => retirer('adresses', i)}>Retirer cette adresse</Button>
       </div>
     {/each}
-    <button class="bouton ajouter" onclick={() => ajouter('adresses', { rue: '', cp: '', ville: '', region: '', pays: '', type: 'domicile' })}>Ajouter</button>
+    <Button variant="outline" class="ed-ajouter ajouter" onclick={() => ajouter('adresses', { rue: '', cp: '', ville: '', region: '', pays: '', type: 'domicile' })}>Ajouter</Button>
   </fieldset>
 
   <fieldset>
     <legend class="discret">Groupes</legend>
     <div class="groupes">
       {#each [...new Set([...groupesConnus, ...(fiche.groupes || [])])] as g}
-        <button class="pastille" aria-pressed={(fiche.groupes || []).includes(g)} onclick={() => basculer(g)}>{g}</button>
+        <Button variant="ghost" class="ed-pastille pastille h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={(fiche.groupes || []).includes(g)} onclick={() => basculer(g)}>{g}</Button>
       {/each}
     </div>
   </fieldset>
@@ -195,8 +196,8 @@
   fieldset { display: grid; gap: 0.5rem; }
   legend { margin-bottom: 0.25rem; }
   .rangee { display: grid; grid-template-columns: 8.5rem 1fr auto; gap: 0.5rem; }
-  .retirer { padding: 0 0.75rem; color: var(--color-mine); }
-  .ajouter { justify-self: start; }
+  :global(.ed-retirer) { padding: 0 0.75rem; color: var(--color-mine); }
+  :global(.ed-ajouter) { justify-self: start; }
   .adresse { display: grid; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--color-couture); border-radius: 8px; }
   .ville { display: grid; grid-template-columns: 7rem 1fr; gap: 0.5rem; }
   .groupes { display: flex; flex-wrap: wrap; gap: 0.5rem; }

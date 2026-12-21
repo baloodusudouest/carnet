@@ -1,12 +1,20 @@
 <script>
+  import { dateCourte } from '$lib/dates.ts'
+  import { Button } from '$lib/components/ui/button/index.js'
   import Repliable from '$lib/components/Repliable.svelte'
   import { onMount } from 'svelte'
   import { api } from '../lib/api.js'
   import { aller, etat, erreur, dire, rafraichirAccueil } from '../lib/etat.svelte.js'
   import Point from '../components/Point.svelte'
   import { ICONES_TUILES } from '../lib/icones.js'
+  import Icone from '$lib/components/Icone.svelte'
   import AllerALaTuile from '../lib/services/AllerALaTuile.svelte'
 
+  // `mode` : « decider » (À traiter : seulement ce qui attend une décision) ou « completer » (À compléter : les informations
+  // qui manquent, à ton rythme, hors du compteur du rail)
+  let { mode = 'decider' } = $props()
+  const completer = $derived(mode === 'completer')
+  const duMode = (t) => completer ? !t.compte : t.compte
   let points = $state(null)
   let choisi = $state(null)   // PC : point affiché à droite
   // Manques (2.8) : des informations attendues et absentes. Ce ne sont pas des décisions : ils ne
@@ -152,7 +160,7 @@
 </script>
 
 <section class="page">
-  <h1 class="titre">À traiter</h1>
+  <h1 class="titre">{completer ? 'À compléter' : 'À traiter'}</h1>
   <AllerALaTuile pret={points !== null && !tuile} />
   {#if !etat.accueil?.reference && etat.accueil?.icloud}
     <p class="discret">Première lecture d'iCloud en cours : elle sert de point de départ, rien n'est signalé avant.</p>
@@ -161,39 +169,44 @@
   {#if points === null}
     <p class="discret">Chargement…</p>
   {:else if !tuile}
-    {#if !tuiles.some((t) => t.nombre)}
+    {#if !tuiles.some((t) => t.nombre && duMode(t))}
       <div class="vide">
-        <p class="titre">Rien à traiter.</p>
-        <p class="discret">Les changements faits sur l'iPhone, les différences avec Immich et l'arbre, les doublons et les fiches incomplètes arriveront ici.</p>
+        <p class="titre">{completer ? 'Rien à compléter.' : 'Rien à traiter.'}</p>
+        <p class="discret">{completer
+          ? 'Les fiches incomplètes, les anniversaires et les lieux à préciser arriveront ici.'
+          : 'Les changements faits sur l\'iPhone, les différences avec Immich et l\'arbre et les doublons arriveront ici.'}</p>
       </div>
     {:else}
       <nav class="tuiles" aria-label="Types de choses à traiter">
-        {#each tuiles.filter((t) => t.nombre) as t (t.cle)}
-          <button class="tuile" id={t.cle.replace('_', '-')} class:secondaire={!t.compte} onclick={() => ouvrir(t)}>
-            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICONES_TUILES[t.cle] || ''}</svg>
+        {#each tuiles.filter((t) => t.nombre && duMode(t)) as t (t.cle)}
+          <Button variant="ghost" class={['at-tuile tuile h-auto min-h-(--hauteur-bouton) whitespace-normal', !t.compte && 'secondaire']} id={t.cle.replace('_', '-')} onclick={() => ouvrir(t)}>
+            <Icone d={ICONES_TUILES[t.cle] || ''} taille={24} />
             <span class="chiffre">{t.nombre}</span>
             <span class="nom-tuile">{t.nom}</span>
-          </button>
+          </Button>
         {/each}
       </nav>
-      <p class="discret">Le chiffre de l'onglet compte ce qui attend une décision. « Contact incomplet », « Sans anniversaire » et « Lieux à préciser » n'en font pas partie : ce sont des informations à compléter, à ton rythme.</p>
+      {#if completer}
+        <p class="discret">Des informations à compléter, à ton rythme : elles ne comptent pas dans le chiffre du rail.</p>
+      {:else}
+        <p class="discret">Seulement ce qui attend une décision. Les informations à compléter sont dans <a class="underline underline-offset-3" href="#/completer">À compléter</a>.</p>
+      {/if}
     {/if}
   {:else}
     <div class="retour-tuiles">
-      <button class="bouton" onclick={() => { tuile = null; aConfirmer = null; charger() }}>‹ Toutes les tuiles</button>
+      <Button variant="outline" onclick={() => { tuile = null; aConfirmer = null; charger() }}>‹ Toutes les tuiles</Button>
       <h2 class="titre">{ouverte?.nom} <span class="discret">{ouverte?.nombre ?? ''}</span></h2>
     </div>
     {#if AIDES[tuile]}<p class="discret">{AIDES[tuile]}</p>{/if}
     {#if tuile === 'incomplet'}
       <div class="manques feuille">
-        <p class="discret">Ce que les groupes attendent et qui n'est pas sur la fiche. Rien à décider ici : chaque ligne ouvre la liste des fiches. Les attentes se règlent dans <a href="#/connexion">Connexion</a>, icône Attentes.</p>
+        <p class="discret">Ce que les groupes attendent et qui n'est pas sur la fiche. Rien à décider ici : chaque ligne ouvre la liste des fiches. Les attentes se règlent dans <a class="underline underline-offset-3" href="#/reglages">Réglages</a>, bloc Attentes.</p>
         <Repliable titre="Ce qui manque" nombre={manques.lignes.length}>
         <ul>
           {#each manques.lignes as l (l.cle)}
             <li>
-              <button class="ligne-manque" onclick={() => ouvrirManque(l.cle)}><span>{l.libelle}</span><span class="nombre">{l.nombre}</span></button>
-              {#if l.cle === 'photo'}<a class="bouton" href="#/photos">Traiter dans Photos</a>{/if}
+              <Button variant="ghost" class="at-ligne-manque ligne-manque h-auto min-h-(--hauteur-bouton) whitespace-normal" onclick={() => ouvrirManque(l.cle)}><span>{l.libelle}</span><span class="nombre">{l.nombre}</span></Button>
+              {#if l.cle === 'photo'}<Button variant="outline" href="#/photos">Traiter dans Photos</Button>{/if}
             </li>
           {/each}
         </ul>
@@ -210,14 +223,14 @@
           <ul aria-label="Personnes à rattacher">
             {#each aRattacher as p (p.id)}
               <li class="rattacher">
-                <p><strong>{p.nom || p.immich}</strong> <span class="discret">— {NOMS_TYPES[p.type] ?? p.type}{p.titre ? ` « ${p.titre} »` : ''}, {p.date.slice(8, 10)}/{p.date.slice(5, 7)}/{p.date.slice(0, 4)} ({p.appli})</span></p>
+                <p><strong>{p.nom || p.immich}</strong> <span class="discret">— {NOMS_TYPES[p.type] ?? p.type}{p.titre ? ` « ${p.titre} »` : ''}, {dateCourte(p.date)} ({p.appli})</span></p>
                 <input type="search" placeholder="Nom de sa fiche dans carnet" aria-label={'Fiche de ' + (p.nom || p.immich)}
                        bind:value={choixFiche[p.id]} />
                 <span class="boutons-rattacher">
                   {#each proposees(choixFiche[p.id]) as c (c.uid)}
-                    <button class="bouton" onclick={() => rattacherEvt(p, c.uid)}>{c.nom}</button>
+                    <Button variant="outline" onclick={() => rattacherEvt(p, c.uid)}>{c.nom}</Button>
                   {/each}
-                  <button class="bouton" onclick={() => ecarterEvt(p)}>Pas dans carnet</button>
+                  <Button variant="outline" onclick={() => ecarterEvt(p)}>Pas dans carnet</Button>
                 </span>
               </li>
             {/each}
@@ -240,21 +253,20 @@
                   <span class="discret">— {l.statut === 'ville' ? 'centre de la commune' : 'adresse introuvable'}</span></p>
                 <p class="discret adresse"><a href={l.maps} target="_blank" rel="noopener noreferrer" title="Ouvrir dans Google Maps">{l.adresse}</a></p>
                 <span class="boutons-rattacher">
-                  <a class="bouton" href={l.maps} target="_blank" rel="noopener noreferrer">Ouvrir dans Google Maps</a>
+                  <Button variant="outline" href={l.maps} target="_blank" rel="noopener noreferrer">Ouvrir dans Google Maps</Button>
                   {#if l.statut === 'ville'}
-                    <button class="bouton" disabled={enCoursLieu === l.uid} onclick={() => communeSuffit(l)}>La commune suffit</button>
+                    <Button variant="outline" disabled={enCoursLieu === l.uid} onclick={() => communeSuffit(l)}>La commune suffit</Button>
                   {/if}
                 </span>
                 <span class="saisie-lieu">
                   <input type="text" inputmode="text" autocomplete="off" placeholder="44.15, 0.61 ou lien Google Maps"
                          aria-label={'Point de la maison de ' + l.nom} bind:value={colle[l.uid]}
                          onkeydown={(e) => { if (e.key === 'Enter' && (colle[l.uid] || '').trim()) poserPoint(l) }} />
-                  <button class="bouton bouton-principal" disabled={enCoursLieu === l.uid || !(colle[l.uid] || '').trim()}
-                          onclick={() => poserPoint(l)}>Enregistrer le point</button>
+                  <Button disabled={enCoursLieu === l.uid || !(colle[l.uid] || '').trim()} onclick={() => poserPoint(l)}>Enregistrer le point</Button>
                 </span>
                 {#if loin[l.uid]}
                   <p class="avertissement" role="status">{loin[l.uid]}
-                    <button class="bouton" onclick={() => poserPoint(l, true)}>Oui, l'enregistrer</button></p>
+                    <Button variant="outline" onclick={() => poserPoint(l, true)}>Oui, l'enregistrer</Button></p>
                 {/if}
               </li>
             {/each}
@@ -291,7 +303,7 @@
           </Repliable>
           <p class="discret">Le nombre est celui des scans où la personne apparaît. Une personne sans fiche reliée se relie dans Connexion › Immich.</p>
         {/if}
-        <p><button class="bouton" onclick={() => chargerSansAnniversaire(true)}>Relire Millésime</button></p>
+        <p><Button variant="outline" onclick={() => chargerSansAnniversaire(true)}>Relire Millésime</Button></p>
       </div>
     {:else if !visibles.length}
       <p class="discret">Plus rien dans cette tuile.</p>
@@ -300,12 +312,11 @@
       <div class="lot">
         {#if aConfirmer}
           <span class="discret annonce" role="status">{aConfirmer.libelle} : {annonce(aConfirmer.apercu)}</span>
-          <button class="bouton bouton-principal" disabled={lotEnCours || (aConfirmer.apercu.ecrit && aConfirmer.apercu.lecture_seule)}
-                  onclick={() => lot(aConfirmer.action)}>Confirmer</button>
-          <button class="bouton" onclick={() => (aConfirmer = null)}>Annuler</button>
+          <Button disabled={lotEnCours || (aConfirmer.apercu.ecrit && aConfirmer.apercu.lecture_seule)} onclick={() => lot(aConfirmer.action)}>Confirmer</Button>
+          <Button variant="outline" onclick={() => (aConfirmer = null)}>Annuler</Button>
         {:else}
           {#each LOTS[tuile] as l}
-            <button class="bouton" disabled={lotEnCours} onclick={() => annoncer(l)}>{l.libelle} ({pourLot(l.action).length})</button>
+            <Button variant="outline" disabled={lotEnCours} onclick={() => annoncer(l)}>{l.libelle} ({pourLot(l.action).length})</Button>
           {/each}
         {/if}
       </div>
@@ -314,8 +325,8 @@
       <div class="deux-volets">
         <ul class="sommaire" aria-label="Points à traiter">
           {#each montres as p (p.id)}
-            <li><button aria-current={affiche?.id === p.id ? 'true' : undefined} onclick={() => (choisi = p.id)}>
-              <span class="titre">{p.nom}</span><span class="motif">{p.titre}</span></button></li>
+            <li><Button variant="ghost" class="h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-current={affiche?.id === p.id ? 'true' : undefined} onclick={() => (choisi = p.id)}>
+              <span class="titre">{p.nom}</span><span class="motif">{p.titre}</span></Button></li>
           {/each}
         </ul>
         <div class="detail">
@@ -330,7 +341,7 @@
       </div>
     {/if}
     {#if visibles.length > limite}
-      <p><button class="bouton" onclick={() => (limite += TRANCHE)}>Afficher la suite ({visibles.length - limite} de plus)</button></p>
+      <p><Button variant="outline" onclick={() => (limite += TRANCHE)}>Afficher la suite ({visibles.length - limite} de plus)</Button></p>
     {/if}
     {/if}
   {/if}
@@ -338,12 +349,12 @@
 
 <style>
   .tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 1rem; }
-  .tuile { display: grid; gap: 0.25rem; justify-items: start; text-align: left; padding: 1rem 1rem; border-radius: 12px;
+  :global(.at-tuile) { display: grid; gap: 0.25rem; justify-items: start; text-align: left; padding: 1rem 1rem; border-radius: 12px;
     border: 1px solid var(--color-couture); background: var(--color-reliure); color: var(--color-papier); }
-  .tuile:hover { border-color: var(--color-onglet); }
-  .tuile svg { color: var(--color-onglet); }
-  .tuile.secondaire svg { color: var(--color-mine); }
-  .tuile.secondaire { background: transparent; }
+  :global(.at-tuile:hover) { border-color: var(--color-onglet); }
+  :global(.at-tuile) :global(svg) { color: var(--color-onglet); }
+  :global(.at-tuile.secondaire) :global(svg) { color: var(--color-mine); }
+  :global(.at-tuile.secondaire) { background: transparent; }
   .chiffre { font-size: var(--text-titre); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .nom-tuile { color: var(--color-mine); font-size: var(--text-secondaire); }
   .retour-tuiles { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -360,15 +371,13 @@
   .page:has(.deux-volets) { max-width: none; }
   .deux-volets { display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 46rem); gap: 1.5rem; align-items: start; }
   .sommaire { position: sticky; top: 1rem; max-height: calc(100dvh - 9rem); overflow-y: auto; display: grid; gap: 2px; }
-  .sommaire button { width: 100%; display: grid; text-align: left; padding: 0.5rem 0.75rem; border-radius: 8px; }
-  .sommaire button:hover { background: var(--color-reliure); }
-  .sommaire button[aria-current] { background: var(--color-reliure); box-shadow: inset 3px 0 0 var(--color-onglet); }
+  .sommaire :global(button) { width: 100%; display: grid; text-align: left; padding: 0.5rem 0.75rem; border-radius: 8px; }
+  .sommaire :global(button:hover) { background: var(--color-reliure); }
+  .sommaire :global(button[aria-current]) { background: var(--color-reliure); box-shadow: inset 3px 0 0 var(--color-onglet); }
   .sommaire .titre { font-size: var(--text-courant); }
   .sommaire .motif { color: var(--color-mine); font-size: var(--text-secondaire); }
   .detail { position: sticky; top: 1rem; }
   h1 { font-size: var(--text-titre); line-height: 1.1; margin-bottom: 1rem; }
-  .filtres { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.5rem; margin-bottom: 0.75rem; scrollbar-width: none; }
-  .filtres .pastille { flex: none; }
   .liste { display: grid; gap: 0.75rem; }
   .annonce { flex-basis: 100%; }
   .lot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }

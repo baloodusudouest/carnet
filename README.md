@@ -132,7 +132,7 @@ Le service est décrit dans `docker-compose.yml` ; les variables sont dans `.env
 
 | Volume | Dossier du NAS | Contenu |
 |---|---|---|
-| `/data` | `/volume1/homes/<utilisateur>/carnet` | fichiers déposés à la main (`depot/`) |
+| `/data` | `/chemin/du/nas/carnet` | fichiers déposés à la main (`depot/`) |
 | `/state` | dossier partagé chiffré (2.28 : par ex. un sous-dossier caché du coffre, `<dossier chiffré>/.carnet`) | `carnet2.db` (chiffrée si `CARNET_DB_KEY`), `sauvegardes/` |
 | `/contacts` | dossier partagé chiffré du coffre Obsidian « Contacts » (2.28) | notes `Personnes/*.md` |
 | `/kit-config` | `${KIT_DATA_DIR}/config` | `contacts-urgence.vcf` pour le kit |

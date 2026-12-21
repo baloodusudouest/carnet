@@ -14,6 +14,7 @@ from collections import defaultdict
 
 from rapidfuzz import fuzz
 
+from . import historique
 from .carnet import Carnet, ErreurCarnet
 from .liens import ErreurLien, relations_de
 from .modele import nom_affiche
@@ -130,13 +131,15 @@ def lier(c: Carnet, uid: str, service: str, ext_id: str, statut: str = "confirme
 
 def delier(c: Carnet, uid: str, service: str) -> None:
     """Défait une liaison ; la même personne n'est plus jamais proposée pour cette fiche."""
-    ligne = c.base.un("SELECT ext_id FROM liaisons WHERE uid = ? AND service = ?", (uid, service))
+    ligne = c.base.un("SELECT ext_id, statut FROM liaisons WHERE uid = ? AND service = ?", (uid, service))
     if not ligne:
         return
+    statut = ligne["statut"] or "confirmee"
     with c.base.transaction() as cx:
         cx.execute("DELETE FROM liaisons WHERE uid = ? AND service = ?", (uid, service))
         cx.execute("INSERT OR IGNORE INTO refus(uid, service, ext_id) VALUES (?,?,?)", (uid, service, ligne["ext_id"]))
     c.oublier()
+    historique.noter_deliaison(c, uid, service, ligne["ext_id"], statut, annulable=service in ("immich", "arbre"))
 
 
 def refuser(c: Carnet, uid: str, service: str, ext_id: str) -> None:
