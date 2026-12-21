@@ -190,6 +190,12 @@
     background: color-mix(in srgb, var(--genre) 28%, transparent); border-color: var(--genre); }
   [data-slot='button'].genre-femme[aria-pressed="true"], [data-slot='button'].genre-homme[aria-pressed="true"], [data-slot='button'].genre-autre[aria-pressed="true"] {
     background: color-mix(in srgb, var(--genre) 35%, transparent); border-color: var(--genre); color: var(--genre); }
+  /* 3.26.1 (remarque du propriétaire) : un genre choisi, les autres passent en gris pour bien voir lequel est pris ;
+     aucun choisi, tous gardent leur couleur. Au survol, un genre gris reprend un peu sa couleur. */
+  [role='group']:has([data-slot='button'][aria-pressed='true']) [data-slot='button'][aria-pressed='false']:is(.genre-femme, .genre-homme, .genre-autre) {
+    --genre: var(--muted-foreground); background: transparent; border-color: var(--border); font-weight: 500; }
+  [role='group']:has([data-slot='button'][aria-pressed='true']) [data-slot='button'][aria-pressed='false']:is(.genre-femme, .genre-homme, .genre-autre):hover {
+    border-color: var(--muted-foreground); background: var(--accent); }
   .feuille { background: transparent; border: 1px solid var(--color-couture); border-radius: 12px; }
   .discret { color: var(--muted-foreground); }
   .avant { color: var(--muted-foreground); text-decoration: line-through; }

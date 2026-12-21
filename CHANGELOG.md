@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 3.26.1 — 21 décembre 2026 (genre choisi bien visible)
+- Remarque du propriétaire : sur la fiche, quand un genre est choisi, les deux autres passent en gris (pourtour neutre, texte atténué) ; le genre choisi garde sa couleur. Aucun genre choisi : les trois gardent leur couleur. Au survol, un genre gris s'éclaire. Rien d'autre ne change (`app.css`, règle sur le groupe « Genre »). Test d'écran PC et iPhone.
+- Jamais essayé sur la vraie installation.
+
 ## 3.26.0 — 21 décembre 2026 (charte commune 0.17.0)
 Passage à la charte commune 0.17.0 (socle 0.17.8), avec les décisions du propriétaire du 21/12/2026. Aucune écriture dans iCloud ne change, aucune règle de proposition ne change, aucune route lue par une autre appli ne change de forme (voir « Ce qui ne change pas »).
 

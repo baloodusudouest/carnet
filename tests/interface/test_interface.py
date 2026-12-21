@@ -783,8 +783,18 @@ def test_222_genre_sur_la_fiche(page):
     homme.click()
     page.wait_for_selector(".message >> text=Genre enregistré")
     page.wait_for_function("document.querySelector('[aria-label=Genre] button:nth-of-type(2)').getAttribute('aria-pressed') === 'true'")
+    # 3.26.1 : un genre choisi, les deux autres passent en gris ; le choisi garde sa couleur
+    page.wait_for_timeout(500)                                    # fin du fondu des couleurs
+    couleur = "b => getComputedStyle(b).color"
+    femme = groupe.get_by_role("button", name="Femme", exact=True)
+    assert femme.evaluate(couleur) != homme.evaluate(couleur)
+    assert femme.evaluate(couleur) == groupe.get_by_role("button", name="Autre", exact=True).evaluate(couleur)
     homme.click()
     page.wait_for_selector(".message >> text=Genre retiré")
+    # aucun genre choisi : chacun reprend sa couleur
+    page.wait_for_function("document.querySelector('[aria-label=Genre] button:nth-of-type(2)').getAttribute('aria-pressed') !== 'true'")
+    page.wait_for_timeout(500)
+    assert femme.evaluate(couleur) != groupe.get_by_role("button", name="Autre", exact=True).evaluate(couleur)
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
 
