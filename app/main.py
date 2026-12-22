@@ -93,14 +93,25 @@ def declarer_taches(c: Carnet) -> None:
         maison.TACHES.declarer(nom, type="demande")
 
 
-def lancer_copie(c: Carnet) -> asyncio.Task | None:
-    """Copie cohérente de carnet2.db chaque nuit (maison.HEURES_COPIE, heure de Paris) vers <state>/copies.
-    Base chiffrée (CARNET_DB_KEY) : la copie s'ouvre avec la même clé (socle 0.9.1, `ouvrir`) et reste chiffrée."""
-    cle = c.cfg.db_key if c.base.chiffree else ""
+def ouvreur_copie(base: Path, cle: str):
+    """`ouvrir` pour maison.copier_bases : la clé ne sert qu'à la base de carnet et à sa copie (<nom>-derniere.db.partiel).
+    Toute autre base (journal.db) est en clair : l'ouvrir avec la clé lève CleInvalide et fait rater toute la copie."""
+    siennes = {base.name, f"{base.stem}-derniere.db.partiel"}
 
     def ouvrir(chemin, lecture_seule=False):
-        return connecter(Path(chemin), cle, timeout=30)
+        chemin = Path(chemin)
+        if cle and chemin.name in siennes:
+            return connecter(chemin, cle, timeout=30)
+        return maison._ouvrir_sqlite(chemin, lecture_seule)
 
+    return ouvrir
+
+
+def lancer_copie(c: Carnet) -> asyncio.Task | None:
+    """Copie cohérente de carnet2.db chaque nuit (maison.HEURES_COPIE, heure de Paris) vers <state>/copies.
+    Base chiffrée (CARNET_DB_KEY) : la copie s'ouvre avec la même clé (socle 0.9.1, `ouvrir`) et reste chiffrée.
+    3.26.2 : le socle copie aussi le Journal commun (journal.db), qui n'est pas chiffré : voir `ouvreur_copie`."""
+    ouvrir = ouvreur_copie(c.cfg.db_path, c.cfg.db_key if c.base.chiffree else "")
     return asyncio.create_task(maison.planifier_copie("carnet", [c.cfg.db_path], c.cfg.state / "copies",
                                                       maison.HEURES_COPIE["carnet"], ouvrir=ouvrir))
 

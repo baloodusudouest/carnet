@@ -91,3 +91,30 @@ def test_base_chiffree_copiee_avec_sa_cle(tmp_path):
     copie = tmp_path / "copies" / "carnet2-derniere.db"
     assert r["ok"] is True and not est_en_clair(copie)
     assert connecter(copie, "cle-d-essai-pour-copie").execute("SELECT x FROM t").fetchall() == [(42,)]
+
+
+def test_3262_copie_de_nuit_base_chiffree_et_journal_en_clair(tmp_path, registre, monkeypatch):
+    """3.26.2 : le tour de nuit complet, comme en service (base SQLCipher + journal.db en clair à côté)."""
+    import asyncio
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from app.base import Base, est_en_clair
+    from app.journal import Journal
+    cle = "cle-d-essai-pour-copie"
+    base = Base(tmp_path / "carnet2.db", cle)
+    Journal(tmp_path / "journal.db").ecrire("essai", "Ligne d'essai", "automatique")
+    faux = SimpleNamespace(base=base, cfg=SimpleNamespace(db_key=cle, db_path=tmp_path / "carnet2.db", state=tmp_path))
+    vraie = maison.planifier_copie
+    monkeypatch.setattr(maison, "prochaine_copie", lambda h: datetime.now(timezone.utc) - timedelta(seconds=1))
+    monkeypatch.setattr(maison, "planifier_copie", lambda *a, **k: vraie(*a, tours=1, **k))
+
+    async def nuit_():
+        await main.lancer_copie(faux)
+    asyncio.run(nuit_())
+    etat = maison.copie_base_etat()
+    assert etat["ok"] is True and etat["bases"] == ["carnet2.db", "journal.db"]
+    copies = tmp_path / "copies"
+    assert not est_en_clair(copies / "carnet2-derniere.db")          # la base de carnet reste chiffrée
+    assert sqlite3.connect(copies / "journal-derniere.db").execute("SELECT count(*) FROM lignes").fetchone() == (1,)
+    assert {t["nom"]: t for t in registre.etat()}["copie-des-bases"]["etat"] == "ok"

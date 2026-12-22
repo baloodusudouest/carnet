@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 3.26.2 — 22 décembre 2026 (copie de nuit réparée)
+- **La copie de nuit des bases échouait depuis la 3.26.0** (vu sur la vraie installation le 22/12/2026, « copie des bases ratée » dans l'Anneau). Le socle copie aussi le Journal commun (`journal.db`), qui n'est pas chiffré ; carnet l'ouvrait avec `CARNET_DB_KEY` comme `carnet2.db`, d'où un refus, et toute la copie était annulée. La copie réussie d'avant restait en place.
+- `main.ouvreur_copie` : la clé ne sert qu'à `carnet2.db` et à sa copie, qui reste chiffrée ; toute autre base s'ouvre en clair.
+- Test `test_3262_copie_de_nuit_base_chiffree_et_journal_en_clair` (tour de nuit complet, base chiffrée et Journal en clair).
+- Jamais essayé sur la vraie installation : la prochaine copie est à 01:00.
+
 ## 3.26.1 — 21 décembre 2026 (genre choisi bien visible)
 - Remarque du propriétaire : sur la fiche, quand un genre est choisi, les deux autres passent en gris (pourtour neutre, texte atténué) ; le genre choisi garde sa couleur. Aucun genre choisi : les trois gardent leur couleur. Au survol, un genre gris s'éclaire. Rien d'autre ne change (`app.css`, règle sur le groupe « Genre »). Test d'écran PC et iPhone.
 - Jamais essayé sur la vraie installation.
