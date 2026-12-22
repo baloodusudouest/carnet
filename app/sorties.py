@@ -465,7 +465,11 @@ def ha_aliments(c: Carnet, personne_id: str = "", nom: str = "") -> dict:
         fiche = _invite_ou_foyer(c, nom)
         ident, nom_ = fiche["personne_id"], fiche["nom"]
     log.info("HA aliments : fiche demandée par %s", "identifiant" if personne_id else "nom")
-    return {"personne_id": ident, "nom": nom_, "connue": True, **alimentation.pour_ha(c, ident)}
+    res = {"personne_id": ident, "nom": nom_, "connue": True, **alimentation.pour_ha(c, ident)}
+    membres = alimentation.membres_du_foyer(c, ident)
+    if membres is not None:       # 3.27.1 : sur un foyer seulement, pour que l'appli lectrice n'offre pas de le modifier
+        res.update(foyer=True, membres=membres)
+    return res
 
 
 def ha_aliments_annuaire(c: Carnet) -> dict:

@@ -236,6 +236,11 @@ def test_allergies_d_un_foyer_par_les_routes(maison_, monkeypatch):
         assert client.get("/ha/allergies", params={"personne_id": pid}, headers=ha).json()["allergies"] == "a_connaitre"
         r = client.get("/registre/aliments", params={"personne_id": pid}, headers=reg)
         assert r.status_code == 200 and r.json()["allergies"] == ["arachide"], r.text
+        for chemin, jeton in (("/registre/aliments", reg), ("/ha/aliments", ha)):       # 3.27.1
+            d = client.get(chemin, params={"personne_id": pid}, headers=jeton).json()
+            assert d["foyer"] is True and d["membres"] == [personnes.de(c, "ALX-1")]
+            un = client.get(chemin, params={"personne_id": personnes.de(c, "ALX-1")}, headers=jeton).json()
+            assert "foyer" not in un and "membres" not in un
         m = client.post("/ha/aliments/modifier", headers=ha,
                         json={"operation": "essai-foyer-1", "personne_id": pid, "ajouts": {"allergies": ["kiwi"]}})
         assert m.status_code == 409 and "foyer" in m.json()["detail"]

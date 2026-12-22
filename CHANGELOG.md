@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 3.27.1 — 22 décembre 2026 (un foyer se reconnaît dans les réponses d'alimentation)
+- Remarque d'Ultron : `/registre/aliments` et `/ha/aliments` donnent `foyer: true` et `membres` (identifiants maison) quand la fiche demandée est un foyer (rien de plus pour une personne). L'appli lectrice peut ainsi ne pas proposer une modification que carnet refuse (409). Registre 0.14.0 s'en sert.
+- Jamais essayé sur la vraie installation.
+
 ## 3.27.0 — 22 décembre 2026 (fiches « Foyer », charte commune 0.18.0)
 
 ### Fiches « Foyer »
