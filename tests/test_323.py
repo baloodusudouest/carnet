@@ -64,7 +64,7 @@ def test_323_migration_d_une_base_322(tmp_path, cle):
     chemin = tmp_path / "carnet2.db"
     _base_322(chemin, cle)
     b = Base(chemin, cle)
-    assert b.un("PRAGMA user_version")[0] == base_.VERSION == 15
+    assert b.un("PRAGMA user_version")[0] == base_.VERSION == 16
     assert [r[1] for r in b.tous("PRAGMA table_info(arbre_masques)")] == ["arbre", "le"]
     assert [r["arbre"] for r in b.tous("SELECT arbre FROM arbre_masques")] == ["t-rose"]
     assert sorted((r["uid"], r["service"], r["ext_id"]) for r in b.tous("SELECT * FROM liaisons")) == \

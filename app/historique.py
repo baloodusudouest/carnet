@@ -87,7 +87,7 @@ class JournalCarnet(j_commun.Journal):
 # ---------------------------------------------------------------- écrire
 
 def ecrire(c, quoi: str, phrase: str, service: str | None = None, avant: dict | None = None, apres: dict | None = None,
-           annulable: bool = False, detail: str | None = None, origine: str | None = None):
+           annulable: bool = False, detail: str | None = None, origine: str | None = None, maintenir: bool = False):
     """Une ligne au Journal commun ; rend son numéro, ou None si le Journal est absent ou en panne (le geste est déjà
     fait : une panne du journal ne le défait jamais)."""
     j = getattr(c.base, "journal_commun", None)
@@ -95,7 +95,7 @@ def ecrire(c, quoi: str, phrase: str, service: str | None = None, avant: dict | 
         return None
     try:
         return j.ecrire(quoi, phrase, origine or ORIGINE.get(), service, avant=avant, apres=apres, annulable=annulable,
-                        detail=detail)
+                        detail=detail, maintenir=maintenir)
     except Exception as exc:  # noqa: BLE001
         log.warning("geste fait, mais non noté au Journal (%s)", maison.message_erreur(exc))
         return None
@@ -169,6 +169,11 @@ def _annulable(l) -> bool:
     return l["service"] in ("icloud", "immich") and not l["defaite"]
 
 
+def _efface_en_annulant(l) -> bool:
+    """3.27.0 (charte 0.18.0) : la valeur écrite n'existait pas avant : annuler la ligne l'EFFACE chez le service."""
+    return _annulable(l) and not l["avant"]
+
+
 def ligne_automatique(c, j, l, origine: str, instant: datetime | None = None) -> bool:
     """La ligne du Journal de cette écriture, écrite une seule fois (sa clé, dans la même transaction). Vrai si écrite."""
     k = cle_automatique(l)
@@ -189,7 +194,7 @@ def ligne_automatique(c, j, l, origine: str, instant: datetime | None = None) ->
         cx.execute("INSERT INTO migrations (cle, le) VALUES (?, ?)", (k, j._maintenant().isoformat(timespec="seconds")))  # noqa: SLF001
         j._inserer(cx, "automatique" if annulable else "ancien", texte, origine, l["service"],                         # noqa: SLF001
                    {"id": l["id"], "empreinte": empreinte(l)} if annulable else None, None, None, annulable,
-                   f"Écriture automatique n° {l['id']} · {l['sujet']}", instant)
+                   f"Écriture automatique n° {l['id']} · {l['sujet']}", instant, _efface_en_annulant(l))
     return True
 
 
@@ -348,8 +353,11 @@ def verifier_lignes(c, j) -> int:
     from . import reglages
     try:
         actuel = reglages.tout(c)
-        gardees = {l["id"]: empreinte(l) for l in c.base.tous("SELECT * FROM automatiques WHERE defaite IS NULL OR defaite = ''")}
+        encore = c.base.tous("SELECT * FROM automatiques WHERE defaite IS NULL OR defaite = ''")
+        gardees = {l["id"]: empreinte(l) for l in encore}
+        effacent = {l["id"] for l in encore if _efface_en_annulant(l)}
         a_fermer: list[int] = []
+        a_maintenir: list[int] = []            # 3.27.0 : lignes écrites avant que « maintenir » existe
         with j._connexion() as cx:                                                  # noqa: SLF001
             for r in cx.execute("SELECT id, quoi, avant, apres FROM lignes WHERE annulable = 1 AND annulee = 0 "
                                 "AND quoi IN ('automatique', 'reglage', 'restauration')"):
@@ -364,9 +372,14 @@ def verifier_lignes(c, j) -> int:
                     ok = bool(apres) and all(actuel.get(k) == v for k, v in apres.items())
                 if not ok:
                     a_fermer.append(r["id"])
+                elif r["quoi"] == "automatique" and int(avant.get("id")) in effacent:
+                    a_maintenir.append(r["id"])
         if a_fermer:
             with j._transaction() as cx:                                            # noqa: SLF001
                 cx.executemany("UPDATE lignes SET annulable = 0 WHERE id = ?", [(i,) for i in a_fermer])
+        if a_maintenir:
+            with j._transaction() as cx:                                            # noqa: SLF001
+                cx.executemany("UPDATE lignes SET maintenir = 1 WHERE id = ?", [(i,) for i in a_maintenir])
         return len(a_fermer)
     except Exception as exc:  # noqa: BLE001 — une vérification ratée ne bloque jamais le démarrage
         log.warning("vérification des lignes annulables ratée (%s)", maison.message_erreur(exc))
@@ -412,6 +425,8 @@ def installer(c, j) -> None:
     c.base.sortie_journal = _sortie_noter(c)
     c.base.sortie_automatique = _sortie_automatique(c)
     j.annuleur("automatique", _defaire_automatique(c))
+    from . import foyers                  # ici : foyers importe ce module
+    j.annuleur("foyer", foyers.annuleur(c))
     j.annuleur("deliaison", _defaire_deliaison(c))
     j.annuleur("reglage", _defaire_reglage(c))
     j.annuleur("restauration", _defaire_reglage(c))

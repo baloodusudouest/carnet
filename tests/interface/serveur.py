@@ -15,7 +15,7 @@ from tests.faux_services import FauxImmich, FauxGramps
 from tests.test_carnet import CARTE_IPHONE, DONNEES, PAUL, _config, carte_simple
 
 PRENOMS = ["Agnès Roux", "Bruno Lefèvre", "Camille Garnier", "Denis Fabre", "Élodie Chevalier", "François Muller",
-           "Gaëlle Perrin", "Hugo Bonnet", "Inès Lambert", "Julien Moreau", "Karine Faure", "Louis Girard",
+           "Gaëlle Perrin", "Hugo Bonnet", "Inès Lambert", "Jules Moreau", "Karine Faure", "Louis Girard",
            "Manon Andre", "Nicolas Mercier", "Océane Blanc", "Pierre Guerin", "Quentin Boyer", "Romane Garcia",
            "Sophie Clement", "Thomas Robin", "Valérie Gauthier", "Yves Masson"]
 
@@ -65,9 +65,9 @@ def preparer(dossier: Path) -> tuple[Carnet, FauxICloud]:
     reseaux.enregistrer(c, "instagram", [{"ext_id": "brunolefevre", "nom": "", "pseudo": "brunolefevre"},
                                          {"ext_id": "camille.garnier", "nom": "", "pseudo": "camille.garnier"}])
     reseaux.proposer(c)
-    # 3.5 : un mot du livre d'or à supprimer, une fiche par taille d'écran (PC : Inès, iPhone : Julien)
+    # 3.5 : un mot du livre d'or à supprimer, une fiche par taille d'écran (PC : Inès, iPhone : le propriétaire)
     from app import journaux
-    for nom in ("Inès Lambert", "Julien Moreau"):
+    for nom in ("Inès Lambert", "Jules Moreau"):
         journaux.recevoir_livre(c, {"invites": nom, "message": "Mot d'essai à supprimer", "chambre": "Chambre d'Ami",
                                     "le": "2026-11-20"})
     # 3.6 : propositions d'invités venues de l'arbre de Sillage (une par taille d'écran, plus un lien)

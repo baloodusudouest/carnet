@@ -50,10 +50,12 @@
       .map((k) => ({ libelle: noms[k], mienne: texte(a?.[k]), iphone: texte(b?.[k]) }))
   }
 
+  let aConfirmer = $state(null)   // 3.27 : ce que la fiche porte déjà, avant d'en faire un foyer
   async function faire(action, valeur, messageOk) {
     attente = true
     try {
       const res = await api.post(`/api/a-traiter/${encodeURIComponent(point.id)}`, { action, valeur })
+      if (res?.ok === false && res.a_confirmer) { aConfirmer = res.a_confirmer; return }
       ontraite(point)
       if (res?.jeton || res?.etag || res?.uid) await apresEcriture(res, res?.message || messageOk || 'Écrit dans iCloud.')
       else dire(res?.message || messageOk || 'C\'est noté.')
@@ -102,6 +104,15 @@
       <!-- 3.19 : après une fusion de deux fiches dans Racines -->
       <p>{d.noms.join(' et ')} sont reliés à la même personne de l'arbre : souvent deux fiches de la même personne
         (à réunir), sinon une liaison à corriger sur l'une des deux.</p>
+    {:else if point.motif === 'foyer'}
+      <p>Le nom de la fiche désigne plusieurs personnes{d.personnes.length ? ` : ${d.personnes.map((p) => p.nom_fiche).join(', ')}` : ''}.</p>
+      <p class="discret">En foyer, elle garde le téléphone et l'adresse communs ; tu relies ensuite chaque personne à sa fiche.</p>
+      {#if aConfirmer}
+        <div role="alert">
+          <p>Cette fiche porte déjà des informations d'une personne. Rien n'est effacé ; en foyer, reporte-les sur la bonne personne.</p>
+          <ul>{#each aConfirmer as x}<li>{x}</li>{/each}</ul>
+        </div>
+      {/if}
     {:else if point.motif === 'forme'}
       <ul class="ecarts">
         {#each d.ecarts as e}<li><span class="avant">{e.avant}</span> <span class="apres">{e.apres}</span></li>{/each}
@@ -229,6 +240,9 @@
     {:else if point.motif === 'portables'}
       <Button disabled={attente} onclick={() => faire('choisir', roles, 'Types des portables écrits dans iCloud.')}>Écrire dans iCloud</Button>
       <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Laisser comme ça</Button>
+    {:else if point.motif === 'foyer'}
+      <Button disabled={attente} onclick={() => faire('marquer', !!aConfirmer, 'Foyer créé : relie ses membres sur la fiche.')}>{aConfirmer ? 'Marquer quand même' : 'Marquer comme foyer'}</Button>
+      <Button variant="outline" disabled={attente} onclick={() => faire('ignorer', null, 'Noté : plus proposé.')}>Ce n'est pas un foyer</Button>
     {:else if point.motif === 'genre'}
       <Button variant="outline" class="pt-genre-femme genre-femme" disabled={attente} onclick={() => faire('choisir', 'femme', 'Genre enregistré.')}>Femme</Button>
       <Button variant="outline" class="pt-genre-homme genre-homme" disabled={attente} onclick={() => faire('choisir', 'homme', 'Genre enregistré.')}>Homme</Button>
@@ -272,10 +286,8 @@
   .portable:first-child { border-top: 0; }
   .portable .numero { flex: 1 1 12rem; font-variant-numeric: tabular-nums; }
   .roles { display: inline-flex; gap: 0.5rem; }
-  :global(.pt-role) { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 999px;
-          border: 1px solid var(--color-filet, rgba(255,255,255,.15)); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  :global(.pt-role) { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 999px; }
   :global(.pt-role) svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  :global(.pt-role[aria-pressed='true']) { background: var(--color-mine, #e2c98a); border-color: var(--color-mine, #e2c98a); color: #1a1714; font-weight: 600; }
   .choix { display: grid; gap: 0.25rem; }
   .choix label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; }
   a { color: var(--color-papier); text-decoration-color: var(--color-tranche); }

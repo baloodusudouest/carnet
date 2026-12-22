@@ -1,6 +1,6 @@
 """Événements envoyés par les applis de la maison (3.1) : une seule adresse commune.
 
-Décision de Julien du 19/11/2026 (dossier « coffre Contacts » v2, § 7) : chaque appli (Gazette, Douze points, plus
+Décision du propriétaire du 19/11/2026 (dossier « coffre Contacts » v2, § 7) : chaque appli (Gazette, Douze points, plus
 tard Capsule, Comptoir, les albums d'Immich…) envoie ses événements à carnet sous la même forme, et carnet les range
 pour les fiches et le coffre Contacts.
 
@@ -67,13 +67,13 @@ class _Index:
     """Tables de reconnaissance, faites une fois par envoi."""
 
     def __init__(self, c: Carnet):
-        from .sorties import contacts_ha
+        from .sorties import personnes_ha
         self.c = c
         self.ids = personnes.ids(c)
         self.par_immich = {lien["immich"]: self.ids[uid] for uid, lien in c.liaisons().items()
                            if lien.get("immich") and uid in self.ids}
         noms: dict[str, set[str]] = {}
-        for p in contacts_ha(c):
+        for p in personnes_ha(c):
             if not p.get("personne_id"):
                 continue
             for n in {p["nom"], p["nom_carnet"]}:

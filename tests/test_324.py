@@ -1,4 +1,4 @@
-"""3.24 : tuile « Lieux à préciser » — fiches placées au centre de leur commune ou introuvables ; Julien colle les
+"""3.24 : tuile « Lieux à préciser » — fiches placées au centre de leur commune ou introuvables ; le propriétaire colle les
 coordonnées ou le lien Google Maps de la maison (« manuel »), ou garde la commune (« ville_ok »). Faux Nominatim,
 aucun réseau. Personnes et adresses inventées."""
 from __future__ import annotations

@@ -15,7 +15,7 @@ Files (avant la 2.11 : « portraits » = reliées sans photo, « a_preparer » =
 - a_preparer : fiches avec une photo venue d'Immich, sans affiche iPhone ;
 - a_poser    : affiches prêtes dans l'album Immich, pas encore posées sur l'iPhone.
 
-Rien n'est écrit dans iCloud sans que Julien ait vu l'image : les lots ne portent que sur les
+Rien n'est écrit dans iCloud sans que le propriétaire ait vu l'image : les lots ne portent que sur les
 fiches qu'il a cochées. La recherche automatique d'un logo ne marche que pour une fiche qui a un
 site ou un courriel professionnel (une sur dix d'après l'essai du 11/11/2026) ; le chemin
 principal est le logo déposé : glissé depuis une autre fenêtre, collé, ou choisi comme fichier.
@@ -99,7 +99,7 @@ def files(c: Carnet) -> dict:
 
 def recherche_google(f: dict) -> str:
     """Adresse d'une recherche d'images du logo de la société. Ouverte dans un nouvel onglet par
-    Julien : carnet lui-même n'interroge jamais Google."""
+    le propriétaire : carnet lui-même n'interroge jamais Google."""
     mots = " ".join(x for x in (f.get("societe") or nom_affiche(f), "logo") if x)
     return "https://www.google.com/search?tbm=isch&q=" + quote_plus(mots)
 
@@ -220,7 +220,7 @@ def marquer_posees(c: Carnet, uids: list[str]) -> dict:
 
 def chercher_logos(c: Carnet, uids: list[str]) -> dict:
     """Recherche sur le site de chaque société (aucun service tiers). Ne pose rien : renvoie, par
-    fiche, le nombre de logos trouvés ; l'interface les montre et Julien coche."""
+    fiche, le nombre de logos trouvés ; l'interface les montre et le propriétaire coche."""
     res = []
     for uid in uids[:LOT_MAX]:
         try:
@@ -351,7 +351,7 @@ def telecharger_image(url: str, transport: httpx.BaseTransport | None = None, ve
 
 
 def deposer_logo(c: Carnet, uid: str, contenu: bytes | None = None, url: str | None = None) -> dict:
-    """Logo fourni par Julien (fichier, image collée, ou adresse glissée). Il devient le candidat
+    """Logo fourni par le propriétaire (fichier, image collée, ou adresse glissée). Il devient le candidat
     n° 0 de la fiche : l'aperçu et la pose passent par le même chemin qu'un logo trouvé."""
     c.fiche(uid)
     if contenu is None:

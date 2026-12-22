@@ -2,7 +2,7 @@
 
 Rien ne reste sur le NAS : la session vit en mémoire le temps d'un import (StringSession), puis
 elle est fermée côté Telegram (déconnexion) et oubliée. Il faut donc un code à chaque import.
-Étapes : demander le code (numéro de Julien) → saisir le code (et le mot de passe si la double
+Étapes : demander le code (numéro du propriétaire) → saisir le code (et le mot de passe si la double
 authentification est active) → lecture des contacts → déconnexion. Aucune donnée de session,
 aucun code ni numéro n'est écrit dans les journaux.
 """

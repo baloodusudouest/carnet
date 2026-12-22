@@ -2,7 +2,7 @@
 
 Le genre n'est pas dans la carte iCloud (l'iPhone ne l'affiche pas) : il vit dans la base de carnet.
 - arbre → carnet : à chaque lecture de l'arbre (Gramps Web, Racines), le genre des personnes reliées est repris,
-  sauf si Julien l'a choisi lui-même dans carnet (origine « main », jamais écrasée).
+  sauf si le propriétaire l'a choisi lui-même dans carnet (origine « main », jamais écrasée).
 - carnet n'écrit jamais le genre dans l'arbre (3.15, retiré du code en 3.23) : un désaccord se corrige dans Racines ;
   la fiche dit ce que dit l'arbre quand il dit autre chose.
 
@@ -135,7 +135,7 @@ def _points(c: Carnet) -> list[dict]:
     res: list[dict] = []
     a_preciser: dict[str, list[dict]] = {}
     for uid, f in fiches.items():
-        if not f.get("noms_associes"):
+        if f.get("foyer") or not f.get("noms_associes"):
             continue
         for n, cible in zip(f["noms_associes"], cibles(c, uid, f, index)):
             type_ = n.get("type") or ""
@@ -148,9 +148,9 @@ def _points(c: Carnet) -> list[dict]:
                             "donnees": {"valeur": n["valeur"], "de": type_, "vers": voulu, "cible": cible, "genre": genre}})
             elif not genre and type_ in ("frère", FRATRIE_NEUTRE):
                 a_preciser.setdefault(cible, []).append({"fiche": nom_affiche(f), "type": type_})
-    # 2.31.5 : plus de genre proposé d'après le prénom (gender-guesser, GPLv3, retiré) : Julien choisit à la main
+    # 2.31.5 : plus de genre proposé d'après le prénom (gender-guesser, GPLv3, retiré) : le propriétaire choisit à la main
     for uid, f in fiches.items():
-        if uid in connus or not (f.get("prenom") or f.get("nom")):
+        if uid in connus or f.get("foyer") or not (f.get("prenom") or f.get("nom")):
             continue
         res.append({"motif": "genre", "uid": uid, "cle": uid,
                     "donnees": {"notes": sorted(a_preciser.get(uid, []), key=lambda x: x["fiche"].casefold())}})
@@ -172,10 +172,10 @@ def definir_lot(c: Carnet, choix: dict[str, str]) -> int:
     return faits
 
 
-# ----------------------------------------------------------------- choix de Julien (dans carnet seulement)
+# ----------------------------------------------------------------- choix du propriétaire (dans carnet seulement)
 
 def definir(c: Carnet, uid: str, genre: str) -> dict:
-    """Genre choisi par Julien (« » : retirer son choix). Reste dans carnet (l'arbre se corrige dans Racines)."""
+    """Genre choisi par le propriétaire (« » : retirer son choix). Reste dans carnet (l'arbre se corrige dans Racines)."""
     c.fiche(uid)
     genre = (genre or "").strip().lower()
     if genre and genre not in GENRES:

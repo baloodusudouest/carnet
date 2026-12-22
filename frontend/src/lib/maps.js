@@ -1,5 +1,5 @@
 // 3.24.2 : une adresse cliquable ouvre Google Maps sur cette adresse (nouvel onglet ; sur iPhone, l'appli Google Maps
-// si elle est installée). Rien n'est envoyé à Google tant que Julien ne clique pas.
+// si elle est installée). Rien n'est envoyé à Google tant que le propriétaire ne clique pas.
 
 /** L'adresse sur une ligne : « rue, cp ville, pays » (retours à la ligne de la rue remplacés par des espaces). */
 export function adresseSurUneLigne(a) {

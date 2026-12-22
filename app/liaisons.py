@@ -90,7 +90,8 @@ def sures(c: Carnet, d: dict | None = None) -> list[dict]:
     refus = _refus(c)
     par_nom_fiche: dict[str, list[str]] = defaultdict(list)
     for uid, f in fiches.items():
-        par_nom_fiche[cle_texte(nom_affiche(f))].append(uid)
+        if not f.get("foyer"):                  # 3.27 : un foyer n'est pas une personne d'Immich ni de l'arbre
+            par_nom_fiche[cle_texte(nom_affiche(f))].append(uid)
     par_nom_immich: dict[str, list[dict]] = defaultdict(list)
     for p in d["immich"]:
         par_nom_immich[cle_texte(p["nom"])].append(p)
@@ -151,7 +152,7 @@ def proches(c: Carnet, uid: str, d: dict | None = None) -> list[dict]:
     """Personnes d'Immich et de l'arbre au nom proche d'une fiche (pour « Lier » dans la fiche)."""
     d = d or donnees(c)
     f = c.fiches().get(uid)
-    if not f:
+    if not f or f.get("foyer"):
         return []
     nom = cle_texte(nom_affiche(f))
     liees = c.liaisons()
@@ -186,7 +187,7 @@ def propositions(c: Carnet, d: dict | None = None) -> list[dict]:
                     index[mot].append(p)
     res = []
     for uid, f in fiches.items():
-        if liees.get(uid, {}).get("immich") or uid in sures_uids:
+        if liees.get(uid, {}).get("immich") or uid in sures_uids or f.get("foyer"):
             continue
         nom = cle_texte(nom_affiche(f))
         candidats = {p["id"]: p for mot in nom.split() for p in index.get(mot, [])}
@@ -238,7 +239,7 @@ def dates_manquantes(c: Carnet, d: dict | None = None) -> list[dict]:
     res = []
     for uid, lien in c.liaisons().items():
         f = c.fiches().get(uid)
-        if not f or f.get("anniversaire"):
+        if not f or f.get("anniversaire") or f.get("foyer"):
             continue
         connues = set()
         if lien.get("immich") and lien["immich"] in im:

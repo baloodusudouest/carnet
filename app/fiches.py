@@ -3,6 +3,7 @@ contrôles de forme (« Prénom NOM », numéros), doublons et réunion de deux 
 from __future__ import annotations
 
 from . import doublons, normalisation, synchro, vcard
+from .carnet import CLES_DE_CARNET
 from .fusion import reunir
 from .modele import CHAMPS_MULTIPLES, completer, fiche_vide, nom_affiche
 from .normalisation import CLES, cle_texte
@@ -97,7 +98,7 @@ def preparer(fiche: dict, region: str = "FR", avant: dict | None = None) -> dict
                 t["type_choisi"] = True              # numéro déjà sur la fiche : son type est celui affiché, gardé ou changé à la main
             tels.append(t)
         fiche["telephones"] = tels
-    propre = normalisation.normaliser_fiche({k: v for k, v in fiche.items() if k != "a_photo"}, region)
+    propre = normalisation.normaliser_fiche({k: v for k, v in fiche.items() if k not in CLES_DE_CARNET}, region)
     propre["photo"] = None
     return propre
 
@@ -150,7 +151,7 @@ def cle_paire(a: str, b: str) -> str:
 
 def proposer_fusion(garder: dict, absorber: dict) -> dict:
     """Fiche réunie : `garder` d'abord, complétée par `absorber`."""
-    f = reunir({k: v for k, v in garder.items() if k != "a_photo"}, {k: v for k, v in absorber.items() if k != "a_photo"})
+    f = reunir({k: v for k, v in garder.items() if k not in CLES_DE_CARNET}, {k: v for k, v in absorber.items() if k not in CLES_DE_CARNET})
     f["photo"] = None
     return f
 

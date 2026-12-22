@@ -169,7 +169,7 @@
   {:else}
     <nav class="tuiles" aria-label="Files">
       {#each FILES as f}
-        <Button variant="ghost" class="ph-tuile tuile h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={file === f.cle} onclick={() => changerFile(f.cle)}>
+        <Button variant="ghost" data-selection="propre" class="ph-tuile tuile h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={file === f.cle} onclick={() => changerFile(f.cle)}>
           <span class="chiffre">{donnees.nombres[f.cle]}</span>
           <span class="nom-tuile">{f.nom}</span>
         </Button>
@@ -302,7 +302,7 @@
               {:else}
                 <div class="propositions" role="group" aria-label={'Propositions pour ' + x.nom}>
                   {#each liste(x) as pr, i (pr.cle)}
-                    <Button variant="ghost" class={['ph-proposition proposition h-auto min-h-(--hauteur-bouton) whitespace-normal', file === 'affiches' && 'affiche']} aria-pressed={cleDe(x) === pr.cle} aria-label={`Proposition ${i + 1}` + (i === 0 ? ', choix de carnet' : '') + (pr.seul ? ', seul sur la photo' : '')} onclick={() => { retenu = { ...retenu, [file + ':' + x.uid]: pr.cle }; if (!coches.has(x.uid)) basculer(x.uid) }}>
+                    <Button variant="ghost" data-selection="propre" class={['ph-proposition proposition h-auto min-h-(--hauteur-bouton) whitespace-normal', file === 'affiches' && 'affiche']} aria-pressed={cleDe(x) === pr.cle} aria-label={`Proposition ${i + 1}` + (i === 0 ? ', choix de carnet' : '') + (pr.seul ? ', seul sur la photo' : '')} onclick={() => { retenu = { ...retenu, [file + ':' + x.uid]: pr.cle }; if (!coches.has(x.uid)) basculer(x.uid) }}>
                       {#if pr.couleur}<span class="teinte" style:background={pr.couleur}></span>{/if}
                       <img src={`/api/contacts/${encodeURIComponent(x.uid)}/propositions/${sorte}/${encodeURIComponent(pr.cle)}?v=${version}`} alt="" loading="lazy" onerror={() => imageCassee(x)} />
                       {#if i === 0}<span class="marque">carnet</span>{/if}
@@ -315,7 +315,7 @@
               {#if trouves[x.uid]?.length > 1}
                 <div class="candidats">
                   {#each trouves[x.uid] as l (l.n)}
-                    <Button variant="ghost" class="ph-candidat candidat h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={choix[x.uid] === l.n} onclick={() => (choix = { ...choix, [x.uid]: l.n })} aria-label={'Logo ' + (l.n + 1)}>
+                    <Button variant="ghost" data-selection="propre" class="ph-candidat candidat h-auto min-h-(--hauteur-bouton) whitespace-normal" aria-pressed={choix[x.uid] === l.n} onclick={() => (choix = { ...choix, [x.uid]: l.n })} aria-label={'Logo ' + (l.n + 1)}>
                       <img src={`/api/contacts/${encodeURIComponent(x.uid)}/logos/${l.n}?v=${version}`} alt="" /></Button>
                   {/each}
                 </div>

@@ -1187,3 +1187,28 @@ def test_3250_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic(page):
     assert bloc.locator(".membres li").first.is_visible()
     confirmer_suppression(page, page.get_by_role("button", name="Supprimer ce groupe"))
     page.wait_for_selector(".message >> text=Aucune fiche n'a été supprimée")
+
+
+def test_327_foyer_marquer_creer_un_membre_puis_defaire(page):
+    """Une fiche marquée comme foyer : genre masqué, membre créé, lien « Membre du foyer », puis foyer défait."""
+    pc = page.viewport_size["width"] > 500
+    uid, prenom = ("F-12", "Alix") if pc else ("F-13", "Bruno")
+    racine = page.url.split("#")[0]
+    page.goto(racine + f"#/contacts/{uid}")
+    page.get_by_role("group", name="Genre").wait_for()
+    page.get_by_role("button", name="Marquer comme foyer").click()
+    page.get_by_role("button", name="Créer et ajouter").wait_for()     # le bloc du foyer (le genre s'en va avec)
+    assert page.get_by_role("group", name="Genre").count() == 0
+    creer = page.locator("form.creer")
+    creer.get_by_label("Prénom", exact=True).fill(prenom)
+    creer.get_by_label("Nom", exact=True).fill("Vernet")
+    page.get_by_role("button", name="Créer et ajouter").click()
+    membres = page.get_by_role("list", name="Membres du foyer")
+    membres.get_by_role("link", name=re.compile(prenom)).wait_for()
+    page.get_by_role("tablist", name="Dossier de la personne").get_by_role("tab", name=re.compile("Alimentation")).click()
+    page.get_by_role("heading", name="Alimentation : les membres").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+    membres.get_by_role("link", name=re.compile(prenom)).click()
+    page.get_by_role("link", name=re.compile("Membre du foyer")).click()
+    confirmer_suppression(page, page.get_by_role("button", name="Défaire le foyer"))
+    page.get_by_role("button", name="Marquer comme foyer").wait_for()

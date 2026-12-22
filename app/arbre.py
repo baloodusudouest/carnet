@@ -88,7 +88,8 @@ def graphe(c: Carnet) -> dict:
     from . import attentes, famille, genres, liaisons, personnes as P
     d = liaisons.donnees(c)
     fiches = c.fiches()
-    reliees = {v["arbre"]: u for u, v in c.liaisons().items() if v.get("arbre")}
+    reliees = {v["arbre"]: u for u, v in c.liaisons().items()
+               if v.get("arbre") and not fiches.get(u, {}).get("foyer")}      # 3.27 : un foyer n'est pas une personne
     ids_maison = P.ids(c)
     morts = attentes.decedes(c)
     g = genres.par_arbre(c, d)

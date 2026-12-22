@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 from . import icloud, liaisons, maison, photos, sorties
 from .carddav import ErreurICloud
-from .carnet import Carnet, ErreurCarnet, Occupe
+from .carnet import CLES_DE_CARNET, Carnet, ErreurCarnet, Occupe
 from .temps import iso, maintenant, ZONE
 
 log = logging.getLogger("carnet")
@@ -155,7 +155,7 @@ def _ecritures_sures(c: Carnet, d: dict, bilan: dict) -> None:
         f = c.fiches().get(uid)
         if not f:
             continue
-        fiche = {k: v for k, v in f.items() if k != "a_photo"}
+        fiche = {k: v for k, v in f.items() if k not in CLES_DE_CARNET}
         photo = None
         if changements.pop("_photo", False):
             try:
@@ -170,7 +170,7 @@ def _ecritures_sures(c: Carnet, d: dict, bilan: dict) -> None:
                 fiche[champ] = x["nouveau"]
         if changements.get("anniversaire") and not fiche.get("anniversaire"):
             fiche["anniversaire"] = changements["anniversaire"]
-        if photo is None and fiche == {k: v for k, v in f.items() if k != "a_photo"}:
+        if photo is None and fiche == {k: v for k, v in f.items() if k not in CLES_DE_CARNET}:
             c.base.executer("DELETE FROM en_attente WHERE uid = ?", (uid,))
             continue
         try:

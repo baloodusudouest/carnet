@@ -122,6 +122,8 @@ def proposer(c: Carnet) -> int:
     par_compact: dict[str, list[str]] = {}
     par_jetons: dict[str, list[str]] = {}
     for uid, f in fiches.items():
+        if f.get("foyer"):                      # 3.27 : un réseau appartient à une personne, pas au foyer
+            continue
         for t in f.get("telephones", []):
             if t.get("valide"):
                 par_tel.setdefault(t["valeur"].split(";")[0], []).append(uid)

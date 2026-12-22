@@ -8,6 +8,7 @@
   import { api } from '../lib/api.js'
   import { aller, apresEcriture, erreur, dire, etat, rafraichirContacts } from '../lib/etat.svelte.js'
   import Dossier from '../components/Dossier.svelte'
+  import Foyer from '../components/Foyer.svelte'
   import Avatar from '../components/Avatar.svelte'
   import ChoixPhoto from '../components/ChoixPhoto.svelte'
   import Changements from '../components/Changements.svelte'
@@ -176,6 +177,18 @@
       await charger()
     } catch (err) { erreur(err) }
   }
+  // 3.27 : une fiche qui représente plusieurs personnes (téléphone de la maison…)
+  let aConfirmer = $state(null)   // ce que la fiche porte déjà, à voir avant d'en faire un foyer
+  async function marquerFoyer(confirme = false) {
+    attente = true
+    try {
+      const res = await api.post(`/api/contacts/${e}/foyer`, { confirme })
+      if (!res.ok) { aConfirmer = res.a_confirmer; return }
+      aConfirmer = null
+      dire(res.message)
+      await Promise.all([charger(), rafraichirContacts()])
+    } catch (err) { erreur(err) } finally { attente = false }
+  }
   onMount(charger)
 </script>
 
@@ -213,7 +226,20 @@
         {#if f.societe || f.fonction || f.service}<p class="discret">{[f.fonction, f.service, f.societe].filter(Boolean).join(', ')}</p>{/if}
         {#if !brouillon && anneau !== null}<p class="discret petit">Fiche complète à {anneau} %</p>{/if}
         {#if f.groupes.length}<p class="groupes">{#each f.groupes as g}<span class="pastille">{g}</span>{/each}</p>{/if}
-        {#if !brouillon && alim}
+        {#each donnees.membre_de || [] as m (m.uid)}
+          <p class="petit"><a class="foyer-lien" href={'#/contacts/' + encodeURIComponent(m.uid)}>Membre du foyer {m.nom}</a></p>
+        {/each}
+        {#if !brouillon && donnees.foyer}
+          <p class="discret petit">Foyer</p>
+          {#if donnees.membres.some((m) => m.alimentation.allergies?.length)}
+            <p class="badges">
+              {#each donnees.membres.filter((m) => m.alimentation.allergies?.length) as m (m.uid)}
+                <span class="badge-allergie">Allergie {m.nom} : {m.alimentation.allergies.join(', ')}</span>
+              {/each}
+            </p>
+          {/if}
+        {/if}
+        {#if !brouillon && alim && (!donnees.foyer || alim.allergies?.length || alim.intolerances?.length)}
           <p class="badges">
             {#if alim.allergies?.length}<span class="badge-allergie">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>
@@ -290,8 +316,8 @@
           {#each f.courriels as c}<Button variant="outline" href={'mailto:' + c.valeur}>{c.valeur}</Button>{/each}
         </div>
         <dl>
-          {#if f.anniversaire}<dt>Anniversaire</dt><dd>{dateLecture(f.anniversaire)}</dd>{/if}
-          {#if donnees.fete?.date && !decede && (donnees.fete.attendue || donnees.fete.origine !== 'calendrier')}<dt>Fête</dt><dd>{dateLecture(donnees.fete.date)}{#if ORIGINE_FETE[donnees.fete.origine]}{' '}<span class="discret">({ORIGINE_FETE[donnees.fete.origine]})</span>{/if}</dd>{/if}
+          {#if f.anniversaire}<dt>Anniversaire</dt><dd>{dateLecture(f.anniversaire)}{#if donnees.foyer}{' '}<span class="discret">(sur la carte du foyer : pas annoncé)</span>{/if}</dd>{/if}
+          {#if donnees.fete?.date && !donnees.foyer && !decede && (donnees.fete.attendue || donnees.fete.origine !== 'calendrier')}<dt>Fête</dt><dd>{dateLecture(donnees.fete.date)}{#if ORIGINE_FETE[donnees.fete.origine]}{' '}<span class="discret">({ORIGINE_FETE[donnees.fete.origine]})</span>{/if}</dd>{/if}
           {#if f.mariage}<dt>Mariage</dt><dd>{dateLecture(f.mariage)}</dd>{/if}
           {#if decede}<dt>Décès</dt><dd>{donnees.deces.date ? dateLecture(donnees.deces.date) : 'date inconnue'}</dd>{/if}
           {#each f.dates_autres || [] as d}<dt>{d.type}</dt><dd>{dateLecture(d.valeur)}</dd>{/each}
@@ -306,11 +332,11 @@
           {#if f.son_sms}<dt>Son SMS</dt><dd>{f.son_sms} <span class="discret">(réglé sur l'iPhone)</span></dd>{/if}
           {#if f.notes}<dt>Notes</dt><dd class="notes">{f.notes}</dd>{/if}
         </dl>
-        {#if f.prenom || f.nom}
+        {#if (f.prenom || f.nom) && !donnees.foyer}
           <div class="genre" role="group" aria-label="Genre">
             <span class="discret">Genre</span>
             {#each Object.entries(genre.choix) as [cle, nom]}
-              <Button variant="ghost" class={['fi-pastille pastille h-auto min-h-(--hauteur-bouton) whitespace-normal', 'genre-' + cle]} aria-pressed={genre.valeur === cle} disabled={genreEnCours} onclick={() => choisirGenre(cle)}>{nom}</Button>
+              <Button variant="ghost" class={['fi-pastille pastille h-auto min-h-(--hauteur-bouton) whitespace-normal', 'genre-' + cle]} data-selection="propre" aria-pressed={genre.valeur === cle} disabled={genreEnCours} onclick={() => choisirGenre(cle)}>{nom}</Button>
             {/each}
             {#if genre.valeur && genre.origine === 'arbre'}<span class="discret petit">d'après l'arbre (Racines)</span>{/if}
             {#if genre.arbre}<span class="discret petit">L'arbre dit « {genre.arbre} » : se corrige dans Racines</span>{/if}
@@ -318,7 +344,11 @@
         {/if}
       </div>
 
-      {#if f.prenom || f.nom}
+      {#if donnees.foyer}
+        <Foyer {uid} {donnees} onchange={charger} />
+      {/if}
+
+      {#if f.prenom || f.nom || donnees.foyer}
         <!-- 3.1 : dossier de la personne en grosses tuiles (Alimentation, Pépites, Livre d'or, Gazette, Famille, Photos) -->
         <div class="dossier" bind:this={dossier}>
           <Dossier {uid} {donnees} bind:section onchange={charger} onpropositions={() => (choixPhoto = true)} />
@@ -374,7 +404,7 @@
         {#if comp.statut !== 'valide' && comp.manques?.length}
           <p class="discret petit">Valider dit que la fiche est complète telle quelle : elle sort des filtres « Sans … ».</p>
         {/if}
-        {#if !f.deces}
+        {#if !f.deces && !donnees.foyer}
           <label class="case-deces"><input type="checkbox" checked={donnees.deces?.coche} onchange={(ev) => marquerDecede(ev.currentTarget.checked)} />
             <span>Personne décédée, date inconnue <span class="discret">(si tu connais la date, saisis-la dans la fiche)</span></span></label>
         {/if}
@@ -404,6 +434,27 @@
         </div>
       {/if}
 
+      {#if !donnees.foyer && !donnees.membre_de?.length && (f.prenom || f.nom)}
+        <div class="feuille bloc">
+          <h2 class="titre">Foyer</h2>
+          <p class="discret petit">Si cette fiche représente plusieurs personnes (le fixe de la maison, l'adresse commune),
+            marque-la comme foyer puis relie ses membres. Rien ne change dans iCloud.</p>
+          {#if aConfirmer}
+            <div role="alert">
+              <p>Cette fiche porte déjà des informations d'une personne. Rien n'est effacé ; en foyer, reporte-les sur la bonne personne.</p>
+              <ul>{#each aConfirmer as x}<li>{x}</li>{/each}</ul>
+            </div>
+            <div class="boutons-gauche">
+              <Button variant="outline" disabled={attente} onclick={() => (aConfirmer = null)}>Annuler</Button>
+              <Button disabled={attente} onclick={() => marquerFoyer(true)}>Marquer quand même</Button>
+            </div>
+          {:else}
+            <div class="boutons-gauche"><Button variant="outline" disabled={attente} onclick={() => marquerFoyer()}>Marquer comme foyer</Button></div>
+          {/if}
+        </div>
+      {/if}
+
+      {#if !donnees.foyer}
       <div class="feuille bloc">
         <h2 class="titre">Réunir avec une autre fiche</h2>
         <input type="search" bind:value={reunir} placeholder="Nom de l'autre fiche" aria-label="Autre fiche" />
@@ -415,6 +466,7 @@
           </Repliable>
         {/if}
       </div>
+      {/if}
     {/if}
   {/if}
   {#if donnees}<ChoixPhoto bind:ouvert={choixPhoto} {uid} nom={donnees.nom} onchange={charger} />{/if}
@@ -422,6 +474,7 @@
 
 <style>
   .page { max-width: 46rem; display: grid; gap: 1rem; }
+  .foyer-lien { color: var(--color-onglet); display: inline-flex; align-items: center; min-height: 2.75rem; }
   .retour { justify-self: start; min-height: 2.75rem; display: inline-flex; align-items: center; }
   .entete { display: flex; gap: 1rem; align-items: center; }
   :global(.fi-changer-photo) { position: relative; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; flex: none; }

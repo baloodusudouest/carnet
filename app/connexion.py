@@ -206,7 +206,7 @@ def verifier(c: Carnet, service: str) -> dict:
 
 def synchroniser(c: Carnet, service: str) -> dict:
     """Écrit ce qui est sûr pour ce service et laisse toute différence à « À traiter ». Demandé par
-    Julien : l'interrupteur de nuit n'entre pas en compte. Renvoie {message, …}."""
+    le propriétaire : l'interrupteur de nuit n'entre pas en compte. Renvoie {message, …}."""
     from . import icloud, nuit
     if service == "synology":
         b = sorties.copier_synology(c)
@@ -226,7 +226,7 @@ def synchroniser(c: Carnet, service: str) -> dict:
                                + (f" ; {len(b['erreurs'])} erreur(s) : {b['erreurs'][0]}" if b["erreurs"] else "") + "."}
     if service == "lieux":                      # 3.9 : géocodage des adresses (Nominatim), rien d'écrit hors de carnet
         from . import lieux
-        b = lieux.calculer(c, reessayer=True)     # 3.23.1 : le geste de Julien réessaie les erreurs tout de suite
+        b = lieux.calculer(c, reessayer=True)     # 3.23.1 : le geste du propriétaire réessaie les erreurs tout de suite
         return {**b, "message": lieux.message(b)}
     if service not in ("icloud", "immich", "arbre"):
         raise ErreurCarnet("Ce service ne se synchronise pas.")
@@ -273,7 +273,7 @@ def _naissances_immich(c: Carnet, d: dict, bilan: dict) -> None:
     for uid, lien in liens.items():
         f, ext = fiches.get(uid), lien.get("immich")
         date = (f or {}).get("anniversaire") or ""
-        if not ext or len(date) != 10 or date.startswith("1900"):
+        if not ext or len(date) != 10 or date.startswith("1900") or f.get("foyer"):
             continue
         try:
             if ext not in im or (im[ext].get("naissance") or ""):

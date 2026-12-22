@@ -30,7 +30,7 @@ class Config:
     synology_password: str = ""
     synology_carnet: str = "My Contacts|Mes contacts"   # réglage : carnet d'adresses voulu (noms séparés par |)
     synology_verifier_tls: bool = True                  # réglage : vérifier le certificat HTTPS de Synology
-    ma_fiche: str = ""            # 3.9 : réglage « Ma fiche » (uid de la fiche de Julien) ; vide : aucune
+    ma_fiche: str = ""            # 3.9 : réglage « Ma fiche » (uid de la fiche du propriétaire) ; vide : aucune
     nominatim_url: str = "https://nominatim.openstreetmap.org"   # 3.9 : géocodage des adresses (lieux)
     immich_url: str = "http://immich-server:2283"
     immich_cle: str = ""

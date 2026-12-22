@@ -340,7 +340,7 @@ def test_314_migration_des_suppressions_sur_base_chiffree(tmp_path):
     b.cx.execute("PRAGMA user_version = 13")
     b.fermer()
     b = Base(chemin, "clé d'essai")
-    assert b.un("PRAGMA user_version")[0] == base_.VERSION == 15
+    assert b.un("PRAGMA user_version")[0] == base_.VERSION == 16
     assert sorted(l["cle"] for l in b.tous("SELECT cle FROM livre_or_supprimes")) == ["aaa", "bbb", "ccc"]
     assert sorted(b.lire("livre_or_supprimes")) == ["aaa", "bbb", "ccc"]       # ligne kv gardée (retour arrière à la 3.13)
     assert [l[1] for l in b.tous("PRAGMA table_info(livre_or_sejour)")] == ["cle", "sejour_id", "auteur", "le"]

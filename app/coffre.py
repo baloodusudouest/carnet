@@ -1,10 +1,10 @@
 """Synchronisation vers le coffre « Contacts » (2.28 ; forme SilverBullet en 3.0 ; dossier complet en 3.1).
 
-carnet est le maître des informations contact ; le coffre en est une vue, avec les notes de Julien.
+carnet est le maître des informations contact ; le coffre en est une vue, avec les notes du propriétaire.
 À sens unique (décision du 18/11/2026 : coffre Contacts en lecture seule côté carnet) : carnet écrit,
-il ne relit jamais ce que Julien écrit dans les notes.
+il ne relit jamais ce que le propriétaire écrit dans les notes.
 
-Forme 3.1 (dossier « coffre Contacts » v2, décisions de Julien du 19/11/2026) — le dossier d'une personne réunit
+Forme 3.1 (dossier « coffre Contacts » v2, décisions du propriétaire du 19/11/2026) — le dossier d'une personne réunit
 l'intégralité de ce que la maison sait d'elle :
 
 - `Personnes/<Nom>/<Nom>.md` : la note Contact (informations iCloud, famille et proches, statut des allergies,
@@ -28,13 +28,13 @@ Sillage (étapes du chemin de vie) est lu au plus une fois par jour et par perso
 liée n'est pas touchée (jamais vidée). L'Arbre vient des relations de l'arbre (Gramps Web, Racines) gardées en mémoire
 par carnet ; sans elles (arbre pas encore lu depuis le démarrage), la fiche liée n'est pas touchée non plus.
 
-3.2 (choix de Julien du 19/11/2026, visualisations du coffre Contacts) : chaque note porte une étiquette dans son
+3.2 (choix du propriétaire du 19/11/2026, visualisations du coffre Contacts) : chaque note porte une étiquette dans son
 en-tête (`tags` : `contact`, `fiche` ou `evenement`, en plus de celles ajoutées à la main) pour que Graphview colore le
 graphe par sorte de note ; la fiche liée « Arbre » commence par un schéma Mermaid (la personne, ses parents, sa fratrie,
 son conjoint, ses enfants) et la note Contact a une « Frise » Mermaid de ses séjours, soirées et journaux, année par
 année. Ce sont de simples blocs de code ```mermaid : SilverBullet les dessine avec le plug officiel Mermaid.
 
-Garde-fou : le coffre doit être monté et contenir un dossier `Personnes/` créé par Julien. Si le dossier
+Garde-fou : le coffre doit être monté et contenir un dossier `Personnes/` créé par le propriétaire. Si le dossier
 partagé chiffré n'est pas monté, rien n'est écrit (pas de copie en clair dans un dossier vide).
 """
 from __future__ import annotations
@@ -133,7 +133,7 @@ def racine(c: Carnet) -> Path:
 
 
 def personne_a_note(f: dict) -> bool:
-    return bool(f.get("prenom") or f.get("nom"))
+    return bool(f.get("prenom") or f.get("nom")) and not f.get("foyer")     # 3.27 : un foyer n'a pas de note de personne
 
 
 # ---------------------------------------------------------------- lecture du coffre (en-têtes seulement)
@@ -773,7 +773,7 @@ def _ranger(r: Path, ident: str, actuel: Path, base: str, inv: dict, ecrire: boo
     """Chemin de la note Contact d'une personne existante, après rangement éventuel :
     - forme 2.28 (`Personnes/<x>.md`) → `Personnes/<x>/<x>.md` (une fois) ;
     - nom changé (`Personnes/<ancien>/<ancien>.md`) → `Personnes/<base>/<base>.md`, fiches liées comprises,
-      seulement si le nouveau dossier est libre. Une note rangée ailleurs par Julien n'est jamais déplacée."""
+      seulement si le nouveau dossier est libre. Une note rangée ailleurs par le propriétaire n'est jamais déplacée."""
     dossier = r / DOSSIER
     try:
         rel = actuel.relative_to(dossier)
@@ -932,11 +932,30 @@ def accueil(c: Carnet, noms: dict[str, str], evts: dict[str, dict], stems_evts: 
             aujourd_hui: date) -> str:
     """Contenu du bloc carnet de la page Accueil (3.22). noms : identifiant → nom de la note Contact ;
     evts : événements calculés par `evenements` ; stems_evts : identifiant d'événement → nom de sa note."""
-    from .sorties import contacts_ha
+    from .sorties import contacts_ha, personnes_ha
     morts = attentes.decedes(c)
-    gens = {p["personne_id"]: p for p in contacts_ha(c) if p.get("personne_id")}
+    gens = {p["personne_id"]: p for p in personnes_ha(c) if p.get("personne_id")}
     nom_de = {i: _sur_une_ligne(p["nom_carnet"] or p["nom"], 120) for i, p in gens.items()}
     mariages = _mariages(c, gens, morts, nom_de)
+    # 3.27 : un invité-foyer est remplacé par ses membres ; sa propre fiche ne reste que si elle porte encore des
+    # allergies, ou si elle n'a aucun membre
+    foyers_ = {p["personne_id"]: p for p in contacts_ha(c) if p["foyer"] and p["personne_id"]}
+
+    def personnes_de(ident: str) -> list[str]:
+        if ident not in foyers_:
+            return [ident]
+        membres = [m for m in foyers_[ident]["membres"] if m in gens]
+        a = alimentation.de_personne(c, ident)
+        return membres + ([ident] if not membres or (a and alimentation.statut(a) == "a_connaitre") else [])
+
+    def aliments(ident: str) -> dict:
+        if ident in foyers_ and foyers_[ident]["membres"]:          # les membres ont leur propre ligne
+            a = alimentation.de_personne(c, ident)
+            return {**a, "statut": alimentation.statut(a)}
+        return alimentation.pour_ha(c, ident)
+
+    for i, p in foyers_.items():
+        nom_de[i] = _sur_une_ligne(p["nom_carnet"] or p["nom"], 120)
     out = ["# Accueil", ""]
 
     # Anniversaires
@@ -961,7 +980,8 @@ def accueil(c: Carnet, noms: dict[str, str], evts: dict[str, dict], stems_evts: 
         out += [f"Aucun séjour prévu dans les {ACCUEIL_SEJOURS_JOURS} prochains jours.", ""]
     for sj in sejours:
         qui = []
-        for i in sj["invites"]:
+        presents = list(dict.fromkeys(x for i in sj["invites"] for x in personnes_de(i)))
+        for i in presents:
             if i in nom_de:
                 qui.append(_nom_lie(i, nom_de[i], noms))
                 if i not in invites:
@@ -969,18 +989,18 @@ def accueil(c: Carnet, noms: dict[str, str], evts: dict[str, dict], stems_evts: 
         en_cours = " (en cours)" if sj["arrivee"] <= aujourd_hui.isoformat() else ""
         titre = f"Du {_date(sj['arrivee'])} au {_date(sj['depart'])}" + (f" — {sj['chambre']}" if sj["chambre"] else "") + en_cours
         out += [f"- **{titre}** : " + (", ".join(qui) if qui else "invités pas encore reconnus dans carnet")]
-        for i in sj["invites"]:
-            a = alimentation.pour_ha(c, i) if i in nom_de else None
+        for i in presents:
+            a = aliments(i) if i in nom_de else None
             if a and a["statut"] == "a_connaitre":
                 out.append(f"  - ⚠ {nom_de[i]} : {_allergies_ligne(a)}")
     if sejours:
         out.append("")
 
-    # Allergies à connaître : seulement les invités des séjours à venir (choix de Julien, 13/12/2026)
+    # Allergies à connaître : seulement les invités des séjours à venir (choix du propriétaire, 13/12/2026)
     out += ["## Allergies à connaître", "", "Invités des séjours à venir seulement.", ""]
     lignes = []
     for i in sorted(invites, key=lambda i: nom_de[i].casefold()):
-        a = alimentation.pour_ha(c, i)
+        a = aliments(i)
         if a["statut"] == "a_connaitre":
             lignes.append(f"- {_nom_lie(i, nom_de[i], noms)} : {_allergies_ligne(a)}")
         elif a["statut"] == "inconnu":
@@ -1073,7 +1093,7 @@ def synchroniser(c: Carnet, ecrire: bool = True) -> dict:
             bilan["erreurs"].append(f"{chemin.name} : {exc.strerror or exc}")
 
     # 3.5 : une note d'événement dont l'événement n'est plus dans carnet (mot du livre d'or supprimé, séjour annulé)
-    # garde sa place mais son bloc dit qu'il a été retiré ; ce que Julien a écrit hors du bloc reste.
+    # garde sa place mais son bloc dit qu'il a été retiré ; ce que le propriétaire a écrit hors du bloc reste.
     for eid, chemin in inv["evenements"].items():
         if eid in evts:
             continue

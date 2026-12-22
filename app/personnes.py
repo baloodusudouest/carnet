@@ -117,6 +117,9 @@ def rattacher(c: Carnet, ident: str, uid: str) -> dict:
     if actuel and c.base.un("SELECT 1 FROM alimentation WHERE personne = ?", (actuel,)):
         raise ErreurCarnet("Cette fiche a déjà ses propres informations d'alimentation : rattachement refusé "
                            "pour ne rien mélanger.")
+    if actuel and c.base.un("SELECT 1 FROM foyers WHERE foyer = ? UNION SELECT 1 FROM foyers_membres WHERE foyer = ? "
+                            "OR personne = ?", (actuel, actuel, actuel)):
+        raise ErreurCarnet("Cette fiche fait partie d'un foyer : retire-la d'abord du foyer.")
     with c.base.transaction() as cx:
         if actuel:
             cx.execute("DELETE FROM personnes WHERE id = ?", (actuel,))

@@ -22,7 +22,8 @@ from typing import Any, Iterator
 
 log = logging.getLogger("carnet")
 
-VERSION = 15  # 2 : validations, personnes_externes (2.1) ; 3 : attentes, exceptions, unions, décès (2.8) ; 4 : genres (2.22) ;
+VERSION = 16  # 16 : foyers, foyers_membres (3.27) ;
+              # 2 : validations, personnes_externes (2.1) ; 3 : attentes, exceptions, unions, décès (2.8) ; 4 : genres (2.22) ;
               # 5 : personnes, alimentation (2.28) ; 6 : journaux (2.29) ; 7 : journaux_parus (2.30) ; 8 : livre_or (2.31) ;
               # 9 : journaux_pepites (2.33) ; 10 : evenements, evenements_personnes, compteurs (3.1) ;
               # 11 : alimentation.note, alimentation_operations (3.5) ; 12 : arbre_masques (3.6) ;
@@ -61,6 +62,17 @@ CREATE TABLE IF NOT EXISTS a_traiter (
     donnees  TEXT NOT NULL,
     cree_le  TEXT NOT NULL,
     UNIQUE (motif, cle)
+);
+-- 3.27 : fiches « Foyer » (identifiants maison ; le lien reste dans carnet, rien sur la carte iCloud)
+CREATE TABLE IF NOT EXISTS foyers (
+    foyer TEXT PRIMARY KEY,
+    le    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS foyers_membres (
+    foyer    TEXT NOT NULL,
+    personne TEXT NOT NULL,
+    le       TEXT NOT NULL,
+    PRIMARY KEY (foyer, personne)
 );
 -- Propositions écartées (« Ignorer », « Pas lui », « Pas la même personne ») : plus reproposées
 CREATE TABLE IF NOT EXISTS ignores (
@@ -235,14 +247,14 @@ CREATE TABLE IF NOT EXISTS alimentation (
     personne      TEXT PRIMARY KEY,
     allergies     TEXT NOT NULL DEFAULT '[]',
     intolerances  TEXT NOT NULL DEFAULT '[]',
-    aucune        INTEGER NOT NULL DEFAULT 0,  -- « aucune allergie ni intolérance connue », dit par Julien
+    aucune        INTEGER NOT NULL DEFAULT 0,  -- « aucune allergie ni intolérance connue », dit par le propriétaire
     verifiee_le   TEXT,
     non_aimes     TEXT NOT NULL DEFAULT '[]',
     plaisirs      TEXT NOT NULL DEFAULT '[]',
     le            TEXT NOT NULL
 );
 -- ---- 2.29 (schéma 6) : un ajout, la 2.28 rouvre la base sans rien perdre ----
--- « Pour les journaux » : ce que Julien sait d'une personne, pour les rumeurs de Gazette (jamais dans iCloud)
+-- « Pour les journaux » : ce que le propriétaire sait d'une personne, pour les rumeurs de Gazette (jamais dans iCloud)
 CREATE TABLE IF NOT EXISTS journaux (
     personne TEXT PRIMARY KEY,
     texte    TEXT NOT NULL,

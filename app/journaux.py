@@ -1,4 +1,4 @@
-"""2.29 : « Pour les journaux » — ce que Julien sait d'une personne (passions, manies, petites histoires) pour
+"""2.29 : « Pour les journaux » — ce que le propriétaire sait d'une personne (passions, manies, petites histoires) pour
 les journaux de Gazette (rumeurs loufoques de La Récidive).
 
 Rangé par identifiant maison (app/personnes.py), dans la base de carnet seulement : jamais écrit dans iCloud,
@@ -217,7 +217,7 @@ def recevoir_livre(c: Carnet, corps: dict) -> dict:
     rattacher. Un mot déjà reçu n'entre pas deux fois."""
     import hashlib
     from .normalisation import cle_texte
-    from .sorties import contacts_ha
+    from .sorties import personnes_ha
     if not isinstance(corps, dict):
         raise ErreurCarnet("Un objet est attendu.")
     message = "\n".join(" ".join(l.split()) for l in str(corps.get("message") or "").replace("\r", "").split("\n")).strip()[:2000]
@@ -228,7 +228,7 @@ def recevoir_livre(c: Carnet, corps: dict) -> dict:
         le = iso(maintenant())[:10]
     chambre = " ".join(str(corps.get("chambre") or "").split())[:60]
     noms = _noms(corps) or ["Invité"]
-    fiches = contacts_ha(c)
+    fiches = personnes_ha(c)
     supprimes = _supprimes(c)
     rattaches, inconnus, nouveaux = [], [], 0
     for nom in noms:

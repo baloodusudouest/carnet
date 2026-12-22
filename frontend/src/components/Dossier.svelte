@@ -4,7 +4,7 @@
   import Icone from '$lib/components/Icone.svelte'
   import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
   import { dateCourte } from '$lib/dates.ts'
-  // 3.1 : le dossier d'une personne en grosses tuiles (choix de Julien du 19/11/2026, maquette A « fiche iPhone et
+  // 3.1 : le dossier d'une personne en grosses tuiles (choix du propriétaire du 19/11/2026, maquette A « fiche iPhone et
   // tuiles »). Six tuiles en 2 × 3 ; toucher une tuile affiche son contenu juste dessous. Toucher la photo de la fiche
   // ouvre la tuile Photos (section = 'photos', voulue par Fiche.svelte).
   import { api } from '../lib/api.js'
@@ -40,7 +40,11 @@
     famille: '<path d="M12 4v5M6 14v-3h12v3M4 14h4v5H4zM10 14h4v5h-4zM16 14h4v5h-4z"/>',
     photos: '<path d="M4 6h16v13H4zM4 15l5-5 4 4 3-3 4 4"/>',
   }
-  const tuiles = $derived([
+  // 3.27 : pour un foyer, les tuiles montrent ses membres (tout est lu sur leurs fiches)
+  const membres = $derived(donnees.foyer ? donnees.membres || [] : null)
+  const somme = (lire) => membres.reduce((n, m) => n + lire(m), 0)
+  const nbAlimDe = (al) => ['allergies', 'intolerances', 'non_aimes', 'plaisirs'].reduce((n, k) => n + (al[k] || []).length, 0)
+  const tuilesPersonne = $derived([
     { cle: 'alimentation', titre: 'Alimentation', nombre: nbAlim, alerte: aLimentation,
       sous: a?.verifiee_le ? `vérifiée le ${dateLisible(a.verifiee_le)}` : 'jamais vérifiée' },
     { cle: 'pepites', titre: 'Pépites', nombre: donnees.pepites ?? '·', sous: 'pour les journaux' },
@@ -52,6 +56,29 @@
     { cle: 'photos', titre: 'Photos', nombre: donnees.liaisons?.immich ? '◉' : '–',
       sous: donnees.liaisons?.immich ? 'contact et affiche' : 'pas liée à Immich' },
   ])
+  const tuiles = $derived(!membres ? tuilesPersonne : tuilesPersonne.map((t) => {
+    if (t.cle === 'famille') return t
+    const sous = 'par membre du foyer'
+    if (t.cle === 'alimentation') return { ...t, nombre: somme((m) => nbAlimDe(m.alimentation)), sous,
+      alerte: membres.some((m) => m.alimentation.allergies?.length || m.alimentation.intolerances?.length) }
+    if (t.cle === 'pepites') return { ...t, nombre: somme((m) => m.pepites), sous }
+    if (t.cle === 'livre') return { ...t, nombre: somme((m) => m.livre_or), sous }
+    if (t.cle === 'gazette') return { ...t, titre: 'Séjours et Gazette', nombre: somme((m) => m.evenements.length), sous }
+    return { ...t, nombre: membres.length, sous }
+  }))
+  const PAR_MEMBRE = {
+    alimentation: (m) => [...(m.alimentation.allergies || []).map((x) => `allergie ${x}`), ...(m.alimentation.intolerances || []).map((x) => `intolérance ${x}`),
+      ...(m.alimentation.non_aimes || []).map((x) => `n'aime pas ${x}`), ...(m.alimentation.plaisirs || []).map((x) => `aime ${x}`)].join(', ') || m.alimentation.statut_libelle,
+    pepites: (m) => `${m.pepites} pépite${m.pepites > 1 ? 's' : ''}`,
+    livre: (m) => `${m.livre_or} mot${m.livre_or > 1 ? 's' : ''}`,
+    gazette: (m) => m.evenements.length ? m.evenements.slice(0, 3).map((x) => `${x.titre || TYPES[x.type]} (${dateCourte(x.date)})`).join(', ') : 'rien encore',
+    photos: (m) => m.immich ? 'liée à Immich' : 'pas liée à Immich',
+  }
+  const TITRES_FOYER = { alimentation: 'Alimentation', pepites: 'Pépites', livre: "Livre d'or", gazette: 'Séjours et Gazette', photos: 'Photos' }
+  // Ce que la fiche du foyer portait avant d'en être un reste visible (rien n'est perdu ni déplacé tout seul)
+  const aDesDonnees = $derived(!membres || section === 'famille' || section === 'photos' || (section === 'alimentation' && nbAlim > 0)
+    || (section === 'livre' && (j.livre_or || []).length > 0) || (section === 'gazette' && (evts.length > 0 || parusGazette.length > 0))
+    || (section === 'pepites' && donnees.pepites > 0))
 
   // 3.5 : supprimer un mot du livre d'or (un essai…) ; 3.26.0 : BoutonMaintenu, le geste confirmé suffit
   async function supprimerMot(m) {
@@ -84,7 +111,21 @@
 </div>
 
 <div id="dossier-panneau" class="panneau" role="tabpanel">
-  {#if section === 'alimentation'}
+  {#if membres && section !== 'famille'}
+    <div class="feuille bloc">
+      <h2 class="titre">{TITRES_FOYER[section]} : les membres</h2>
+      <ul class="liste">
+        {#each membres as m (m.uid)}
+          <li><a class="carte ligne" href={'#/contacts/' + encodeURIComponent(m.uid)}><span>{m.nom}</span><span class="discret petit">{PAR_MEMBRE[section](m)} ›</span></a></li>
+        {/each}
+      </ul>
+      {#if !membres.length}<p class="discret">Aucun membre : ajoute-les dans le bloc « Foyer ».</p>{/if}
+      {#if aDesDonnees && section !== 'photos'}<p class="discret petit">Ci-dessous, ce qui est noté sur la fiche du foyer elle-même : reporte-le sur la bonne personne.</p>{/if}
+    </div>
+  {/if}
+  {#if !aDesDonnees}
+    <!-- foyer sans rien à lui -->
+  {:else if section === 'alimentation'}
     {#if a}
       <Alimentation {uid} alimentation={a} {onchange} />
     {:else}

@@ -12,7 +12,7 @@ import re
 
 import httpx
 
-from . import anniversaires, export, images, synchro
+from . import anniversaires, export, foyers, images, synchro
 from .carddav import Conflit, ErreurICloud
 from .carnet import Carnet, ErreurCarnet
 from .liaisons import DUREE_CACHE
@@ -205,22 +205,33 @@ def contacts_ha(c: Carnet) -> list[dict]:
     res = []
     for uid, f in c.fiches().items():
         lien = liens.get(uid, {})
-        lue = anniversaires.analyser(f.get("anniversaire"))
+        # 3.27 : un foyer n'est pas une personne : ni naissance ni « proche » ; les consommateurs le filtrent
+        foyer = foyers.pour_api(c, uid, ids)
+        naissance = "" if foyer["foyer"] else f.get("anniversaire")
+        lue = anniversaires.analyser(naissance)
         res.append({"carnet_id": uid, "personne_id": ids.get(uid, ""),
                     "nom": noms.get(lien.get("immich")) or nom_affiche(f), "nom_carnet": nom_affiche(f),
                     "prenom": f.get("prenom", ""), "immich_id": lien.get("immich"), "arbre_id": lien.get("arbre"),
-                    "groupes": f.get("groupes", []), "proche": bool(set(f.get("groupes", [])) & GROUPES_PROCHES),
-                    "naissance": f.get("anniversaire") or None,
+                    "groupes": f.get("groupes", []), **foyer,
+                    "proche": not foyer["foyer"] and bool(set(f.get("groupes", [])) & GROUPES_PROCHES),
+                    "naissance": naissance or None,
                     "jour": lue[0] if lue else None, "mois": lue[1] if lue else None, "annee": lue[2] if lue else None})
     return sorted(res, key=lambda p: p["nom"].casefold())
 
 
-def ha_contacts(c: Carnet) -> dict:
-    liste = contacts_ha(c)
+def personnes_ha(c: Carnet) -> list[dict]:
+    """3.27 : les fiches qui sont des personnes (sans les foyers)."""
+    return [p for p in contacts_ha(c) if not p["foyer"]]
+
+
+def ha_contacts(c: Carnet, avec_foyers: bool = False) -> dict:
+    """3.27 : des personnes seulement ; `?foyers=1` ajoute les foyers, avec `foyer` et `membres` sur eux seuls."""
+    liste = contacts_ha(c) if avec_foyers else personnes_ha(c)
     log.info("HA contacts : %d fiche(s) renvoyée(s)", len(liste))
     return {"genere_le": iso(maintenant()), "nombre": len(liste),
             "contacts": [{k: p[k] for k in ("carnet_id", "personne_id", "nom", "prenom", "immich_id", "arbre_id",
-                                            "groupes", "proche", "naissance", "jour", "mois", "annee")} for p in liste]}
+                                            "groupes", "proche", "naissance", "jour", "mois", "annee",
+                                            *(("foyer", "membres") if p["foyer"] else ()))} for p in liste]}
 
 
 def ha_personnes(c: Carnet) -> dict:
@@ -228,7 +239,7 @@ def ha_personnes(c: Carnet) -> dict:
     3.1 : `personne_id` (identifiant maison) et `immich_id` (vide si non liée) : la carte les écrit dans la
     description de l'événement du calendrier, pour que Gazette et carnet relient le séjour sans passer par le nom."""
     return {"personnes": [{"nom": p["nom"], "immich": bool(p["immich_id"]), "personne_id": p["personne_id"],
-                           "immich_id": p["immich_id"] or ""} for p in contacts_ha(c)
+                           "immich_id": p["immich_id"] or ""} for p in personnes_ha(c)
                           if p["immich_id"] or p["proche"]]}
 
 
@@ -242,7 +253,7 @@ def sillage_personnes(c: Carnet) -> dict:
                            "immich_id": p["immich_id"],
                            "groupes": p["groupes"], "proche": p["proche"], "decede": p["carnet_id"] in morts,
                            "deces": morts.get(p["carnet_id"], "")}
-                          for p in contacts_ha(c) if p["immich_id"]]}
+                          for p in personnes_ha(c) if p["immich_id"]]}
 
 
 def gazette_personnes(c: Carnet) -> dict:
@@ -252,12 +263,12 @@ def gazette_personnes(c: Carnet) -> dict:
     année sont connus, sinon null. `genre` (2.27) : « femme », « homme », « autre » ou vide si inconnu,
     pour accorder le titre du journal à scandale de Gazette ; `immich_id` (2.27) : la personne d'Immich liée
     à la fiche (vide sinon), pour chercher ses photos entre deux séjours. `journaux` (2.29) : « Pour les journaux »,
-    ce que Julien sait de la personne (vide sinon). `parus` (2.30) : les 10 derniers numéros parus (événement,
+    ce que le propriétaire sait de la personne (vide sinon). `parus` (2.30) : les 10 derniers numéros parus (événement,
     descriptions, textes imprimés). `livre_or` (2.31) : les 10 derniers mots laissés dans le livre d'or. Les personnes décédées ne sont pas données. Lecture seule."""
     from . import attentes, genres, journaux
     morts = attentes.decedes(c)
     res = []
-    for p in contacts_ha(c):
+    for p in personnes_ha(c):
         if p["carnet_id"] in morts:
             continue
         complete = f"{p['annee']:04d}-{p['mois']:02d}-{p['jour']:02d}" if p["jour"] and p["mois"] and p["annee"] else None
@@ -280,7 +291,7 @@ def registre_personnes(c: Carnet) -> dict:
     from . import attentes
     morts = attentes.decedes(c)
     res = [{"personne_id": p["personne_id"], "nom": p["nom"], "prenom": p["prenom"], "immich_id": p["immich_id"] or ""}
-           for p in contacts_ha(c) if (p["immich_id"] or p["proche"]) and p["carnet_id"] not in morts
+           for p in personnes_ha(c) if (p["immich_id"] or p["proche"]) and p["carnet_id"] not in morts
            and p["personne_id"]]
     log.info("Registre : %d personne(s) renvoyée(s)", len(res))
     return {"genere_le": iso(maintenant()), "personnes": sorted(res, key=lambda x: x["nom"].casefold())}
@@ -300,26 +311,30 @@ def douze_points_personnes(c: Carnet) -> dict:
     moi = (getattr(c.cfg, "ma_fiche", "") or "").strip()
     res = [{"carnet_id": p["carnet_id"], "personne_id": p["personne_id"], "prenom": p["prenom"], "nom": p["nom_carnet"],
             "immich_id": p["immich_id"] or "", "lieu": places.get(p["carnet_id"]), "moi": bool(moi) and p["carnet_id"] == moi}
-           for p in contacts_ha(c) if (p["prenom"] or p["carnet_id"] == moi) and p["carnet_id"] not in morts]
+           for p in personnes_ha(c) if (p["prenom"] or p["carnet_id"] == moi) and p["carnet_id"] not in morts]
     log.info("Douze points : %d personne(s) renvoyée(s)", len(res))
     return {"genere_le": iso(maintenant()), "personnes": res}
 
 
-def bastide_contacts(c: Carnet, groupe: str = "Bastide") -> dict:
+def bastide_contacts(c: Carnet, groupe: str = "Bastide", avec_foyers: bool = False) -> dict:
     """3.7 : contacts du groupe iCloud demandé (défaut « Bastide ») pour Bastide (intervenants des biens : agence,
     syndic, assureurs, artisans, locataire). Seulement : `uid`, `nom` (nom affiché), `entreprise`, `emails`,
     `telephones`. Ni date de naissance, ni adresse postale, ni note, ni photo. Les personnes décédées ne sont pas
-    données. Le groupe se compare sans tenir compte de la casse. Lecture seule."""
+    données. Le groupe se compare sans tenir compte de la casse. Lecture seule. 3.27 : sans les foyers, sauf `?foyers=1`."""
     from . import attentes
     cherche = (groupe or "").strip().casefold() or "bastide"
     morts = attentes.decedes(c)
+    from . import personnes
+    ids = personnes.ids(c)
     res = []
     for uid, f in c.fiches().items():
-        if uid in morts or cherche not in {str(g).strip().casefold() for g in f.get("groupes", [])}:
+        if uid in morts or (f.get("foyer") and not avec_foyers) or cherche not in {str(g).strip().casefold() for g in f.get("groupes", [])}:
             continue
         res.append({"uid": uid, "nom": nom_affiche(f), "entreprise": f.get("societe", "") or "",
                     "emails": [e["valeur"] for e in f.get("courriels", []) if e.get("valeur")],
-                    "telephones": [t.get("affichage") or t["valeur"] for t in f.get("telephones", []) if t.get("valeur")]})
+                    "telephones": [t.get("affichage") or t["valeur"] for t in f.get("telephones", []) if t.get("valeur")],
+                    # 3.27 : clés présentes seulement sur un foyer (la forme d'une personne ne change pas)
+                    **(foyers.pour_api(c, uid, ids) if f.get("foyer") else {})})
     res.sort(key=lambda x: (x["nom"].casefold(), x["uid"]))
     log.info("Bastide : %d contact(s) renvoyé(s)", len(res))
     return {"genere_le": iso(maintenant()), "groupe": (groupe or "").strip() or "Bastide", "nombre": len(res), "contacts": res}
@@ -330,7 +345,7 @@ def ha_anniversaires(c: Carnet) -> dict:
     plus annoncée ; un couple divorcé non plus."""
     from . import attentes, famille
     morts, divorces = attentes.decedes(c), famille.divorces(c)
-    personnes = [p for p in contacts_ha(c) if p["carnet_id"] not in morts]
+    personnes = [p for p in personnes_ha(c) if p["carnet_id"] not in morts]
     entrees = [{"nom": p["nom"], "jour": p["jour"], "mois": p["mois"], "annee": p["annee"], "immich": bool(p["immich_id"])}
                for p in personnes if p["jour"]]
     liste = anniversaires.assembler(entrees)
@@ -338,7 +353,7 @@ def ha_anniversaires(c: Carnet) -> dict:
     # 2.9.2 : une entrée par couple (« A et B ») quand le conjoint est connu par l'arbre et a une
     # fiche ; sinon une entrée au nom de la personne. Un couple dont l'un est décédé n'est plus annoncé.
     conjoints = famille.conjoints(c)
-    noms = {p["carnet_id"]: p["nom"] for p in contacts_ha(c)}
+    noms = {p["carnet_id"]: p["nom"] for p in personnes_ha(c)}
     mariages, vus = [], set()
     for p in personnes:
         uid = p["carnet_id"]
@@ -370,7 +385,7 @@ def ha_fetes(c: Carnet) -> dict:
     from . import attentes
     morts, tableau, fiches = attentes.decedes(c), attentes.par_groupe(c), c.fiches()
     entrees = []
-    for p in contacts_ha(c):
+    for p in personnes_ha(c):
         f = fiches[p["carnet_id"]]
         if p["carnet_id"] in morts or "fete" not in attentes.attendues(f, tableau):
             continue
@@ -386,7 +401,7 @@ def ha_fetes(c: Carnet) -> dict:
 def ha_invite(c: Carnet, nom: str) -> dict:
     """Nom (ou identifiant Immich) → fiche de l'invité. 404 inconnu, 409 plusieurs."""
     brut = re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\s*(?:→|->)\s*\d{4}-\d{2}-\d{2}\)\s*$", "", (nom or "").strip())
-    personnes = [p for p in contacts_ha(c) if p["immich_id"] or p["proche"]]
+    personnes = [p for p in personnes_ha(c) if p["immich_id"] or p["proche"]]
     uuid_ = re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", brut.lower())
     if uuid_:
         trouves = [p for p in personnes if p["immich_id"] == uuid_.group(0)]
@@ -406,6 +421,19 @@ def ha_invite(c: Carnet, nom: str) -> dict:
             "personne_id": p["personne_id"], **alimentation.indicateur(c, p["personne_id"])}
 
 
+def _invite_ou_foyer(c: Carnet, nom: str) -> dict:
+    """3.27 : pour les seules demandes d'alimentation par nom : la personne (comme /ha/invite), sinon le foyer qui porte
+    exactement ce nom (ses membres sont alors réunis) ; une réservation au nom du foyer garde ses allergies."""
+    try:
+        return ha_invite(c, nom)
+    except LookupError:
+        brut = re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\s*(?:→|->)\s*\d{4}-\d{2}-\d{2}\)\s*$", "", (nom or "").strip())
+        foyers_ = [p for p in contacts_ha(c) if p["foyer"] and cle_texte(brut) in (cle_texte(p["nom"]), cle_texte(p["nom_carnet"]))]
+        if len(foyers_) != 1:
+            raise
+        return foyers_[0]
+
+
 def ha_allergies(c: Carnet, personne_id: str = "", nom: str = "") -> dict:
     """2.28 : indicateur d'allergies d'une personne pour Home Assistant, par identifiant maison (suivi des
     fusions) ou par nom (même recherche que /ha/invite). Statut « inconnu », « aucune » ou « a_connaitre »,
@@ -416,7 +444,7 @@ def ha_allergies(c: Carnet, personne_id: str = "", nom: str = "") -> dict:
         ident = personnes.ids(c).get(uid) if uid else None
         log.info("HA allergies : demande par identifiant")
         return {"personne_id": ident or personne_id.strip(), "connue": bool(ident), **alimentation.indicateur(c, ident)}
-    fiche = ha_invite(c, nom)
+    fiche = _invite_ou_foyer(c, nom)
     log.info("HA allergies : demande par nom")
     return {"personne_id": fiche["personne_id"], "connue": True, **alimentation.indicateur(c, fiche["personne_id"])}
 
@@ -432,9 +460,9 @@ def ha_aliments(c: Carnet, personne_id: str = "", nom: str = "") -> dict:
         if not ident:
             raise LookupError("Identifiant maison inconnu de carnet.")
         f = c.fiches().get(uid) or {}
-        nom_ = next((p["nom"] for p in contacts_ha(c) if p["personne_id"] == ident), nom_affiche(f))
+        nom_ = next((p["nom"] for p in personnes_ha(c) if p["personne_id"] == ident), nom_affiche(f))
     else:
-        fiche = ha_invite(c, nom)
+        fiche = _invite_ou_foyer(c, nom)
         ident, nom_ = fiche["personne_id"], fiche["nom"]
     log.info("HA aliments : fiche demandée par %s", "identifiant" if personne_id else "nom")
     return {"personne_id": ident, "nom": nom_, "connue": True, **alimentation.pour_ha(c, ident)}

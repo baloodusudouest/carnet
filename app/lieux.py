@@ -1,6 +1,6 @@
 """3.9 : lieux des fiches pour l'ouverture de Douze points 1.21 (point « maison » ou « ville », jamais l'adresse écrite).
 
-Choix de Julien du 11/12/2026 :
+Choix du propriétaire du 11/12/2026 :
 - carnet calcule un point (latitude, longitude) à partir de l'adresse de chaque fiche, en demandant une seule fois
   par adresse au service public d'OpenStreetMap (Nominatim). Le résultat est gardé en base avec l'empreinte de
   l'adresse et n'est refait que si l'adresse change ;
@@ -12,15 +12,15 @@ Choix de Julien du 11/12/2026 :
 - 3.23.1 : User-Agent en ASCII seulement (le « é » de « hébergés » faisait échouer chaque demande avant même
   qu'elle parte : 71 erreurs le 18/12/2026) ; si la recherche par rue ne trouve pas le numéro, une recherche en texte
   libre (l'adresse sur une ligne) est tentée avant le repli sur la commune (lieu-dit écrit dans la ligne de la rue) ;
-  « Calculer les lieux » (geste de Julien) réessaie tout de suite les adresses en erreur, la nuit attend six heures ;
+  « Calculer les lieux » (geste du propriétaire) réessaie tout de suite les adresses en erreur, la nuit attend six heures ;
   le bilan dit la cause de la dernière erreur (type, et code HTTP s'il y en a un), jamais l'adresse ;
-- 3.24 (demande de Julien du 18/12/2026) : tuile « Lieux à préciser » d'À traiter (hors compteur) : les fiches placées
-  au centre de leur commune (« ville ») ou introuvables, avec un lien vers Google Maps ; Julien colle les coordonnées
+- 3.24 (demande du propriétaire du 18/12/2026) : tuile « Lieux à préciser » d'À traiter (hors compteur) : les fiches placées
+  au centre de leur commune (« ville ») ou introuvables, avec un lien vers Google Maps ; le propriétaire colle les coordonnées
   (« 44.15, 0.61 ») ou le lien de la maison → statut « manuel » (précision « maison » pour Douze points) ; « La commune
   suffit » → statut « ville_ok » (le centre de la commune est gardé, la fiche sort de la tuile). Ces deux statuts sont
   gardés tant que l'adresse ne change pas (même règle que les autres : même empreinte = inchangé) ; un point donné à la
   main vaut pour toutes les fiches à la même adresse ;
-- « Ma fiche » (Réglages) dit quelle fiche est celle de Julien : Douze points y fait converger les photos.
+- « Ma fiche » (Réglages) dit quelle fiche est celle du propriétaire : Douze points y fait converger les photos.
 
 Ce qui ne sort jamais : l'adresse écrite (ni dans une réponse, ni dans le journal). Le point ne va qu'à Douze points
 (GET /douze-points/personnes, jeton) et ne s'écrit dans aucun journal.
@@ -235,7 +235,7 @@ _NOMBRE = r"[-+]?\d{1,3}(?:\.\d+)?"
 
 
 def lire_point(texte: str) -> tuple[float, float]:
-    """Les coordonnées collées par Julien : « 44.15, 0.61 » (clic droit sur la maison dans Google Maps), ou un lien
+    """Les coordonnées collées par le propriétaire : « 44.15, 0.61 » (clic droit sur la maison dans Google Maps), ou un lien
     Google Maps (le repère `!3d…!4d…` d'abord, sinon `q=` / `ll=` / `query=`, sinon le centre de la vue `@…`).
     ValueError avec une phrase pour l'écran si rien ne s'y lit."""
     t = (texte or "").strip()
@@ -303,7 +303,7 @@ def _ligne_a_jour(c, uid: str) -> dict:
 
 def poser_point(c, uid: str, texte: str, forcer: bool = False) -> dict:
     """Enregistre le point donné à la main (statut « manuel ») pour la fiche et toutes celles à la même adresse.
-    Plus de DISTANCE_MAX_KM du centre de la commune : refusé sauf `forcer` (Julien confirme)."""
+    Plus de DISTANCE_MAX_KM du centre de la commune : refusé sauf `forcer` (le propriétaire confirme)."""
     l = _ligne_a_jour(c, uid)
     lat, lon = lire_point(texte)
     if l["statut"] == "ville" and l["lat"] is not None and not forcer:

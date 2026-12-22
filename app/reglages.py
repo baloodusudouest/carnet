@@ -32,7 +32,7 @@ VARIABLES = {
 
 # 3.9 : réglages nés dans l'appli (aucune variable de la stack) : clé → valeur par défaut
 APPLI = {
-    "ma_fiche": "",          # uid de la fiche de Julien (point d'arrivée de l'ouverture de Douze points)
+    "ma_fiche": "",          # uid de la fiche du propriétaire (point d'arrivée de l'ouverture de Douze points)
 }
 
 # Interrupteurs de la nuit déjà réglables dans l'appli (Connexion), gardés dans la table kv

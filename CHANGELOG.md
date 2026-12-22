@@ -1,5 +1,25 @@
 # Journal des versions
 
+## 3.27.0 — 22 décembre 2026 (fiches « Foyer », charte commune 0.18.0)
+
+### Fiches « Foyer »
+- Une fiche qui représente plusieurs personnes (le fixe de la maison, l'adresse commune) se **marque comme foyer** et se relie à des fiches personnes : une fiche existante, ou une nouvelle créée depuis le foyer (écrite dans iCloud avec prénom, nom et les groupes du foyer, sauf « Moi » et « Urgence » ; ni téléphone ni adresse). La création est refusée en lecture seule ; le lien, gardé dans carnet seulement, reste possible. Rien n'est ajouté à la carte iCloud du foyer.
+- Sur la fiche foyer : genre, fête et « décédé(e) » masqués ; allergies, anniversaire et fête de chaque membre, lus sur sa fiche ; les tuiles du dossier montrent les membres. Ce que la fiche du foyer portait déjà (allergies, mots du livre d'or) reste visible. La fiche d'un membre dit « Membre du foyer … ».
+- **Défaire le foyer** et **Retirer** un membre (appui maintenu) sont au Journal et annulables.
+- **À traiter › Foyers possibles** : noms avec « & », « et » et un nom de famille commun, « M. et Mme », « Mr & Mrs », ou deux prénoms dont les deux fiches existent. Une fiche avec une société est écartée, les parenthèses sont ignorées, « / » seul ne compte pas. Rien n'est automatique ; « Ce n'est pas un foyer » est retenu. « X & Fils » et « X et Cie » ne sont pas proposés.
+- Un foyer n'est pas une personne : absent des personnes données à la carte de réservation, Gazette, Registre, Douze points, Sillage, Racines, aux anniversaires, fêtes et « invité » de Home Assistant et aux notes de personnes du coffre ; aucune fête, date ni genre proposé ou écrit sur lui ; pas de doublon entre un foyer et ses membres ; un foyer ne se « réunit » pas.
+- API : `GET /api/contacts` et `/api/contacts/{uid}` donnent `foyer` et `membres` (et `membre_de`). `/ha/contacts` et `/bastide/contacts` ne donnent par défaut que des personnes (les foyers disparaissent de ces listes) ; `?foyers=1` les ajoute, avec `foyer` et `membres` (identifiants maison) sur eux seuls. Routes `POST /api/contacts/{uid}/foyer`, `…/foyer/defaire`, `…/foyer/membres`, `…/foyer/retirer`, `…/foyer/creer`. Base : schéma 16 (tables `foyers`, `foyers_membres`).
+- **Allergies d'un foyer** : `/ha/aliments`, `/registre/aliments` et `/ha/allergies` donnent la réunion des membres (et ce qui est encore noté sur la fiche foyer) ; « aucune » seulement si chaque membre n'en a aucune connue, « inconnu » sans membre ou si l'un est inconnu. Une demande par le nom exact du foyer y mène aussi. `/ha/aliments/modifier` refuse un foyer (409). Le foyer sort de l'annuaire des aliments ; l'Accueil du coffre remplace un invité-foyer par ses membres.
+- Avant de marquer un foyer, l'écran dit ce que la fiche porte déjà (allergies, séjours, liaisons, genre, pépites, livre d'or) et demande de confirmer.
+
+### Charte commune 0.18.0
+- Socle 0.18.1 : fichiers communs rediffusés (`maison.py`, `journal.py`, Services, bouton, appui maintenu, Journal).
+- Boutons à bascule : choisi en couleur pleine, les autres en contour ; le genre (3.26.1) et les vignettes de Photos gardent leur rendu.
+- Journal : annuler une écriture automatique qui **efface** une date (vide avant) demande l'appui maintenu, lignes déjà écrites comprises.
+
+### Jamais essayé sur la vraie installation
+La migration de la base chiffrée au schéma 16 ; un foyer sur de vraies fiches ; la création d'un membre dans le vrai iCloud ; les applis lectrices et Home Assistant avec un foyer ; l'affichage sur PC et iPhone réels.
+
 ## 3.26.2 — 22 décembre 2026 (copie de nuit réparée)
 - **La copie de nuit des bases échouait depuis la 3.26.0** (vu sur la vraie installation le 22/12/2026, « copie des bases ratée » dans l'Anneau). Le socle copie aussi le Journal commun (`journal.db`), qui n'est pas chiffré ; carnet l'ouvrait avec `CARNET_DB_KEY` comme `carnet2.db`, d'où un refus, et toute la copie était annulée. La copie réussie d'avant restait en place.
 - `main.ouvreur_copie` : la clé ne sert qu'à `carnet2.db` et à sa copie, qui reste chiffrée ; toute autre base s'ouvre en clair.

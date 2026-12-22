@@ -306,7 +306,7 @@ def test_nuit_ecrit_le_coffre_et_interrupteur(c, services):
 def test_30_forme_rangement_des_notes_228(c):
     racine = c.cfg.contacts
     ident = personnes.de(c, "DDDD-4444")
-    ancienne = racine / "Personnes" / "Paul MARTIN.md"                  # note de la forme 2.28, avec des notes de Julien
+    ancienne = racine / "Personnes" / "Paul MARTIN.md"                  # note de la forme 2.28, avec des notes du propriétaire
     ancienne.write_text(f"---\npersonne_id: {ident}\nnom: Paul MARTIN\n---\n{coffre.DEBUT}\nvieux\n{coffre.FIN}\n\n"
                         "## Mes notes\n\nA un chien.\n", encoding="utf-8")
     b = coffre.synchroniser(c)

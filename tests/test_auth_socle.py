@@ -1,7 +1,7 @@
 """3.6.2 (audit du 29/11/2026) : carnet reprend app/auth.py du socle, comme les autres applis maison.
 
 Le cookie garde son nom (carnet_session). La clé de signature change (« carnet2-session| » → « carnet-session| ») :
-les cookies propres à carnet émis avant la 3.6.2 ne valent plus, une seule fois (choix de Julien du 29/11/2026).
+les cookies propres à carnet émis avant la 3.6.2 ne valent plus, une seule fois (choix du propriétaire du 29/11/2026).
 Le cookie commun posé par l'Anneau n'est pas touché : ouvert depuis l'Anneau, carnet reste ouvert."""
 import hashlib
 import hmac

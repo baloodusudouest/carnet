@@ -2,7 +2,7 @@
   import { dateCourte } from '$lib/dates.ts'
   import { Button } from '$lib/components/ui/button/index.js'
   import Repliable from '$lib/components/Repliable.svelte'
-  // 2.29 : « Pour les journaux » — ce que Julien sait d'une personne (passions, manies, petites histoires),
+  // 2.29 : « Pour les journaux » — ce que le propriétaire sait d'une personne (passions, manies, petites histoires),
   // lu et complété par Gazette pour les rumeurs loufoques de La Récidive. Reste dans carnet : jamais dans iCloud.
   // 2.33 : le texte libre devient la « Fiche complète » (pépites par rubriques, composant FicheJournaux).
   import { api } from '../lib/api.js'

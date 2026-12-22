@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from . import attentes, fetes, icloud, traiter
 from .carddav import ErreurICloud
-from .carnet import Carnet, ErreurCarnet
+from .carnet import CLES_DE_CARNET, Carnet, ErreurCarnet
 from .fiches import date_lisible
 from .garde import DANS_RACINES
 from .liens import ErreurLien
@@ -51,7 +51,8 @@ def _complete(date: str) -> bool:
 
 def _reliees(c: Carnet) -> dict[str, str]:
     """id dans l'arbre → uid de la fiche reliée."""
-    return {v["arbre"]: u for u, v in c.liaisons().items() if v.get("arbre") and u in c.fiches()}
+    return {v["arbre"]: u for u, v in c.liaisons().items()
+            if v.get("arbre") and u in c.fiches() and not c.fiches()[u].get("foyer")}
 
 
 def couples(d: dict) -> list[dict]:
@@ -149,7 +150,7 @@ def fetes_a_ecrire(c: Carnet) -> list[dict]:
         "SELECT cible, apres FROM automatiques WHERE sujet = 'fete' AND service = 'icloud' AND defaite IS NULL ORDER BY id")}
     res = []
     for uid, f in c.fiches().items():
-        if uid in morts or "fete" not in attentes.attendues(f, tableau):
+        if uid in morts or f.get("foyer") or "fete" not in attentes.attendues(f, tableau):
             continue
         calendrier = fetes.pour(f.get("prenom") or "")
         actuelle = f.get("fete") or ""
@@ -262,7 +263,7 @@ def _ajouter_nom_conjoint(c: Carnet, uid: str, autre_nom: str) -> bool:
     noms = list(f.get("noms_associes") or [])
     if any(cle_texte(n.get("valeur") or "") == cle_texte(autre_nom) for n in noms):
         return False
-    fiche = {k: v for k, v in f.items() if k != "a_photo"}
+    fiche = {k: v for k, v in f.items() if k not in CLES_DE_CARNET}
     fiche["noms_associes"] = noms + [{"valeur": autre_nom, "type": "conjoint"}]
     icloud.ecrire(c, uid, fiche, origine="carnet", motif="conjoint")
     return True
@@ -431,7 +432,7 @@ def _ecrire_cartes(c: Carnet, actions: list[dict], bilan: dict, plafond: int, mo
         f = c.fiches().get(uid)
         if not f:
             continue
-        fiche = {k: v for k, v in f.items() if k != "a_photo"}
+        fiche = {k: v for k, v in f.items() if k not in CLES_DE_CARNET}
         faites = []
         for a in lot:
             if (fiche.get(a["sujet"]) or "") == a["avant"]:      # revérifié au moment d'écrire
@@ -483,10 +484,10 @@ def appliquer(c: Carnet, d: dict | None, bilan: dict, plafond: int, fetes_aussi:
     _ecrire_cartes(c, examiner(c, d)["actions"], bilan, plafond, "date de famille")
 
 
-# ----------------------------------------------------------------- réponses de Julien (À traiter)
+# ----------------------------------------------------------------- réponses du propriétaire (À traiter)
 
 def ecrire_partout(c: Carnet, sujet: str, date: str, uids: list[str]) -> dict:
-    """Une date choisie par Julien (ou tranchée dans Racines), écrite sur les cartes iCloud (elle remplace ce qui s'y
+    """Une date choisie par le propriétaire (ou tranchée dans Racines), écrite sur les cartes iCloud (elle remplace ce qui s'y
     trouve). 3.23 : jamais dans l'arbre (Racines l'écrit lui-même)."""
     from .normalisation import anniversaire
     propre = anniversaire(date or "")
@@ -499,7 +500,7 @@ def ecrire_partout(c: Carnet, sujet: str, date: str, uids: list[str]) -> dict:
             f = c.fiche(uid)
             if (f.get(sujet) or "") == propre:
                 continue
-            fiche = {k: v for k, v in f.items() if k != "a_photo"}
+            fiche = {k: v for k, v in f.items() if k not in CLES_DE_CARNET}
             fiche[sujet] = propre
             icloud.ecrire(c, uid, fiche, origine="À traiter", motif="date de mariage" if sujet == "mariage" else "date de décès")
             ecrites += 1
@@ -516,7 +517,7 @@ def sans_union(c: Carnet, a: str, b: str, oui: bool = True) -> dict:
 
 
 def sans_union_declaree(c: Carnet) -> set[str]:
-    """uid des fiches d'un couple pour lequel Julien a répondu « pas de mariage ni PACS »."""
+    """uid des fiches d'un couple pour lequel le propriétaire a répondu « pas de mariage ni PACS »."""
     reliees = _reliees(c)
     res = set()
     for l in c.base.tous("SELECT a, b FROM unions WHERE sans = 1"):
@@ -563,7 +564,7 @@ def defaire(c: Carnet, ident: int) -> dict:
         f = c.fiche(l["cible"])
         if (f.get(sujet) or "") != apres:
             raise ErreurCarnet("Cette date a changé depuis : rien n'est défait. Corrige-la sur la fiche.")
-        fiche = {k: v for k, v in f.items() if k != "a_photo"}
+        fiche = {k: v for k, v in f.items() if k not in CLES_DE_CARNET}
         fiche[sujet] = avant
         # 3.26.0 : l'interrupteur est coupé AVANT d'écrire, sous le verrou : la nuit ne peut pas réécrire la date entre les deux.
         # Si l'écriture est refusée, il revient comme il était.

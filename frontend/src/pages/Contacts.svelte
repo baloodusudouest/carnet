@@ -157,7 +157,7 @@
                     <Jauge score={c.score} total={c.total} statut={c.statut}><Avatar uid={c.uid} nom={c.nom} photo={c.a_photo} /></Jauge>
                     <span class="texte">
                       <span class="nom">{#if c.decede}<span class="croix" title="Décédé(e)" aria-label="Décédé(e)">†</span>{' '}{/if}{c.nom}{#if c.a_traiter}<span class="marque" aria-label="À traiter"></span>{/if}</span>
-                      <span class="discret detail">{[c.societe, c.telephone].filter(Boolean).join(', ')}</span>
+                      <span class="discret detail">{[c.foyer ? 'Foyer' : '', c.societe, c.telephone].filter(Boolean).join(', ')}</span>
                     </span>
                     <Plateformes liste={c.plateformes} />
                   </a>
@@ -211,8 +211,7 @@
   .nombre { font-family: var(--font-sans); font-size: var(--text-courant); font-weight: 400; }
   .outils { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .tri { display: inline-flex; border: 1px solid var(--color-couture); border-radius: 9999px; padding: 2px; }
-  .tri :global(button) { min-height: 2.5rem; padding: 0 1rem; border-radius: 9999px; color: var(--color-mine); font-size: var(--text-secondaire); }
-  .tri :global(button[aria-pressed='true']) { background: color-mix(in srgb, var(--color-onglet) 16%, transparent); color: var(--color-papier); }
+  .tri :global(button) { min-height: 2.5rem; padding: 0 1rem; border-radius: 9999px; font-size: var(--text-secondaire); }
   .menu { position: relative; }
   .panneau-groupes {
     position: absolute; right: 0; top: calc(100% + 0.35rem); z-index: 10; min-width: 15rem; max-height: 60dvh; overflow-y: auto;
@@ -234,6 +233,7 @@
   .ligne[aria-current] { box-shadow: inset 3px 0 0 var(--color-onglet); }
   .texte { display: grid; min-width: 0; flex: 1; }
   .manques { display: flex; gap: 0.25rem; overflow-x: auto; scrollbar-width: none; margin-right: -0.25rem; }
+  .manques :global([aria-pressed='true'] .discret) { color: inherit; }
   .manques :global(.co-pastille) { flex: none; min-height: 2.25rem; font-size: var(--text-secondaire); }
   .ligne :global(.plateformes) { flex: none; max-width: 5.5rem; justify-content: flex-end; }
   .nom { font-family: var(--font-livre); font-size: var(--text-intertitre); display: flex; align-items: center; gap: 0.5rem; }

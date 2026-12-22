@@ -25,6 +25,10 @@ log = logging.getLogger("carnet")
 
 
 
+# Clés ajoutées par carnet à une fiche lue : jamais écrites dans iCloud, ni gardées dans une fusion ou un conflit
+CLES_DE_CARNET = ("a_photo", "foyer")
+
+
 class Carnet:
     def __init__(self, cfg: Config, transports: dict[str, httpx.BaseTransport] | None = None):
         self.cfg = cfg
@@ -122,6 +126,10 @@ class Carnet:
                 f = json.loads(l["fiche"])
                 f["a_photo"] = bool(l["photo"])
                 res[l["uid"]] = f
+            # 3.27 : une fiche « Foyer » n'est pas une personne (clé présente seulement sur les foyers)
+            for l in self.base.tous("SELECT p.uid FROM foyers y JOIN personnes p ON p.id = y.foyer WHERE p.uid IS NOT NULL"):
+                if l["uid"] in res:
+                    res[l["uid"]]["foyer"] = True
             return res
         return self.memo("fiches", calcul)
 

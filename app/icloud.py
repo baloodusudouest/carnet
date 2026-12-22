@@ -21,7 +21,7 @@ from pathlib import Path
 
 from . import export, fiches as F, images, synchro, traiter
 from .carddav import Conflit, ErreurICloud
-from .carnet import Carnet, ErreurCarnet
+from .carnet import CLES_DE_CARNET, Carnet, ErreurCarnet
 from .temps import iso, maintenant
 
 SEUIL_DISPARUES = 0.05      # au-delà : coupe-circuit
@@ -353,6 +353,7 @@ def ecrire(c: Carnet, uid: str, fiche: dict, photo: tuple[bytes, str] | None = N
     après une modification sur l'iPhone), rien n'est écrit et les deux versions vont en conflit.
     Renvoie {etag, jeton} ; jeton sert à « Annuler » pendant 10 s."""
     c.exiger_ecriture("iCloud")
+    fiche = {k: v for k, v in fiche.items() if k not in CLES_DE_CARNET}
     ligne = c.base.un("SELECT * FROM fiches WHERE uid = ?", (uid,))
     if not ligne:
         raise ErreurCarnet("Ce contact n'existe plus dans iCloud : relis iCloud avant de le modifier.")
@@ -392,6 +393,7 @@ def ecrire(c: Carnet, uid: str, fiche: dict, photo: tuple[bytes, str] | None = N
 def creer(c: Carnet, fiche: dict, photo: tuple[bytes, str] | None = None, origine: str = "manuel") -> dict:
     """Nouvelle fiche dans iCloud (import)."""
     c.exiger_ecriture("iCloud")
+    fiche = {k: v for k, v in fiche.items() if k not in CLES_DE_CARNET}
     uid = str(uuid.uuid4()).upper()
     sauvegarde_du_jour(c)
     dav = c.icloud()

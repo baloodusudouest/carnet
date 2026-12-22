@@ -84,7 +84,7 @@ def test_34_demi_soeurs_et_enfant_d_une_autre_union():
         ("sœur", "Hélène C", frozenset({"Irène B", "Pierre C"})),          # demi-sœur : Irène seule en commun
         ("frère", "Luc B", frozenset({"Marc B", "Irène B"})),               # frère : les deux parents
         ("conjoint", "Francine B"),
-        ("enfant", "Julien B", frozenset({"Philippe B", "Francine B"})),
+        ("enfant", "Jules B", frozenset({"Philippe B", "Francine B"})),
         ("enfant", "Noé B", frozenset({"Philippe B", "Anne D"})),           # autre union
         ("enfant", "Lou B", frozenset()),                                   # parents inconnus : sous le seul couple
     ])

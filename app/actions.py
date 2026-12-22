@@ -1,4 +1,4 @@
-"""Décisions de Julien : valider une fiche, répondre à un point « À traiter », fusionner.
+"""Décisions du propriétaire : valider une fiche, répondre à un point « À traiter », fusionner.
 
 Chaque écriture vers iCloud prend le verrou commun (jamais deux écrivains) et passe par
 icloud.ecrire, qui garde tout ce que carnet ne gère pas et refuse d'écraser une carte changée
@@ -90,7 +90,7 @@ TABLES_D_UNE_FICHE = ("liaisons", "portraits", "affiches", "en_attente", "valida
 
 
 def supprimer(c: Carnet, uid: str, etag_vu: str | None, confirmation: bool) -> dict:
-    """Suppression d'une fiche demandée par Julien depuis la fiche (2.8). Toujours confirmée : sans
+    """Suppression d'une fiche demandée par le propriétaire depuis la fiche (2.8). Toujours confirmée : sans
     `confirmation`, rien n'est fait. La carte est retirée d'iCloud, donc de l'iPhone. « Annuler »
     la remet pendant 10 secondes ; ensuite, la sauvegarde du jour permet de la remettre (État)."""
     if confirmation is not True:
@@ -125,6 +125,9 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
     if action == "ignorer":
         traiter.ignorer(c, motif, cle)
         return {"ok": True}
+    if motif == "foyer" and action == "marquer":     # 3.27 : « Ce n'est pas un foyer » est « ignorer », retenu
+        from . import foyers
+        return foyers.marquer(c, uid, confirme=bool(valeur))
     if motif == "proposition_invite":     # 3.6 : proposition d'un invité sur l'arbre de Sillage
         from . import arbre
         if action == "accepter":          # 3.23 : plus rien n'est écrit dans l'arbre ; la proposition reste en file
@@ -330,7 +333,8 @@ def fusionner(c: Carnet, garder: str, absorber: str, fiche: dict) -> dict:
     Liaisons, portrait, affiche et relation LinkedIn de la fiche retirée passent à celle gardée."""
     if garder == absorber:
         raise ErreurCarnet("Choisis deux fiches différentes.")
-    c.fiche(absorber)
+    if c.fiche(absorber).get("foyer") or c.fiche(garder).get("foyer"):
+        raise ErreurCarnet("Une de ces fiches est un foyer : défais le foyer avant de les réunir.")
     try:
         propre = F.preparer(fiche, c.cfg.region)
     except ValeurInvalide as exc:

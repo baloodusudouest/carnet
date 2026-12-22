@@ -6,7 +6,7 @@ propose, dans « À traiter », de choisir une seule écriture. Rien n'est écri
 Deux niveaux de rapprochement :
 - *sûr* : seules les majuscules et les accents diffèrent ;
 - *proposé* : diffèrent aussi les espaces, traits d'union, points, ou une forme juridique
-  (SA, SAS, SARL…). Ce sont peut-être deux sociétés : à Julien de le dire.
+  (SA, SAS, SARL…). Ce sont peut-être deux sociétés : au propriétaire de le dire.
 """
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 Immich et du cadre de visage qu'Immich fournit (coordonnées relatives, de 0 à 1).
 
 Pas de détection de visage ici : Immich l'a déjà faite. Les candidats sont classés par la taille
-réelle du visage, et c'est Julien qui choisit parmi les meilleurs.
+réelle du visage, et c'est le propriétaire qui choisit parmi les meilleurs.
 """
 from __future__ import annotations
 

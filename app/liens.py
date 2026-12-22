@@ -404,7 +404,7 @@ class GrampsArbre:
                 for b in enfants:
                     if a != b:
                         lien(a, b, "SIBLING_OF")
-        # 3.17.0 (choix de Julien, 13/12/2026) : demi-frères et sœurs — enfants de deux familles différentes qui ont un
+        # 3.17.0 (choix du propriétaire, 13/12/2026) : demi-frères et sœurs — enfants de deux familles différentes qui ont un
         # parent en commun — transmis aussi comme SIBLING_OF (Racines les montre de la même façon, sans rien écrire).
         enfants_de: dict[str, set[str]] = {}
         for f in familles:

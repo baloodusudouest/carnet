@@ -8,7 +8,7 @@ Statut (`statut`) : « inconnu » (rien de dit : demander), « aucune » (aucune
 connue), « a_connaitre » (au moins une allergie ou intolérance). Une absence d'information n'est jamais
 lue comme « rien à signaler ».
 
-3.5 (plan du 17/11/2026, étapes 3 et 4, choix de Julien du 23/11/2026) : Home Assistant reçoit les listes
+3.5 (plan du 17/11/2026, étapes 3 et 4, choix du propriétaire du 23/11/2026) : Home Assistant reçoit les listes
 complètes et la note d'hôte des personnes qu'il demande (`pour_ha`, /ha/aliments) pour les champs aliments de la
 chambre, et l'annuaire de toutes les personnes renseignées (`annuaire`, carte « Fiches invités »). Il renvoie les
 modifications faites dans ses cartes par ajouts et retraits explicites (`modifier_par_ha`), jamais le texte entier :
@@ -22,6 +22,7 @@ import re
 
 from . import personnes
 from .carnet import Carnet, ErreurCarnet
+from .garde import EstUnFoyer
 from .temps import iso, maintenant
 
 LISTES = ("allergies", "intolerances", "non_aimes", "plaisirs")
@@ -151,8 +152,52 @@ def definir(c: Carnet, uid: str, corps: dict) -> dict:
     return fiche(c, uid)
 
 
+# ---------------------------------------------------------------- 3.27 : foyers
+
+def membres_du_foyer(c: Carnet, ident: str | None) -> list[str] | None:
+    """Identifiants des membres si `ident` désigne un foyer ; None sinon."""
+    from . import foyers
+    uid = personnes.uid_de(c, ident) if ident else None
+    membres = foyers.carte(c).get(uid) if uid else None
+    if membres is None:
+        return None
+    ids = personnes.ids(c)
+    return [ids[u] for u in membres]
+
+
+def _reunion(c: Carnet, ident: str, membres: list[str]) -> dict:
+    """L'alimentation d'un foyer : la réunion de ses membres, plus ce qui est encore noté sur sa fiche. Dans le doute,
+    jamais « aucune » : il faut au moins un membre et que chacun n'en ait aucune connue."""
+    parts = [de_personne(c, m) for m in membres]
+    lues = [a for a in [*parts, de_personne(c, ident)] if a]
+    res = {**VIDE, **{k: [] for k in LISTES}}
+    for k in LISTES:
+        vus: dict[str, str] = {}
+        for a in lues:
+            for x in a[k]:
+                vus.setdefault(x.casefold(), x)
+        res[k] = list(vus.values())
+    notes = [a["note"] for a in lues if a.get("note")]
+    res["note"] = "\n".join(notes)
+    if res["allergies"] or res["intolerances"]:
+        res["statut"] = "a_connaitre"
+    elif membres and all(statut(a) == "aucune" for a in parts):
+        res["statut"] = "aucune"
+    else:
+        res["statut"] = "inconnu"
+    res["aucune"] = res["statut"] == "aucune"
+    dates = [(a or {}).get("verifiee_le") for a in parts]
+    res["verifiee_le"] = min(dates) if dates and all(dates) else None
+    res["le"] = max((a["le"] for a in lues if a.get("le")), default=None)
+    return res
+
+
 def indicateur(c: Carnet, ident: str | None) -> dict:
     """Le statut et la date de vérification (2.28, /ha/invite et /ha/allergies)."""
+    membres = membres_du_foyer(c, ident)
+    if membres is not None:
+        r = _reunion(c, ident, membres)
+        return {"allergies": r["statut"], "allergies_verifiees_le": r["verifiee_le"]}
     a = de_personne(c, ident) if ident else None
     return {"allergies": statut(a), "allergies_verifiees_le": (a or {}).get("verifiee_le")}
 
@@ -160,7 +205,13 @@ def indicateur(c: Carnet, ident: str | None) -> dict:
 # ---------------------------------------------------------------- 3.5 : Home Assistant
 
 def pour_ha(c: Carnet, ident: str | None) -> dict:
-    """Listes, note d'hôte, statut et date de vérification d'une personne (vide : statut « inconnu »)."""
+    """Listes, note d'hôte, statut et date de vérification d'une personne (vide : statut « inconnu »).
+    3.27 : pour un foyer, la réunion de ses membres."""
+    membres = membres_du_foyer(c, ident)
+    if membres is not None:
+        r = _reunion(c, ident, membres)
+        return {**{k: r[k] for k in LISTES}, "note": r["note"], "aucune": r["aucune"], "statut": r["statut"],
+                "verifiee_le": r["verifiee_le"], "le": r["le"]}
     a = de_personne(c, ident) if ident else None
     a = a or VIDE
     return {**{k: list(a[k]) for k in LISTES}, "note": a.get("note", ""), "aucune": bool(a["aucune"]),
@@ -169,8 +220,8 @@ def pour_ha(c: Carnet, ident: str | None) -> dict:
 
 def annuaire(c: Carnet) -> list[dict]:
     """Toutes les personnes dont l'alimentation est renseignée, avec leur nom (carte « Fiches invités »)."""
-    from .sorties import contacts_ha
-    noms = {p["personne_id"]: p for p in contacts_ha(c) if p.get("personne_id")}
+    from .sorties import personnes_ha
+    noms = {p["personne_id"]: p for p in personnes_ha(c) if p.get("personne_id")}
     res = []
     for ident in toutes(c):
         uid = personnes.uid_de(c, ident)
@@ -201,6 +252,8 @@ def modifier_par_ha(c: Carnet, corps: dict, origine: str = "Home Assistant") -> 
     if not OPERATION.fullmatch(operation):
         raise ErreurCarnet("Identifiant d'opération attendu (6 à 64 lettres, chiffres, « - », « _ », « . », « : »).")
     ident = _identifiant(c, str(corps.get("personne_id") or ""))
+    if membres_du_foyer(c, ident) is not None:
+        raise EstUnFoyer("Cette fiche est un foyer : modifie l'alimentation de la personne concernée.")
     if c.base.un("SELECT 1 FROM alimentation_operations WHERE id = ?", (operation,)):
         return {"deja": True, "personne_id": ident, **pour_ha(c, ident)}
     ajouts = corps.get("ajouts") or {}

@@ -26,9 +26,10 @@ from . import (__version__, actions, historique, attentes, completude, connexion
 from .auth import COMMUN, DUREE, Sessions, en_https
 from .carddav import ErreurICloud
 from .carnet import Carnet, ErreurCarnet, Occupe
+from .garde import EstUnFoyer
 from .config import charger
 from . import millesime as millesime_
-from . import genres
+from . import foyers, genres
 from . import alimentation, coffre, evenements, journaux, personnes, rangement
 from . import reglages as reglages_
 from .liens import ErreurLien
@@ -272,7 +273,7 @@ async def _erreur(_: Request, exc: ErreurCarnet):
     corps = {"detail": str(exc)}
     if getattr(exc, "champ", None):          # 3.11.0 : le champ en cause, pour l'écrire sous ce champ
         corps["champ"] = exc.champ
-    return JSONResponse(corps, status_code=409 if isinstance(exc, Occupe) else 400)
+    return JSONResponse(corps, status_code=409 if isinstance(exc, (Occupe, EstUnFoyer)) else 400)
 
 
 @app.exception_handler(journaux.Introuvable)
@@ -424,7 +425,8 @@ def _resume(uid: str, f: dict, liens: dict, en_attente: dict, audit: dict | None
             "anniversaire": f.get("anniversaire", ""), "a_traiter": en_attente.get(uid, 0),
             "manques": audit.get("manques", []), "statut": audit.get("statut"), "plateformes": audit.get("plateformes", ["icloud"]),
             "score": audit.get("score", 0), "total": audit.get("total", 0), "decede": audit.get("decede", False),
-            "sans_union": audit.get("sans_union", False)}
+            "sans_union": audit.get("sans_union", False),
+            "foyer": bool(f.get("foyer")), "membres": []}
 
 
 @app.get("/api/contacts")
@@ -440,6 +442,9 @@ def contacts():
         audit = completude.resume(c)
         sans = famille.sans_union_declaree(c)
         liste = [_resume(u, f, liens, compte, {**audit.get(u, {}), "sans_union": u in sans}) for u, f in c.fiches().items()]
+        du_foyer = foyers.carte(c)
+        for x in liste:
+            x["membres"] = du_foyer.get(x["uid"], [])
         return sorted(liste, key=lambda x: (x["nom_famille"] or x["nom"]).casefold())
     return c.memo("contacts", calcul)
 
@@ -483,7 +488,8 @@ def contact(uid: str, request: Request):
     # 2.22.3 : la question du genre n'est pas répétée en tête de fiche, le champ Genre est juste dessous
     points = [p for p in traiter.liste(c) if p.get("uid") == uid and p["motif"] != "genre"]
     etag = (c.base.un("SELECT etag FROM fiches WHERE uid = ?", (uid,)) or {"etag": ""})["etag"]
-    return {"uid": uid, "etag": etag, "fiche": f, "nom": nom_affiche(f), "associes": _associes(c, uid, f),
+    return {**foyers.fiche(c, uid),            # 3.27 : foyer, membres, membre_de, proposes
+            "uid": uid, "etag": etag, "fiche": f, "nom": nom_affiche(f), "associes": _associes(c, uid, f),
             "liaisons": {s: {"id": lien[s], "nom": noms.get((s, lien[s])), "statut": lien.get(s + "_statut")}
                          for s in ("immich", "arbre") if lien.get(s)},
             "portraits": {"candidats": json.loads(portrait["candidats"]), "asset": portrait["asset"]} if portrait else None,
@@ -535,6 +541,33 @@ def arbre_masques(c) -> set[str]:
 def compteurs_completude():
     c = carnet()
     return {"criteres": completude.CRITERES, "compteurs": completude.compteurs(c)}
+
+
+# ---------------------------------------------------------------- 3.27 : fiches « Foyer »
+
+@app.post("/api/contacts/{uid}/foyer")
+def marquer_foyer(uid: str, corps: dict = Body(default={})):
+    return foyers.marquer(carnet(), uid, bool(corps.get("confirme")))
+
+
+@app.post("/api/contacts/{uid}/foyer/defaire")
+def defaire_foyer(uid: str):
+    return foyers.defaire(carnet(), uid)
+
+
+@app.post("/api/contacts/{uid}/foyer/membres")
+def ajouter_membre(uid: str, corps: dict = Body(...)):
+    return foyers.ajouter(carnet(), uid, str(corps.get("membre", "")))
+
+
+@app.post("/api/contacts/{uid}/foyer/retirer")
+def retirer_membre(uid: str, corps: dict = Body(...)):
+    return foyers.retirer(carnet(), uid, str(corps.get("membre", "")))
+
+
+@app.post("/api/contacts/{uid}/foyer/creer")
+def creer_membre(uid: str, corps: dict = Body(...)):
+    return foyers.creer_membre(carnet(), uid, corps.get("prenom", ""), corps.get("nom", ""))
 
 
 @app.post("/api/contacts/{uid}/valider")
@@ -1071,7 +1104,7 @@ async def _meme_origine_des_fiches(request: Request, appel):
 
 
 def _tuiles_a_traiter() -> list[dict]:
-    """3.21 (contrat 4) : une entrée par tuile de l'écran « À traiter » qui attend une décision de Julien, avec le
+    """3.21 (contrat 4) : une entrée par tuile de l'écran « À traiter » qui attend une décision du propriétaire, avec le
     MÊME calcul que /api/a-traiter-tuiles (traiter.tuiles). Les tuiles d'information (HORS_COMPTEUR : contact
     incomplet, sans anniversaire, genre) ne sont pas publiées. id = clé de la tuile, « _ » devenu « - » (id du DOM)."""
     tuiles = [{"id": t["cle"].replace("_", "-"), "nom": t["nom"], "nombre": t["nombre"]}
@@ -1759,7 +1792,7 @@ def gazette_personnes():
 
 @app.put("/gazette/personnes/{personne_id}/journaux")
 def gazette_journaux(personne_id: str, corps: dict = Body(...)):
-    """2.29 : Gazette garde ici ce que Julien a écrit sur une personne pour les rumeurs de La Récidive."""
+    """2.29 : Gazette garde ici ce que le propriétaire a écrit sur une personne pour les rumeurs de La Récidive."""
     return journaux.ecrire(carnet(), personne_id, (corps or {}).get("texte"), "gazette")
 
 
@@ -1937,15 +1970,15 @@ def registre_aliments_modifier(corps: dict = Body(...)):
 # ================================================================ Bastide (Bearer, jeton dédié)
 
 @app.get("/bastide/contacts")
-def bastide_contacts(groupe: str = "Bastide"):
-    return sorties.bastide_contacts(carnet(), groupe)
+def bastide_contacts(groupe: str = "Bastide", foyers: bool = False):
+    return sorties.bastide_contacts(carnet(), groupe, foyers)
 
 
 # ================================================================ Home Assistant (Bearer)
 
 @app.get("/ha/contacts")
-def ha_contacts():
-    return sorties.ha_contacts(carnet())
+def ha_contacts(foyers: bool = False):
+    return sorties.ha_contacts(carnet(), foyers)
 
 
 @app.get("/ha/personnes")

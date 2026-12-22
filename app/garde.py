@@ -18,6 +18,10 @@ class ErreurCarnet(Exception):
         self.champ = champ
 
 
+class EstUnFoyer(ErreurCarnet):
+    """Geste propre à une personne demandé sur une fiche « Foyer » (409)."""
+
+
 class Occupe(ErreurCarnet):
     """Une autre écriture est en cours."""
 

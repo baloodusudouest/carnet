@@ -57,7 +57,7 @@ def _groupes_connus(c: Carnet) -> list[str]:
 
 def semer(c: Carnet) -> bool:
     """Premier démarrage de la 2.8 : inscrit le tableau de départ. Ne refait jamais rien ensuite,
-    même si Julien a tout décoché."""
+    même si le propriétaire a tout décoché."""
     if c.base.lire("attentes_semees"):
         return False
     with c.base.transaction() as cx:
@@ -94,7 +94,8 @@ def regler(c: Carnet, groupe: str, info: str, attendue: bool) -> dict:
 # ----------------------------------------------------------------- une fiche
 
 def est_entreprise(f: dict) -> bool:
-    return not (f.get("prenom") or f.get("nom"))
+    """Pas une personne : ni prénom ni nom, ou (3.27) une fiche « Foyer » : rien de personnel n'en est attendu."""
+    return not (f.get("prenom") or f.get("nom")) or bool(f.get("foyer"))
 
 
 def fete_de(f: dict) -> tuple[str, str]:

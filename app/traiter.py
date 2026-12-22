@@ -1,4 +1,4 @@
-"""Boîte « À traiter » : tout ce qui attend une décision de Julien, au même endroit.
+"""Boîte « À traiter » : tout ce qui attend une décision du propriétaire, au même endroit.
 
 Deux sortes de points :
 - enregistrés au moment où ils arrivent (modifié / créé / supprimé sur l'iPhone, conflit
@@ -28,6 +28,7 @@ TITRES = {
     "genre": "Femme ou homme ?", "lien_genre": "Lien à accorder au genre",
     "proposition_invite": "Proposition d'un invité",              # 3.6 : arbre de Sillage
     "arbre_partage": "Deux contacts sur la même personne de l'arbre",   # 3.19 : après une fusion dans Racines
+    "foyer": "Plusieurs personnes sur une fiche ?",                     # 3.27
 }
 ORDRE = list(TITRES)
 # 3.23 : les désaccords qu'on ne tranchait qu'en écrivant dans l'arbre (dates de mariage ou de décès différentes,
@@ -45,6 +46,7 @@ TUILES = [
     ("arbre", "Racines non synchronisé", {"relations", "mariage"}),
     ("doublons", "Doublons", {"doublon", "arbre_partage"}),
     ("societes", "Sociétés", {"societe"}),
+    ("foyers", "Foyers possibles", {"foyer"}),                 # 3.27
     ("forme", "Mise en forme", {"forme", "portables"}),
     ("liens", "Liens à corriger", {"lien_genre"}),             # 2.22
     ("genre", "Genre à préciser", {"genre"}),                  # 2.22.3 : toutes les personnes sans genre, hors compteur
@@ -59,6 +61,10 @@ TUILES = [
 
 
 HORS_COMPTEUR = ("incomplet", "sans_anniversaire", "genre", "lieux")     # tuiles qui ne comptent pas dans le chiffre de l'onglet
+
+
+PROPRES_A_UNE_PERSONNE = {"date", "nom", "relations", "liaison", "genre", "mariage", "lien_genre", "arbre_partage",
+                          "reseau"}
 
 
 def tuile_de(p: dict) -> str:
@@ -117,11 +123,18 @@ def calcules(c) -> list[dict]:
     res = []
 
     def point(motif, uid, cle, donnees):
+        # 3.27 : rien de ce qui est propre à une personne n'est demandé sur un foyer
+        if motif in PROPRES_A_UNE_PERSONNE and fiches.get(uid, {}).get("foyer"):
+            return
         if (motif, cle) not in ignores:
             res.append({"motif": motif, "uid": uid, "cle": cle, "donnees": donnees})
 
     distincts = {tuple(k.split("|", 1)) for m, k in ignores if m == "doublon"}
+    from . import foyers
+    du_foyer = {frozenset((f, m)) for f, membres in foyers.carte(c).items() for m in membres}
     for p in c.memo("doublons", lambda: F.paires_doublons(fiches, distincts)):
+        if frozenset((p["a"], p["b"])) in du_foyer:     # 3.27 : un foyer partage le fixe et l'adresse de ses membres
+            continue
         point("doublon", p["a"], F.cle_paire(p["a"], p["b"]), p)
     textes = {l["uid"]: l["texte"] for l in c.base.tous("SELECT uid, texte FROM fiches")}
     for uid, f in fiches.items():
@@ -137,7 +150,7 @@ def calcules(c) -> list[dict]:
             point("portables", uid, f"{uid}|{empreinte(sorted(t['valeur'] for t in portables))}",
                   {"numeros": [{"valeur": t["valeur"], "affichage": t.get("affichage") or t["valeur"],
                                 "type": t.get("type") or "autre"} for t in portables]})
-    # 3.19 (choix de Julien, 13/12/2026) : une fusion de deux fiches dans Racines peut relier deux contacts à la même
+    # 3.19 (choix du propriétaire, 13/12/2026) : une fusion de deux fiches dans Racines peut relier deux contacts à la même
     # personne de l'arbre (liaisons traduites par l'alias « id fusionné ») : carnet le signale.
     par_arbre: dict[str, list[str]] = {}
     for uid, l in c.liaisons().items():
@@ -150,6 +163,8 @@ def calcules(c) -> list[dict]:
         point("arbre_partage", uids[0], f"{tid}|{'|'.join(uids)}",
               {"arbre": tid, "a": uids[0], "b": uids[1],
                "noms": [nom_affiche(fiches[u]) for u in uids]})
+    for p in foyers.possibles(c):
+        point("foyer", p["uid"], p["uid"], {"personnes": p["personnes"]})
     from . import genres
     for p in genres.points(c):
         point(p["motif"], p["uid"], p["cle"], p["donnees"])

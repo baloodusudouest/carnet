@@ -40,7 +40,7 @@
     try { await api.effacer(`/api/evenements/personnes/${p.id}`); dire('Écarté : pas quelqu\'un de carnet.'); await chargerARattacher(); await charger(); rafraichirAccueil() }
     catch (e) { erreur(e) }
   }
-  // 3.24 : lieux placés au centre de leur commune ou introuvables : Julien ouvre Google Maps et colle le point
+  // 3.24 : lieux placés au centre de leur commune ou introuvables : le propriétaire ouvre Google Maps et colle le point
   let aPreciser = $state(null)
   let colle = $state({})           // uid → texte collé
   let loin = $state({})            // uid → message « à N km de sa commune »
@@ -84,6 +84,7 @@
     liens: [{ action: 'appliquer', libelle: 'Corriger tous les liens' }],   // 2.22
   }
   const AIDES = {
+    foyers: 'Fiches dont le nom désigne plusieurs personnes (« & », « et », « M. et Mme »). Rien n\'est fait sans toi : « Ce n\'est pas un foyer » est retenu.',
     icloud: 'Fiches modifiées, créées ou supprimées sur l\'iPhone, et conflits d\'écriture.',
     immich: 'Liaisons proposées, noms et dates de naissance qui diffèrent d\'Immich.',
     arbre: 'Mariages manquants, noms et liens familiaux qui diffèrent de l\'arbre (Racines). Ce qui se corrige dans l\'arbre se fait dans Racines.',

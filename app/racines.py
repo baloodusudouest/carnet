@@ -3,7 +3,7 @@
 Racines (l'appli de l'arbre, sur Gramps Web) montre dans son « À traiter » les contacts pas encore dans l'arbre et les
 dates qui diffèrent entre carnet et l'arbre (décision du 13/12/2026 : Racines seul juge ces désaccords ; carnet ne
 les signale plus quand l'arbre est Gramps). Il lit ici les contacts, relie un contact à une fiche de l'arbre (ou retire
-cette liaison quand Julien annule l'ajout), et écrit dans iCloud la date tranchée. L'identifiant d'une fiche de
+cette liaison quand le propriétaire annule l'ajout), et écrit dans iCloud la date tranchée. L'identifiant d'une fiche de
 l'arbre est celui que carnet connaît (`GrampsArbre` : attribut de Gramps posé par la bascule, sinon poignée Gramps ; alias
 « id fusionné » traduits par Carnet.liaisons).
 """
@@ -14,7 +14,7 @@ import re
 from . import liaisons
 from .carnet import Carnet, ErreurCarnet
 from .normalisation import anniversaire
-from .sorties import contacts_ha
+from .sorties import personnes_ha
 
 
 def _deces_propres(c: Carnet) -> dict[str, str]:
@@ -33,7 +33,7 @@ def contacts(c: Carnet) -> dict:
     morts = _deces_propres(c)
     fiches = c.fiches()
     res = []
-    for p in contacts_ha(c):
+    for p in personnes_ha(c):
         f = fiches.get(p["carnet_id"]) or {}
         if not (f.get("prenom") or "").strip():
             continue
@@ -53,7 +53,7 @@ def groupes(c: Carnet) -> dict:
     from .groupes import _noms
     nombre = {n: 0 for n in _noms(c)}
     for f in c.fiches().values():
-        if not (f.get("prenom") or "").strip():
+        if not (f.get("prenom") or "").strip() or f.get("foyer"):
             continue
         for g in set(f.get("groupes") or []):
             nombre[g] = nombre.get(g, 0) + 1
@@ -64,6 +64,8 @@ def lier(c: Carnet, uid: str, tid: str) -> dict:
     c.exiger_ecriture("carnet")
     if uid not in c.fiches():
         raise ErreurCarnet("Contact inconnu de carnet.")
+    if c.fiches()[uid].get("foyer"):
+        raise ErreurCarnet("Cette fiche est un foyer, pas une personne : relie l'un de ses membres.")
     if not tid:
         raise ErreurCarnet("Identifiant de l'arbre manquant.")
     # Comparer APRÈS traduction des alias « id fusionné » : un contact relié par un ancien identifiant tient déjà
@@ -97,13 +99,15 @@ def _annee_perdue(date: str, propre: str) -> bool:
 
 
 def ecrire_date(c: Carnet, uid: str, champ: str, date: str, attendu: str | None = None) -> dict:
-    """La date tranchée par Julien dans Racines, écrite dans iCloud (l'arbre, Racines l'écrit lui-même).
-    `attendu` : la valeur de carnet que Julien avait sous les yeux ; si elle a changé depuis (modifiée sur
+    """La date tranchée par le propriétaire dans Racines, écrite dans iCloud (l'arbre, Racines l'écrit lui-même).
+    `attendu` : la valeur de carnet que le propriétaire avait sous les yeux ; si elle a changé depuis (modifiée sur
     l'iPhone), rien n'est écrit."""
     if uid not in c.fiches():
         raise ErreurCarnet("Contact inconnu de carnet.")
     if champ not in ("naissance", "deces"):
         raise ErreurCarnet("Champ inconnu (naissance ou deces).")
+    if c.fiches()[uid].get("foyer"):
+        raise ErreurCarnet("Cette fiche est un foyer, pas une personne.")
     propre = anniversaire(date or "")
     if not propre:
         raise ErreurCarnet("Date non reconnue.")

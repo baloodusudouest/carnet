@@ -201,7 +201,7 @@ def test_suggestions_et_connu_depuis_carnet(client, c):  # noqa: F811
     assert ("sejours", "soirée déguisée (15/08/2026)", "recidive") in s
     assert any(t == "a perdu ses clés." and src == "recidive" for _, t, src in s)
     assert not any(t == "noix" for _, t, _ in s)                       # allergies : lues, jamais proposées
-    # rien n'est recopié tant que Julien n'a pas touché « Ajouter »
+    # rien n'est recopié tant que le propriétaire n'a pas touché « Ajouter »
     assert f["pepites"] == []
     client.post(f"/api/contacts/{PAUL}/fiche-journaux/pepites", json={"rubrique": "plats-aimes", "texte": "frites", "source": "carnet"})
     f = client.get(f"/api/contacts/{PAUL}/fiche-journaux").json()
@@ -239,7 +239,7 @@ def test_schema_9_ajoute_sans_rien_perdre_sur_base_chiffree(tmp_path):
     b.executer("INSERT INTO journaux(personne, texte, le, par) VALUES ('p-0123456789', 'aime le jazz', 'x', 'carnet')")
     b.fermer()
     b = Base(chemin, "clé d'essai")
-    assert b.un("PRAGMA user_version")[0] == base_.VERSION == 15
+    assert b.un("PRAGMA user_version")[0] == base_.VERSION == 16
     assert b.un("SELECT texte FROM journaux")["texte"] == "aime le jazz"
     colonnes = [l[1] for l in b.tous("PRAGMA table_info(journaux_pepites)")]
     assert colonnes == ["id", "personne", "rubrique", "texte", "interdit", "source", "parue_le", "le", "par"]

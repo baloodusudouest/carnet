@@ -6,4 +6,4 @@
   let { class: classe = '', children, ...reste } = $props()
 </script>
 
-<Button variant="outline" size="sm" class={cn('rounded-full aria-pressed:bg-primary/15 aria-pressed:text-foreground', classe)} {...reste}>{@render children?.()}</Button>
+<Button variant="outline" size="sm" class={cn('rounded-full', classe)} {...reste}>{@render children?.()}</Button>
