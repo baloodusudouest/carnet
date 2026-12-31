@@ -954,7 +954,8 @@ SERVICES.ajouter(
         "familiaux de chaque fiche reliée à l'arbre. Et Racines vient lire les contacts qui ont un prénom (nom, date de "
         "naissance, décès écrit sur la carte ou coché à la main, liens vers l'arbre et Immich, proche), pour son « À traiter » ; "
         "ni téléphone, ni adresse (/racines/…, jeton dédié RACINES_CARNET_JETON).",
-    ecrit="Rien dans l'arbre : Racines est seul à l'écrire. Synchroniser écrit dans iCloud les mariages et décès de l'arbre "
+    ecrit="Depuis « À traiter », un nom ou une date de mariage : carnet le demande à Racines, qui l'écrit dans l'arbre et peut "
+          "l'annuler (Journal de Racines). Synchroniser écrit dans iCloud les mariages et décès de l'arbre "
           "absents des fiches. Racines relie un contact à une fiche de l'arbre, et écrit dans iCloud la date tranchée à la main.",
     regle=lambda: bool(carnet().cfg.arbre_utilisateur or carnet().cfg.racines_jeton),
     reglage="CARNET_GRAMPS_PASSWORD (et CARNET_GRAMPS_URL, CARNET_GRAMPS_UTILISATEUR s'ils diffèrent des valeurs par défaut) "

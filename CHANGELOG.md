@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 3.28.0 — 31 décembre 2026 (corriger l'arbre depuis « À traiter »)
+Demande du propriétaire. **À installer avec Racines 0.13.0** (avant, carnet le dit et n'écrit rien). Aucune variable nouvelle.
+- **Nom à reporter, dans l'arbre** : **Écrire dans Racines** met le nom de la fiche dans l'arbre ; **Garder le nom de l'arbre** corrige la fiche (iCloud, annulable juste après) ; Ignorer reste. carnet n'écrit toujours pas dans Gramps Web : il le demande à Racines, qui note le geste à son Journal et peut l'annuler.
+- **Nom de naissance d'abord** : si « Nom de naissance » est rempli sur la fiche, c'est lui qui est comparé à l'arbre et écrit. Une fiche dont l'arbre a déjà le nom de naissance n'est donc plus signalée ; une fiche dont l'arbre a le nom d'usage l'est. Sinon, remplacer un autre nom de famille de l'arbre, ou lui faire perdre des prénoms, demande une confirmation. Un nom absent d'un côté n'efface jamais celui de l'autre.
+- **Date de mariage manquante** : la date saisie est écrite dans l'arbre par Racines, puis sur la fiche iCloud de chaque conjoint relié. Si Racines refuse, rien n'est écrit ; si iCloud échoue ensuite, le message le dit.
+- Serveur : `app/vers_racines.py` ; adresse `CARNET_RACINES_URL` (par défaut `http://racines:8126`), jeton dédié `RACINES_CARNET_JETON` déjà partagé. Sans jeton : « Se corrige dans Racines. », comme avant.
+- Une date de mariage changée dans « Modifier la fiche » reste dans iCloud seulement.
+- Tests : `tests/test_328.py`, test d'écran PC et iPhone ; essai des deux applis reliées, sur un faux Gramps.
+- Jamais essayé sur la vraie installation.
+
 ## 3.27.1 — 22 décembre 2026 (un foyer se reconnaît dans les réponses d'alimentation)
 - Remarque d'Ultron : `/registre/aliments` et `/ha/aliments` donnent `foyer: true` et `membres` (identifiants maison) quand la fiche demandée est un foyer (rien de plus pour une personne). L'appli lectrice peut ainsi ne pas proposer une modification que carnet refuse (409). Registre 0.14.0 s'en sert.
 - Jamais essayé sur la vraie installation.

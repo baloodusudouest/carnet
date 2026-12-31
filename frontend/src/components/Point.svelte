@@ -61,6 +61,13 @@
       else dire(res?.message || messageOk || 'C\'est noté.')
     } catch (e) { erreur(e) } finally { attente = false }
   }
+
+  // 3.28 : nom différent dans l'arbre. `vu` : ce que l'écran montre ; le serveur refuse si la fiche a changé depuis
+  let nomAction = $state('renommer')
+  function corrigerNom(action, confirme = false) {
+    nomAction = action
+    return faire(action, { vu: d.voulu, confirme })
+  }
 </script>
 
 <article class="point feuille">
@@ -147,7 +154,12 @@
       </fieldset>
     {:else if point.motif === 'nom'}
       <p>Dans {SERVICE[d.service]} : <span class="avant">{d.actuel}</span> <span class="apres">{d.voulu}</span></p>
-      {#if d.service !== 'immich'}<p class="discret">Se corrige dans Racines.</p>{/if}
+      {#if d.service === 'arbre'}
+        {#if !d.racines}<p class="discret">Se corrige dans Racines.</p>
+        {:else if d.naissance}<p class="discret">D'après le nom de naissance de la fiche.</p>
+        {:else if !d.ecrivable}<p class="discret">Il manque un prénom ou un nom sur la fiche pour corriger l'arbre.</p>{/if}
+        {#if aConfirmer}<div role="alert">{#each aConfirmer as x}<p>{x}</p>{/each}</div>{/if}
+      {/if}
     {:else if point.motif === 'reseau'}
       <p>Dans {SERVICE[d.service]} : <strong>{d.nom || d.pseudo}</strong>{#if d.pseudo && d.nom}{' '}<span class="discret">@{d.pseudo}</span>{/if}</p>
       <p class="discret">Raison : {d.raison}.{#if d.telephone} Numéro absent de la fiche : {d.telephone}.{/if}</p>
@@ -187,7 +199,8 @@
       <p>{d.couple} forment un couple dans l'arbre, sans date de mariage.</p>
       <label class="saisie-date"><span class="discret">Date du mariage ou du PACS</span>
         <input bind:value={saisie} placeholder="12/06/2010" inputmode="numeric" autocomplete="off" /></label>
-      <p class="discret">Elle sera écrite sur la fiche iCloud de chaque conjoint relié ; dans l'arbre, elle se corrige dans Racines.</p>
+      <p class="discret">{d.racines ? 'Elle sera écrite dans Racines et sur la fiche iCloud de chaque conjoint relié.'
+        : "Elle sera écrite sur la fiche iCloud de chaque conjoint relié ; dans l'arbre, elle se corrige dans Racines."}</p>
     {/if}
   </div>
 
@@ -222,6 +235,12 @@
     {:else if point.motif === 'nom'}
       {#if d.service === 'immich'}
         <Button disabled={attente} onclick={() => faire('renommer', null, `Nom écrit dans ${SERVICE[d.service]}.`)}>Renommer dans {SERVICE[d.service]}</Button>
+      {:else if d.racines && aConfirmer}
+        <Button disabled={attente} onclick={() => corrigerNom(nomAction, true)}>{nomAction === 'renommer' ? 'Écrire quand même' : 'Remplacer sur la fiche'}</Button>
+        <Button variant="outline" disabled={attente} onclick={() => (aConfirmer = null)}>Retour</Button>
+      {:else if d.racines}
+        {#if d.ecrivable}<Button disabled={attente} onclick={() => corrigerNom('renommer')}>Écrire dans Racines</Button>{/if}
+        {#if d.gardable}<Button variant="outline" disabled={attente} onclick={() => corrigerNom('garder_arbre')}>Garder le nom de l'arbre</Button>{/if}
       {/if}
       <Button variant="outline" disabled={attente} onclick={() => faire('ignorer')}>Ignorer</Button>
     {:else if point.motif === 'reseau'}

@@ -4,8 +4,8 @@ Deux sortes de points :
 - enregistrés au moment où ils arrivent (modifié / créé / supprimé sur l'iPhone, conflit
   d'écriture, changement LinkedIn, fiche importée) ;
 - calculés à partir de l'état actuel (doublons, forme du nom ou des numéros, émoji sans son
-  groupe, liaison proposée, date de naissance à trancher, nom à reporter dans Immich (celui de
-  l'arbre se corrige dans Racines), liens familiaux).
+  groupe, liaison proposée, date de naissance à trancher, nom à reporter dans Immich ou dans
+  l'arbre (3.28 : par Racines), liens familiaux).
 Un point écarté (« Ignorer », « Pas lui », « Pas la même personne ») n'est plus reproposé.
 """
 from __future__ import annotations

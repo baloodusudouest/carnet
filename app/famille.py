@@ -190,7 +190,7 @@ def examiner(c: Carnet, d: dict | None) -> dict:
         if not valeurs:
             if not (memo.get((x["a"], x["b"])) or {}).get("sans") and not x["divorce"]:
                 points.append({"motif": "mariage", "uid": uids[0], "cle": cle,
-                               "donnees": {"a": x["a"], "b": x["b"], "couple": couple}})
+                               "donnees": {"a": x["a"], "b": x["b"], "couple": couple, "racines": bool(c.cfg.racines_jeton)}})
         elif len(valeurs) == 1 and m:
             for u in uids:
                 if not cartes[u]:

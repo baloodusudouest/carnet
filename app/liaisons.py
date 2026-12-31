@@ -253,11 +253,13 @@ def dates_manquantes(c: Carnet, d: dict | None = None) -> list[dict]:
 
 
 def renommages(c: Carnet, d: dict | None = None) -> list[dict]:
-    """Personnes liées dont le nom, dans Immich ou dans l'arbre, n'est pas « Prénom NOM » de la fiche. Celui d'Immich
-    s'y écrit ; celui de l'arbre se corrige dans Racines (3.23)."""
+    """Personnes liées dont le nom, dans Immich ou dans l'arbre, n'est pas celui de la fiche : « Prénom NOM », et pour
+    l'arbre le nom de naissance s'il est rempli. 3.28 : celui de l'arbre s'écrit aussi d'ici, par Racines (vers_racines)."""
+    from . import vers_racines
     d = d or donnees(c)
     noms = {("immich", p["id"]): p["nom"] for p in d["immich"]}
     noms.update({("arbre", p["id"]): p["nom"] for p in d["arbre"]})
+    gens = {p["id"]: p for p in d["arbre"]}
     res = []
     for uid, lien in c.liaisons().items():
         f = c.fiches().get(uid)
@@ -266,8 +268,18 @@ def renommages(c: Carnet, d: dict | None = None) -> list[dict]:
         voulu = nom_affiche(f)
         for service in ("immich", "arbre"):
             actuel = noms.get((service, lien.get(service)))
-            if lien.get(service) and actuel is not None and actuel != voulu:
-                res.append({"uid": uid, "service": service, "id": lien[service], "actuel": actuel, "voulu": voulu})
+            if not lien.get(service) or actuel is None:
+                continue
+            if service == "immich":
+                if actuel != voulu:
+                    res.append({"uid": uid, "service": service, "id": lien[service], "actuel": actuel, "voulu": voulu})
+                continue
+            pour_arbre = " ".join(x for x in vers_racines.nom_pour_arbre(f) if x)
+            if actuel != pour_arbre:
+                p = gens[lien[service]]
+                res.append({"uid": uid, "service": service, "id": lien[service], "actuel": actuel, "voulu": pour_arbre,
+                            "prenoms_arbre": p["prenoms"], "nom_arbre": p["nom_famille"],
+                            "racines": vers_racines.ouvert(c), **vers_racines.examiner_nom(f, p)})
     return res
 
 

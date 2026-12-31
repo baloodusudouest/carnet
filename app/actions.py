@@ -211,10 +211,13 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
         res["services"] = liaisons.ecrire_partout(c, uid, date)
         traiter.ignorer(c, motif, cle)
         return res
-    if motif == "nom" and action == "renommer":
-        if d.get("service") != "immich":       # 3.23 : le nom dans l'arbre se corrige dans Racines
+    if motif == "nom" and d.get("service") == "arbre" and action in ("renommer", "garder_arbre"):
+        from . import vers_racines
+        if not vers_racines.ouvert(c):         # sans jeton partagé avec Racines : comme avant la 3.28
             from .garde import DANS_RACINES
             return {"ok": True, "message": DANS_RACINES}
+        return (vers_racines.ecrire_nom if action == "renommer" else vers_racines.garder_nom)(c, d, valeur)
+    if motif == "nom" and action == "renommer":
         liaisons.renommer(c, uid, d["service"])
         traiter.ignorer(c, motif, cle)
         return {"ok": True}
@@ -262,10 +265,13 @@ def repondre(c: Carnet, ident: str, action: str, valeur=None) -> dict:
         from . import famille
         if action == "sans":
             return famille.sans_union(c, d["a"], d["b"])
-        if action == "ecrire":                # 3.23 : sur les cartes iCloud des conjoints reliés ; l'arbre dans Racines
+        if action == "ecrire":                # 3.28 : dans l'arbre (par Racines) et sur les cartes iCloud des conjoints reliés
+            from . import vers_racines
             reliees = famille._reliees(c)
-            return famille.ecrire_partout(c, "mariage", str(valeur or ""),
-                                          [reliees[t] for t in (d["a"], d["b"]) if t in reliees])
+            uids = [reliees[t] for t in (d["a"], d["b"]) if t in reliees]
+            if vers_racines.ouvert(c):
+                return vers_racines.ecrire_mariage(c, d["a"], d["b"], str(valeur or ""), uids)
+            return famille.ecrire_partout(c, "mariage", str(valeur or ""), uids)
     if motif == "societe" and action == "choisir":
         from . import societes
         return societes.harmoniser(c, d["cle"], str(valeur or ""))

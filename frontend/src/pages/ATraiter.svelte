@@ -87,7 +87,7 @@
     foyers: 'Fiches dont le nom désigne plusieurs personnes (« & », « et », « M. et Mme »). Rien n\'est fait sans toi : « Ce n\'est pas un foyer » est retenu.',
     icloud: 'Fiches modifiées, créées ou supprimées sur l\'iPhone, et conflits d\'écriture.',
     immich: 'Liaisons proposées, noms et dates de naissance qui diffèrent d\'Immich.',
-    arbre: 'Mariages manquants, noms et liens familiaux qui diffèrent de l\'arbre (Racines). Ce qui se corrige dans l\'arbre se fait dans Racines.',
+    arbre: 'Mariages manquants, noms et liens familiaux qui diffèrent de l\'arbre (Racines). Un nom ou une date de mariage corrigés ici sont écrits dans l\'arbre par Racines.',
     liens: 'Liens à accorder au genre de la personne (frère, sœur, père, mère).',
     evenements: 'Personnes envoyées par Gazette, Douze points ou une autre appli que carnet n\'a pas reconnues sans doute possible. Rattache-les à leur fiche, ou écarte un invité de passage.',
     propositions: 'Corrections proposées par des invités depuis l\'arbre de Sillage. Elles se corrigent dans Racines ; « C\'est fait » les retire ensuite.',

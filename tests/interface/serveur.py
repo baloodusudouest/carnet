@@ -6,12 +6,14 @@ import sys
 import threading
 from pathlib import Path
 
+import httpx
 import uvicorn
 
 from app import icloud, liaisons, main, reseaux
 from app.carnet import Carnet
 from tests.faux_icloud import FauxICloud
 from tests.faux_services import FauxImmich, FauxGramps
+from tests.test_328 import FauxRacines
 from tests.test_carnet import CARTE_IPHONE, DONNEES, PAUL, _config, carte_simple
 
 PRENOMS = ["Agnès Roux", "Bruno Lefèvre", "Camille Garnier", "Denis Fabre", "Élodie Chevalier", "François Muller",
@@ -42,11 +44,15 @@ def preparer(dossier: Path) -> tuple[Carnet, FauxICloud]:
     vcf += groupe("GGGG-AMIS", "Amis", [f"F-{i:02d}" for i in range(0, 12)])
     vcf += groupe("GGGG-CLIENTS", "Clients", ["CCCC-3333", "F-20", "F-21"])
     ic = FauxICloud(vcf)
-    services = {"icloud": ic, "immich": FauxImmich(), "arbre": FauxGramps(),
+    # 3.28 : noms différents dans l'arbre (Racines simulé), une fiche par taille d'écran
+    gramps = FauxGramps()
+    gramps.autres = [{"id": "t-17", "name": "Romann", "gender": "FEMALE"}, {"id": "t-19", "name": "Thomass", "gender": "MALE"},
+                     {"id": "t-16", "name": "Quentin LEROY", "gender": "MALE"}, {"id": "t-18", "name": "Sophie LEROY", "gender": "FEMALE"}]
+    services = {"icloud": ic, "immich": FauxImmich(), "arbre": gramps,
                 "synology": FauxICloud("", utilisateur="carnet", mot_de_passe="syno")}
     cfg = _config(dossier, password="essai", static=Path(__file__).resolve().parents[2] / "app" / "static",
-                  millesime_jeton="demo")
-    c = Carnet(cfg, {k: v.transport() for k, v in services.items()} | {"millesime": faux_millesime()})
+                  millesime_jeton="demo", racines_jeton="jeton-racines")
+    c = Carnet(cfg, {k: v.transport() for k, v in services.items()} | {"millesime": faux_millesime(), "racines": httpx.MockTransport(FauxRacines(gramps))})
     with c.ecriture():
         icloud.relire(c, "démo")
     # Quelques points à traiter : une modification faite sur l'iPhone et une fiche nouvelle
@@ -54,6 +60,8 @@ def preparer(dossier: Path) -> tuple[Carnet, FauxICloud]:
     ic.modifier_sur_iphone("N-01", carte_simple("N-01", "Zoé Durand", "TEL;type=CELL:+33 6 55 44 33 22\r\n"))
     with c.ecriture():
         icloud.relire(c, "démo")
+    for n in (16, 17, 18, 19):
+        liaisons.lier(c, f"F-{n}", "arbre", f"t-{n}")
     liaisons.donnees(c)
     # 2.11 : un contact relié à une personne d'Immich qui a deux photos, pour l'onglet Photos
     services["immich"].personnes.append({"id": "im-demo", "name": PRENOMS[10], "birthDate": None, "isHidden": False})

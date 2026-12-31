@@ -38,6 +38,7 @@ class Config:
     arbre_url: str = "http://grampsweb:5000"
     arbre_utilisateur: str = ""
     arbre_password: str = ""
+    racines_url: str = "http://racines:8126"      # 3.28 : Racines, à qui carnet demande d'écrire l'arbre
     ha_token: str = ""            # jeton des appels de Home Assistant (/ha/…)
     bastide_jeton: str = ""       # 3.7 : jeton dédié de Bastide (/bastide/…) ; vide : porte fermée
     racines_jeton: str = ""       # 3.20 : jeton dédié de Racines (/racines/…) ; vide : porte fermée
@@ -104,6 +105,7 @@ def charger() -> Config:
         ha_token=_env("CARNET_HA_TOKEN"),
         bastide_jeton=_env("BASTIDE_CARNET_JETON") or _env("CARNET_JETON_BASTIDE"),   # 3.7 : nom d'usage, puis alias
         racines_jeton=_env("RACINES_CARNET_JETON"),                                    # 3.20
+        racines_url=_env("CARNET_RACINES_URL", "http://racines:8126").rstrip("/"),     # 3.28
         linkedin_client_id=_env("CARNET_LINKEDIN_CLIENT_ID"),
         linkedin_client_secret=_env("CARNET_LINKEDIN_CLIENT_SECRET"),
         linkedin_redirect=_env("CARNET_LINKEDIN_REDIRECT", "https://localhost/carnet-linkedin"),

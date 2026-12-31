@@ -364,6 +364,7 @@ class GrampsArbre:
             genre = p.get("gender", 2)
             # 3.23 : `poignee` (handle Gramps) pour l'adresse de la fiche dans Racines (#/personne/<poignée>)
             personnes.append({"id": pid, "nom": " ".join(x for x in noms if x).strip(),
+                              "prenoms": noms[0] or "", "nom_famille": " ".join(x for x in noms[1:] if x).strip(),   # 3.28
                               "genre": self.GENRES.get(genre) or attributs.get(self.ATTRIBUT_ANCIEN_GENRE) or "OTHER",
                               "immich": attributs.get(self.ATTRIBUT_IMMICH) or None, "poignee": p["handle"]})
             refs = p.get("event_ref_list") or []

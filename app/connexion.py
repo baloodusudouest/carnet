@@ -164,7 +164,8 @@ def _rapport_arbre(c: Carnet, d: dict) -> dict:
     noms = [r for r in liaisons.renommages(c, d) if r["service"] == "arbre"]
     liens_fam = liaisons.relations(c, d)
     ecarts = [{"libelle": "Nom", "etat_libelle": "Différents", "uid": r["uid"], "nom": nom_affiche(fiches[r["uid"]]),
-               "carnet": r["voulu"], "autre": r["actuel"], "suite": DANS_RACINES}
+               "carnet": r["voulu"], "autre": r["actuel"],
+               "suite": "Se corrige dans « À traiter »." if r["racines"] else DANS_RACINES}
               for r in noms]
     ecarts += [{**e, "autre": e["arbre"]} for e in v["ecarts"]]
     ecarts += [{"libelle": "Liens familiaux", "etat_libelle": "Dans l'arbre seulement", "uid": r["uid"], "nom": nom_affiche(fiches[r["uid"]]),

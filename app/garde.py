@@ -26,7 +26,7 @@ class Occupe(ErreurCarnet):
     """Une autre écriture est en cours."""
 
 
-# 3.23 : carnet ne fait que lire l'arbre (Gramps Web) ; un geste resté d'avant (ancien point, ancienne écriture
+# 3.23 : carnet ne fait que lire l'arbre (Gramps Web ; 3.28 : Racines y écrit un nom ou un mariage à sa demande) ; un geste resté d'avant (ancien point, ancienne écriture
 # automatique) répond ce texte au lieu d'une erreur.
 DANS_RACINES = "Se corrige dans Racines."
 

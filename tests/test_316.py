@@ -89,7 +89,8 @@ def test_316_personnes_avec_les_anciens_identifiants(g):
     p = {x["id"]: x for x in arbre.personnes()}
     assert set(p) == {"t-armand", "t-berthe", "t-camille", "t-denis", "t-noe", "t-ines", "t-jules", "t-karim", "h9", "t-sam"}
     assert p["t-sam"]["genre"] == "UNKNOWN"
-    assert p["t-armand"] == {"id": "t-armand", "nom": "Armand ORME", "genre": "MALE", "immich": "im-1", "poignee": "h1"}
+    assert p["t-armand"] == {"id": "t-armand", "nom": "Armand ORME", "genre": "MALE", "immich": "im-1", "poignee": "h1",
+                             "prenoms": "Armand", "nom_famille": "ORME"}
     assert p["t-berthe"]["genre"] == "FEMALE" and p["t-noe"]["genre"] == "OTHER" and p["h9"]["genre"] == "FEMALE"
     assert p["t-denis"]["genre"] == "MALE" and p["t-ines"]["immich"] is None
 

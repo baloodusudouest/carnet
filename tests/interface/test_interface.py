@@ -1212,3 +1212,32 @@ def test_327_foyer_marquer_creer_un_membre_puis_defaire(page):
     page.get_by_role("link", name=re.compile("Membre du foyer")).click()
     confirmer_suppression(page, page.get_by_role("button", name="Défaire le foyer"))
     page.get_by_role("button", name="Marquer comme foyer").wait_for()
+
+
+def test_328_nom_corrige_dans_racines(page):
+    """3.28 : « Nom à reporter » : écrire dans Racines d'un geste ; un autre nom de famille se confirme ; l'autre sens existe."""
+    pc = page.viewport_size["width"] > 500
+    simple, famille = ("Romane Garcia", "Quentin Boyer") if pc else ("Thomas Robin", "Sophie Clement")
+
+    def point(nom):
+        if pc:
+            page.locator(".sommaire button", has_text=nom).first.click()
+        return page.locator("article.point", has_text=nom).filter(has_text="Dans Racines")
+
+    assert ouvrir_tuile(page, "Racines non synchronisé")
+    p = point(simple)
+    p.get_by_role("button", name="Garder le nom de l'arbre").wait_for()
+    p.get_by_role("button", name="Écrire dans Racines").click()
+    page.get_by_text("Nom écrit dans Racines").first.wait_for()
+    p.wait_for(state="detached")
+    p = point(famille)
+    p.get_by_role("button", name="Écrire dans Racines").click()
+    p.get_by_role("alert").get_by_text("« LEROY », sera remplacé").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth") <= page.viewport_size["width"]
+    p.get_by_role("button", name="Retour").click()
+    p.get_by_role("button", name="Garder le nom de l'arbre").click()
+    p.get_by_role("alert").get_by_text("dans carnet et sur l'iPhone").wait_for()
+    p.get_by_role("button", name="Retour").click()
+    p.get_by_role("button", name="Écrire dans Racines").click()
+    p.get_by_role("button", name="Écrire quand même").click()
+    p.wait_for(state="detached")
